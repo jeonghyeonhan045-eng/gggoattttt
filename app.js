@@ -496,6 +496,7 @@ function render() {
   main.innerHTML = views[state.tab]();
   decorateHeads(main);
   if (state.tab === 'workout') renderEqList();
+  if (state.tab === 'body') eyeHydrate();
   renderTimer();
   syncHistory();
 }
@@ -546,6 +547,7 @@ function setSheetBody(html, keepScroll) {
 }
 function closeSheet() {
   if (!state.sheet) return;
+  if (state.sheet.kind === 'eyecam') eyeCamStop();
   state.sheet = null;
   const sc = $('#scrim'), sh = $('#sheet');
   sc.classList.remove('on'); sh.classList.remove('on');
@@ -4290,6 +4292,139 @@ function latestInbodyHtml(last, prev, delta) {
       ${obes.length ? `<div class="blk-t">비만 지표</div>${bandHead()}${obes.join('')}` : ''}
     </section>`;
 }
+/* ---------- 눈바디: body photos by date and pose, kept in IndexedDB (too big for localStorage); evaluation by Claude
+   through a copied prompt that carries the record (last evaluation, InBody, training since), pasted back and kept ---------- */
+const EYE_POSES = [['front', '정면'], ['side', '측면'], ['back', '후면']];
+const EYE_CACHE = {};
+let eyeDbP = null;
+function eyeDb() {
+  if (!eyeDbP) eyeDbP = new Promise((res, rej) => { try { const q = indexedDB.open('ounwan-eye', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } });
+  return eyeDbP;
+}
+async function eyeTx(mode, fn) { const db = await eyeDb(); return new Promise((res, rej) => { const t = db.transaction('p', mode), st = t.objectStore('p'), r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); }
+const eyePut = (id, url) => { EYE_CACHE[id] = url; return eyeTx('readwrite', st => st.put(url, id)); };
+const eyeDel = id => { delete EYE_CACHE[id]; return eyeTx('readwrite', st => st.delete(id)); };
+async function eyeGet(id) { if (EYE_CACHE[id]) return EYE_CACHE[id]; try { const u = await eyeTx('readonly', st => st.get(id)); if (u) EYE_CACHE[id] = u; return u; } catch (e) { return null; } }
+async function eyeAll() { const out = {}; for (const x of DB.eye || []) { const u = await eyeGet(x.id); if (u) out[x.id] = u; } return out; }
+function eyeHydrate() { document.querySelectorAll('img[data-eye]').forEach(async im => { if (im.src && !im.src.endsWith('#')) return; const u = await eyeGet(im.dataset.eye); if (u) im.src = u; }); }
+function eyeShrink(src, max = 1100) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8)); }; im.onerror = rej; im.src = src; });
+}
+const eyeDates = () => [...new Set((DB.eye || []).map(x => x.date))].sort();
+const eyeOf = (date, pose) => (DB.eye || []).filter(x => x.date === date && (!pose || x.pose === pose));
+const poseName = p => (EYE_POSES.find(x => x[0] === p) || [, p])[1];
+async function eyeAdd(dataUrl, pose, date) {
+  const url = await eyeShrink(dataUrl), id = 'eye-' + uid();
+  await eyePut(id, url);
+  DB.eye = (DB.eye || []).filter(x => !(x.date === date && x.pose === pose)); // one photo per pose per day: the new one replaces
+  for (const x of Object.values(EYE_CACHE)) void x;
+  DB.eye.push({ id, date, pose }); save(); return id;
+}
+function eyeHtml() {
+  const ds = eyeDates(), last = ds[ds.length - 1], ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? 1 : -1);
+  const thumbs = d => `<div class="eye-row">${EYE_POSES.map(([p, l]) => { const x = eyeOf(d, p)[0]; return x ? `<button class="eye-th" data-act="eye-view" data-id="${x.id}"><img data-eye="${x.id}" src="#" alt="${l}"><span>${l}</span></button>` : `<button class="eye-th none" data-act="eye-add" data-pose="${p}"><span>${l}</span><b>+</b></button>`; }).join('')}</div>`;
+  let h = `<div class="sec-h"><h2>눈바디</h2><span class="aside">${ds.length ? `${ds.length}번 찍음` : ''}</span></div><section class="card">`;
+  if (!last) h += `<div class="small muted" style="margin-bottom:10px">정면·측면·후면을 같은 장소, 같은 조명에서 찍어두면 변화를 비교하고 평가받을 수 있어요.</div>${thumbs(today())}`;
+  else h += `<div class="row between"><b>${esc(dateLabel(last))}</b><span class="small muted">${ds.length > 1 ? `지난번 ${shortDate(ds[ds.length - 2])}` : '첫 기록'}</span></div>${thumbs(last)}`;
+  h += `<div class="grid2" style="margin-top:12px"><button class="btn" data-act="eye-cam">가이드 촬영</button><button class="btn" data-act="eye-add">사진 올리기</button></div>`;
+  if (ds.length > 1) h += `<button class="btn block" style="margin-top:8px" data-act="eye-cmp">지난번과 비교</button>`;
+  if (ds.length) h += `<button class="btn primary block" style="margin-top:8px" data-act="eye-ask">Claude에게 평가받기</button>`;
+  if (ev.length) h += `<div class="eye-ev"><div class="row between"><b>최근 평가</b><span class="small muted">${esc(shortDate(ev[0].date))}</span></div><div class="eye-evt">${esc(ev[0].text.slice(0, 220))}${ev[0].text.length > 220 ? '…' : ''}</div><button class="linkbtn small" data-act="eye-evs">평가 기록 ${ev.length}개 보기 ›</button></div>`;
+  else if (ds.length) h += `<div class="small muted" style="margin-top:8px">받은 평가를 붙여넣으면 저장되고, 다음 평가 때 같이 넘어가서 이어서 봐줘요.</div>`;
+  return h + `</section>`;
+}
+function eyeAddHtml(pose, date) {
+  return `<div class="field"><label>자세</label><div class="seg">${EYE_POSES.map(([p, l]) => `<button class="${pose === p ? 'on' : ''}" data-act="eye-pose" data-v="${p}">${l}</button>`).join('')}</div></div>
+    <div class="field"><label>날짜</label><input type="date" id="eye-date" value="${date}" max="${today()}"></div>
+    <label class="btn primary block" style="margin-top:10px">사진 고르기<input type="file" accept="image/*" id="eye-file" class="hidden" data-on="eye-file"></label>
+    <div class="small muted" style="margin-top:8px">사진은 이 폰 안에만 저장돼요. 같은 날 같은 자세를 다시 올리면 바꿔 넣어요.</div>`;
+}
+function openEyeAdd(pose) { state.eyePose = pose || state.eyePose || 'front'; openSheet('눈바디', '사진 올리기', eyeAddHtml(state.eyePose, today()), { kind: 'eyeadd' }); }
+/* guide camera: last photo of the same pose sits on top of the live picture, so distance and stance match */
+function eyeCamHtml() {
+  const pose = state.eyePose || 'front', ds = eyeDates().filter(d => eyeOf(d, pose).length), prev = ds.length ? eyeOf(ds[ds.length - 1], pose)[0] : null;
+  return `<div class="seg" style="margin-bottom:10px">${EYE_POSES.map(([p, l]) => `<button class="${pose === p ? 'on' : ''}" data-act="eye-cpose" data-v="${p}">${l}</button>`).join('')}</div>
+    <div class="eye-cam"><video id="eye-video" autoplay playsinline muted></video>${prev ? `<img class="ghost" data-eye="${prev.id}" src="#" alt="">` : ''}<div class="eye-count" id="eye-count"></div></div>
+    <div class="small muted" style="margin:8px 0">${prev ? `반투명한 건 ${esc(shortDate(prev.date))} 사진이에요. 몸 윤곽을 겹쳐 맞추면 같은 거리·자세가 돼요.` : '처음이라 겹칠 사진이 없어요. 이번 사진이 다음 촬영의 기준이 돼요.'} 위에서 비추는 조명, 같은 시간대(아침 공복)가 비교에 제일 좋아요.</div>
+    <div class="grid3"><button class="btn" data-act="eye-flip">카메라 전환</button><button class="btn" data-act="eye-timer">타이머 ${state.eyeTimer || 0}초</button><button class="btn primary" data-act="eye-shoot">찍기</button></div>`;
+}
+async function eyeCamStart() {
+  eyeCamStop();
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.eyeFace || 'user', width: { ideal: 1280 }, height: { ideal: 1706 } }, audio: false });
+    state.eyeStream = st; const v = $('#eye-video'); if (v) { v.srcObject = st; v.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); }
+  } catch (e) { toast('카메라를 열 수 없어요 · 사진 올리기로 넣어주세요'); }
+  eyeHydrate();
+}
+function eyeCamStop() { if (state.eyeStream) { state.eyeStream.getTracks().forEach(t => t.stop()); state.eyeStream = null; } }
+function openEyeCam() { const miss = EYE_POSES.find(([p]) => !eyeOf(today(), p).length); state.eyePose = miss ? miss[0] : 'front'; /* first pose not yet taken today */ openSheet('눈바디', '가이드 촬영', eyeCamHtml(), { kind: 'eyecam' }); eyeCamStart(); }
+async function eyeShoot() {
+  const v = $('#eye-video'); if (!v || !v.videoWidth) { toast('카메라가 아직 준비 중이에요'); return; }
+  for (let n = state.eyeTimer || 0; n > 0; n--) { const c = $('#eye-count'); if (c) c.textContent = n; await new Promise(r => setTimeout(r, 1000)); }
+  const c0 = $('#eye-count'); if (c0) c0.textContent = '';
+  const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; const g = cv.getContext('2d');
+  if ((state.eyeFace || 'user') === 'user') { g.translate(cv.width, 0); g.scale(-1, 1); }
+  g.drawImage(v, 0, 0); await eyeAdd(cv.toDataURL('image/jpeg', 0.9), state.eyePose, today());
+  const i = EYE_POSES.findIndex(x => x[0] === state.eyePose), nx = EYE_POSES[i + 1];
+  toast(`${poseName(state.eyePose)} 저장${nx ? ` · 다음은 ${nx[1]}` : ' · 3장 다 찍었어요'}`);
+  if (nx) { state.eyePose = nx[0]; setSheetBody(eyeCamHtml(), true); const vv = $('#eye-video'); if (vv && state.eyeStream) { vv.srcObject = state.eyeStream; vv.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); } eyeHydrate(); }
+  else { eyeCamStop(); closeSheet(); render(); }
+}
+/* compare: same pose, two dates, overlaid with a slider (or side by side) */
+function eyeCmpHtml() {
+  const pose = state.eyePose || 'front', ds = eyeDates().filter(d => eyeOf(d, pose).length);
+  if (ds.length < 2) return `<div class="seg" style="margin-bottom:10px">${EYE_POSES.map(([p, l]) => `<button class="${pose === p ? 'on' : ''}" data-act="eye-cmpose" data-v="${p}">${l}</button>`).join('')}</div><div class="empty">${poseName(pose)} 사진이 두 번 이상 있어야 비교할 수 있어요.</div>`;
+  const B = state.eyeB && ds.includes(state.eyeB) ? state.eyeB : ds[ds.length - 1], A = state.eyeA && ds.includes(state.eyeA) && state.eyeA < B ? state.eyeA : ds.filter(d => d < B).pop();
+  const a = eyeOf(A, pose)[0], b = eyeOf(B, pose)[0];
+  const sel = (id, cur, opts) => `<select data-on="${id}">${opts.map(d => `<option value="${d}" ${d === cur ? 'selected' : ''}>${shortDate(d)}</option>`).join('')}</select>`;
+  return `<div class="seg" style="margin-bottom:10px">${EYE_POSES.map(([p, l]) => `<button class="${pose === p ? 'on' : ''}" data-act="eye-cmpose" data-v="${p}">${l}</button>`).join('')}</div>
+    <div class="grid2" style="margin-bottom:8px">${sel('eye-a', A, ds.filter(d => d < B))}${sel('eye-b', B, ds.filter(d => d > A))}</div>
+    <div class="eye-cmp"><img data-eye="${a.id}" src="#" alt="${A}"><img class="top" data-eye="${b.id}" src="#" alt="${B}" style="opacity:${state.eyeOp != null ? state.eyeOp : 0.5}"></div>
+    <div class="row" style="margin-top:10px"><span class="small muted">${shortDate(A)}</span><input type="range" min="0" max="1" step="0.01" value="${state.eyeOp != null ? state.eyeOp : 0.5}" data-on="eye-op" style="flex:1"><span class="small muted">${shortDate(B)}</span></div>
+    <div class="small muted" style="margin-top:6px">밀면 두 사진이 겹쳐 바뀌어요. 거리·조명이 다르면 변화가 아니라 착시일 수 있어요. ${eyeDelta(A, B)}</div>`;
+}
+function eyeDelta(A, B) {
+  const ib = (DB.inbody || []).slice().sort((x, y) => x.date < y.date ? -1 : 1), near = d => ib.filter(x => x.date <= d).pop();
+  const a = near(A), b = near(B); if (!a || !b || a === b) return '';
+  const f = (k, l, u) => a[k] != null && b[k] != null ? `${l} ${r1(b[k] - a[k]) > 0 ? '+' : ''}${r1(b[k] - a[k])}${u}` : '';
+  return `같은 기간 인바디: ${[f('weight', '체중', 'kg'), f('muscle', '골격근', 'kg'), f('fatPct', '체지방률', '%p')].filter(Boolean).join(', ')}.`;
+}
+/* the prompt: everything Claude needs to continue from last time without memory */
+function eyePrompt() {
+  const ds = eyeDates(), cur = ds[ds.length - 1], prev = ds.length > 1 ? ds[ds.length - 2] : null;
+  const pf = DB.settings.profile || {}, ib = (DB.inbody || []).slice().sort((x, y) => x.date < y.date ? -1 : 1), li = ib[ib.length - 1];
+  const ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? -1 : 1), lastEv = ev[ev.length - 1];
+  const since = lastEv ? lastEv.date : addDays(today(), -27);
+  const mv = muscleVolume(setsBetween(addDays(today(), -27), today())), wk = m => r1((mv.vol[m] || 0) / 4);
+  const RW = regionWeekly(), heads = ['deltF', 'deltS', 'deltR', 'biceps', 'triceps'].filter(k => RW[k]).map(k => `${REGIONS[k]} ${r1(RW[k])}`).join(', ');
+  const P = progression(), up = P.filter(r => r.status === 'up').slice(0, 6).map(r => r.name), flat = P.filter(r => r.status === 'flat' || r.status === 'down').slice(0, 6).map(r => r.name);
+  const top = {}; for (const x of setsBetween(since, today())) if (!isCardioSet(x)) top[x.eq] = (top[x.eq] || 0) + 1;
+  const used = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id]) => { const e = eqOrRecord(id) || {}; return [/^(내 기구|프리웨이트|맨몸|케이블)$/.test(e.brand || '') ? '' : e.brand, e.name].filter(Boolean).join(' '); });
+  const pos = d => eyeOf(d).map(x => poseName(x.pose)).join('·');
+  const L = [];
+  L.push('오운완 눈바디 평가를 부탁해요. 내 기록과 사진을 보고 이어서 평가해 주세요.', '');
+  L.push(`[사진] 이번 ${cur} (${pos(cur)})${prev ? ` / 지난번 ${prev} (${pos(prev)})` : ''} — 첨부 순서: 이번 사진들${prev ? ', 그다음 지난번 사진들' : ''}`);
+  L.push(`[나] ${pf.sex === 'f' ? '여' : pf.sex === 'm' ? '남' : '성별 미입력'}${pf.birth ? ` · ${pf.birth}년생` : ''}${pf.height ? ` · ${pf.height}cm` : ''} · 목표: ${GOALS[goalKey()] ? GOALS[goalKey()].l : '미설정'}${backSafe() ? ' · 허리가 안 좋아 바벨 스쿼트·데드리프트·바벨 로우는 안 함' : ''}`);
+  if (li) { const p0 = ib.filter(x => x.date <= since).pop(); L.push(`[인바디] ${li.date}: 체중 ${li.weight ?? '-'}kg, 골격근 ${li.muscle ?? '-'}kg, 체지방률 ${li.fatPct ?? '-'}%${p0 && p0 !== li ? ` (${p0.date} 대비 체중 ${r1(li.weight - p0.weight)}, 골격근 ${r1(li.muscle - p0.muscle)}, 체지방률 ${r1(li.fatPct - p0.fatPct)})` : ''}`); }
+  L.push(`[최근 4주 부위별 주간 세트] ${STRENGTH_MUSCLES.map(m => `${mName(m)} ${wk(m)}`).join(', ')}${heads ? ` / 세부: ${heads}` : ''}`);
+  if (up.length) L.push(`[무게 느는 종목] ${up.join(', ')}`);
+  if (flat.length) L.push(`[정체·하락 종목] ${flat.join(', ')}`);
+  if (used.length) L.push(`[${lastEv ? '지난 평가 이후' : '최근 4주'} 많이 한 기구] ${used.join(', ')}`);
+  if (lastEv) L.push('', `[지난 평가 ${lastEv.date}]`, lastEv.text.trim());
+  L.push('', '[요청]', '1. 체지방률 추정 범위와 그렇게 본 이유', '2. 좋은 부위', '3. 부족한 부위', lastEv ? '4. 지난 평가 이후 달라진 점과, 지난번 추천을 내 기록상 실제로 했는지' : '4. 전체 균형(상하체·좌우·앞뒤)', '5. 추천 운동 2–3개: 내가 쓰는 기구 안에서, 이유와 근거(실제 연구만, 저자·연도)', '6. 다음 촬영 때 맞출 조건', '사진 조건(조명·각도·펌핑) 때문에 판단이 어려운 건 범위나 "판단 보류"로 말해 주세요. 한국어로, 짧게.');
+  return L.join('\n');
+}
+function eyeAskHtml() {
+  const ds = eyeDates(), cur = ds[ds.length - 1], prev = ds.length > 1 ? ds[ds.length - 2] : null;
+  const dl = d => eyeOf(d).map(x => `<a class="btn sm" data-eye-dl="${x.id}" download="눈바디-${d}-${poseName(x.pose)}.jpg" href="#">${shortDate(d)} ${poseName(x.pose)}</a>`).join('');
+  return `<ol class="eye-steps">
+    <li><b>질문 복사</b> — 지난 평가, 인바디, 운동 기록이 다 들어 있어요.<button class="btn primary block" style="margin-top:8px" data-act="eye-copy">질문 복사</button></li>
+    <li><b>Claude 열기</b> — 새 대화에 붙여넣으세요.<a class="btn block" style="margin-top:8px" href="https://claude.ai/new" target="_blank" rel="noopener">Claude 열기</a></li>
+    <li><b>사진 첨부</b> — 이번${prev ? '과 지난번' : ''} 사진을 같이 올리세요. 앱에서 찍은 사진은 아래에서 저장할 수 있어요.<div class="eye-dls">${dl(cur)}${prev ? dl(prev) : ''}</div></li>
+    <li><b>받은 평가 붙여넣기</b> — 저장해두면 다음 평가 때 같이 넘어가요.<textarea id="eye-ev" rows="6" placeholder="Claude의 답을 여기에 붙여넣기"></textarea><button class="btn primary block" style="margin-top:8px" data-act="eye-ev-save" data-d="${cur}">평가 저장</button></li></ol>
+    <div class="small muted">사진은 Claude에 직접 올릴 때만 앱 밖으로 나가요.</div>`;
+}
+async function eyeDlHydrate() { for (const a of document.querySelectorAll('a[data-eye-dl]')) { const u = await eyeGet(a.dataset.eyeDl); if (u) a.href = u; } }
 function viewBody() {
   const list = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const last = list[list.length - 1], prev = list[list.length - 2], first = list[0];
@@ -4300,6 +4435,7 @@ function viewBody() {
   };
   let h = '';
   if (last) h += latestInbodyHtml(last, prev, delta);
+  h += eyeHtml();
   h += goalCardHtml(list);
   if (last) h += inbodyAnalysisHtml(list);
   h += macroCardHtml() + weightCardHtml();
@@ -4399,13 +4535,14 @@ function openSettings(focus) {
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.0.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.1.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 async function exportData() {
   DB.settings.lastBackup = today(); save();
-  const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), db: DB, photos: PHOTOS });
+  let eye = {}; try { eye = await eyeAll(); } catch (e) {}
+  const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), db: DB, photos: PHOTOS, eye });
   const name = `ounwan-backup-${today()}.json`;
   if (isNative && P.Filesystem && P.Share) {
     try {
@@ -4438,7 +4575,9 @@ function importText(text) {
       DB = Object.assign(def, db); DB.settings = Object.assign(defSettings, db.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (db.settings || {}).goals || {});
       DB.timer = { endAt: null, dur: DB.settings.rest, paused: null };
-      PHOTOS = j.photos || {}; savePhotos(); save(); applyTheme(); closeSheet(); render();
+      PHOTOS = j.photos || {}; savePhotos();
+      if (j.eye) for (const [id, u] of Object.entries(j.eye)) eyePut(id, u).catch(() => {});
+      save(); applyTheme(); closeSheet(); render();
       toast('백업을 불러왔어요');
     } catch (e) { toast('백업을 적용하지 못했어요'); }
   });
@@ -4569,6 +4708,22 @@ const ACT = {
     day(T).plan = { from: src.k, eqs: [...src.eqs, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : ' 그대로'}` }; save(); render();
     if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요`); else openGoalSheet(T);
   },
+  'eye-add': el => openEyeAdd(el.dataset.pose),
+  'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
+  'eye-cam': () => openEyeCam(),
+  'eye-cpose': el => { state.eyePose = el.dataset.v; setSheetBody(eyeCamHtml(), true); const v = $('#eye-video'); if (v && state.eyeStream) { v.srcObject = state.eyeStream; v.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); } eyeHydrate(); },
+  'eye-flip': () => { state.eyeFace = (state.eyeFace || 'user') === 'user' ? 'environment' : 'user'; eyeCamStart(); },
+  'eye-timer': el => { state.eyeTimer = { 0: 5, 5: 10, 10: 0 }[state.eyeTimer || 0]; el.textContent = `타이머 ${state.eyeTimer}초`; },
+  'eye-shoot': () => eyeShoot(),
+  'eye-cmp': () => { openSheet('눈바디', '지난번과 비교', eyeCmpHtml(), { kind: 'eyecmp' }); eyeHydrate(); },
+  'eye-cmpose': el => { state.eyePose = el.dataset.v; state.eyeA = state.eyeB = null; setSheetBody(eyeCmpHtml(), true); eyeHydrate(); },
+  'eye-view': el => { const x = (DB.eye || []).find(y => y.id === el.dataset.id); if (!x) return; openSheet(`${dateLabel(x.date)}`, poseName(x.pose), `<img class="bigphoto" data-eye="${x.id}" src="#" alt=""><button class="btn danger block" style="margin-top:10px" data-act="eye-del" data-id="${x.id}">이 사진 삭제</button>`, { kind: 'eyeview' }); eyeHydrate(); },
+  'eye-del': el => { DB.eye = (DB.eye || []).filter(x => x.id !== el.dataset.id); eyeDel(el.dataset.id).catch(() => {}); save(); closeSheet(); render(); toast('삭제했어요'); },
+  'eye-ask': () => { openSheet('눈바디', 'Claude에게 평가받기', eyeAskHtml(), { kind: 'eyeask' }); eyeDlHydrate(); },
+  'eye-copy': async () => { const t = eyePrompt(); try { await navigator.clipboard.writeText(t); toast('질문을 복사했어요 · Claude에 붙여넣으세요'); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('질문을 복사했어요'); } catch (e2) { toast('복사가 안 돼요'); } ta.remove(); } },
+  'eye-ev-save': el => { const t = ($('#eye-ev') || {}).value || ''; if (t.trim().length < 20) { toast('받은 평가를 붙여넣어 주세요'); return; } DB.eyeEval = (DB.eyeEval || []).filter(x => x.date !== el.dataset.d); DB.eyeEval.push({ id: uid(), date: el.dataset.d, text: t.trim().slice(0, 8000) }); save(); closeSheet(); render(); toast('평가를 저장했어요 · 다음 평가 때 이어서 봐요'); },
+  'eye-evs': () => { const ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? 1 : -1); openSheet('눈바디', '평가 기록', ev.map(x => `<details class="fold" ${x === ev[0] ? 'open' : ''}><summary><b>${esc(dateLabel(x.date))}</b></summary><div class="eye-evt full">${esc(x.text)}</div><button class="linkbtn small danger" data-act="eye-ev-del" data-id="${x.id}">이 평가 삭제</button></details>`).join(''), { kind: 'eyeevs' }); },
+  'eye-ev-del': el => { DB.eyeEval = (DB.eyeEval || []).filter(x => x.id !== el.dataset.id); save(); closeSheet(); render(); toast('삭제했어요'); },
   'goal-open': el => openGoalSheet(el.dataset.t),
   'goal-pick': el => {
     const D = state.goalDraft || (state.goalDraft = {}), id = el.dataset.eq;
@@ -4854,6 +5009,10 @@ const ACT = {
 };
 
 const ON = {
+  'eye-file': async (el, ev) => { if (ev && ev.type !== 'change') return; const f = el.files && el.files[0]; if (!f) return; const d = ($('#eye-date') || {}).value || today(); const r = new FileReader(); r.onload = async () => { try { await eyeAdd(r.result, state.eyePose || 'front', d); closeSheet(); render(); toast(`${poseName(state.eyePose || 'front')} 사진을 저장했어요`); } catch (e) { toast('사진을 저장하지 못했어요'); } }; r.readAsDataURL(f); },
+  'eye-op': el => { state.eyeOp = +el.value; const t = document.querySelector('.eye-cmp img.top'); if (t) t.style.opacity = el.value; },
+  'eye-a': (el, ev) => { if (ev && ev.type !== 'change') return; state.eyeA = el.value; setSheetBody(eyeCmpHtml(), true); eyeHydrate(); },
+  'eye-b': (el, ev) => { if (ev && ev.type !== 'change') return; state.eyeB = el.value; state.eyeA = null; setSheetBody(eyeCmpHtml(), true); eyeHydrate(); },
   'mt-on': el => { const d = day(el.dataset.k); if (el.checked) d.logOnly = true; else { delete d.logOnly; delete d.mins; } save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'mt-min': (el, ev) => { if (ev.type !== 'change') return; const d = day(el.dataset.k), v = Math.round(+el.value); if (v > 0) d.mins = Math.min(300, v); else delete d.mins; save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'eq-note': el => { DB.eqNote = DB.eqNote || {}; const v = el.value.trim(); if (v) DB.eqNote[el.dataset.eq] = v; else delete DB.eqNote[el.dataset.eq]; save(); }, // no re-render: typing

@@ -1224,3 +1224,28 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 /* no wordmark: date on the left, settings on the right */
 .datenav { margin-left: -8px; }
 .datenav + .iconbtn { margin-left: auto; }
+
+/* 눈바디 */
+.eye-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.eye-th { position: relative; aspect-ratio: 3 / 4; border: none; border-radius: 14px; overflow: hidden; background: var(--bg2); padding: 0; display: grid; place-items: center; }
+.eye-th img { width: 100%; height: 100%; object-fit: cover; }
+.eye-th span { position: absolute; left: 6px; bottom: 6px; font-size: 11px; font-weight: 700; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 6px; padding: 1px 6px; }
+.eye-th.none { color: var(--ink3); }
+.eye-th.none span { position: static; background: none; color: var(--ink3); font-size: 13px; }
+.eye-th.none b { font-size: 22px; font-weight: 500; color: var(--ink3); }
+.eye-th.none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.eye-ev { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.eye-evt { font-size: 14px; color: var(--ink2); margin: 6px 0; white-space: pre-wrap; line-height: 1.55; }
+.eye-evt.full { color: var(--ink); }
+.eye-cam { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: #000; }
+.eye-cam video, .eye-cam .ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.eye-cam video.mirror { transform: scaleX(-1); }
+.eye-cam .ghost { opacity: .35; pointer-events: none; }
+.eye-count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, .5); pointer-events: none; }
+.eye-cmp { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: var(--bg2); }
+.eye-cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.eye-steps { padding-left: 20px; margin: 0 0 10px; }
+.eye-steps li { margin-bottom: 16px; }
+.eye-steps textarea { margin-top: 8px; font-size: 14px; }
+.eye-dls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.eye-dls .btn { text-decoration: none; }
