@@ -1221,3 +1221,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .fx-inc button, .fx-rs button { border: none; background: var(--bg2); }
 .fx-step > button, .fx-step .fx-pm { border: none; background: var(--bg2); }
 .reccard > b:first-of-type { display: block; font-size: 24px !important; font-weight: 800; letter-spacing: -.7px; margin: 2px 0 4px; }
+/* no wordmark: date on the left, settings on the right */
+.datenav { margin-left: -8px; }
+.datenav + .iconbtn { margin-left: auto; }
