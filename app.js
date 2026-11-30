@@ -692,16 +692,17 @@ function planHtml(k) {
     const target = tg ? tgSets(tg) : prev ? prev.sets.length : 3;
     const did = todays.filter(s => s.eq === id).length;
     const done = did >= target; if (done) doneN++;
-    const lastTxt = prev ? (isCardioSet(prev.sets[0]) ? fmtSetFull(prev.sets[0]) : `${fmtSetW(prev.sets[0])} × ${prev.sets.map(s => s.r).join('·')}`) : '첫 기록';
+    const lastTxt = prev ? (isCardioSet(prev.sets[0]) ? fmtSetFull(prev.sets[0]) : setsTxt(prev.sets)) : '첫 기록';
     return `<div class="plan-row ${done ? 'done' : ''}" data-act="open-set" data-eq="${esc(id)}">
       <span class="ck">${done ? '✓' : did ? did : ''}</span>
-      <div class="main"><div class="nm">${esc(e.name)}</div><div class="meta">${tg ? `<b class="tgt">목표 ${esc(tg)}</b> · ` : ''}지난번 ${esc(lastTxt)}</div></div>
+      <div class="main"><div class="nm">${esc(e.name)}</div><div class="meta">${(g => g ? `<b class="tgt">내 목표 ${esc(goalTxt(g))}${goalMet(k, id) ? ' ✓' : ''}</b> · ` : tg ? `<b class="tgt">목표 ${esc(tg)}</b> · ` : '')(goalOf(k, id))}지난번 ${esc(lastTxt)}</div></div>
       <span class="cnt num">${did}/${target}</span></div>`;
   }).join('');
   const src = plan.label ? esc(plan.label) : `${shortDate(plan.from)} 운동 기준`;
   if (doneN === plan.eqs.length && !state.planOpen) return `<button class="plandone" data-act="plan-open"><span class="ck">✓</span><span><b>계획 완료 ${doneN}/${plan.eqs.length}</b><span class="small muted" style="display:block">${src}</span></span><span class="small muted" style="margin-left:auto">펼치기 ▾</span></button>`;
-  return `<div class="sec-h"><h2>${k === today() ? '오늘' : esc(dateLabel(k))} 계획</h2><span class="aside">${doneN}/${plan.eqs.length} 완료 · ${src}</span></div>
-    <section class="card plan">${rows}
+  const gt = goalCountTxt(k);
+  return `<div class="sec-h"><h2>${k === today() ? '오늘' : esc(dateLabel(k))} 계획</h2><span class="aside">${doneN}/${plan.eqs.length} 완료${gt ? ` · ${gt}` : ''} · ${src}</span></div>
+    <section class="card plan">${rows}${!gt && !todays.length ? `<button class="linkbtn small" style="margin:6px 0 2px" data-act="goal-open" data-t="${k}">지난번 보고 목표 잡기 ›</button>` : ''}
       <div class="row" style="margin-top:8px">${plan.prog ? (() => { const P = PROGRAMS.find(x => x.id === plan.prog), dd = P && P.days.find(x => plan.label && plan.label.endsWith(x.t)); return `<button class="btn sm ghost" data-act="prog-open" data-p="${esc(plan.prog)}">ⓘ 포인트</button>${dd ? `<a class="btn sm ghost" href="${ytLink(dayQuery(P, dd))}" target="_blank" rel="noopener">▶ 영상</a>` : ''}`; })() : ''}<button class="btn sm ghost" data-act="routines-open">다른 루틴</button><button class="btn sm ghost" style="margin-left:auto" data-act="plan-clear">계획 지우기</button></div></section>`;
 }
 function openRoutineSheet() {
@@ -1012,7 +1013,8 @@ function fxPrefill() {
   const F = state.fx, id = fxList()[F.i]; if (!id) return;
   const e = eqById(id) || eqOrRecord(id), u = unitFor(id), todays = (dayRO(state.date).sets || []).filter(s => s.eq === id);
   const { prev } = fxTarget(id), last = todays[todays.length - 1], plan = dayRO(state.date).plan, dlx = plan && plan.dl && plan.dl[id];
-  const sg = !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
+  const gl = goalOf(state.date, id);
+  const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
   const src = last || (sg ? { w: sg.w, r: sg.r, u } : prev ? prev.sets[0] : null);
   F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : 0; F.r = src ? +src.r || 10 : 10; F.sg = sg;
 }
@@ -1028,10 +1030,11 @@ function focusHtml() {
   const e = eqById(id) || eqOrRecord(id), u = unitFor(id), bw = e.bw || BW_NEXT[id], { tg, n, prev } = fxTarget(id);
   const did = (dayRO(state.date).sets || []).filter(s => s.eq === id);
   const steps = u === 'lb' ? [2.5, 5, 10] : [1, 2.5, 5], step = (DB.eqStep || {})[id + u] || (u === 'lb' ? 5 : 2.5), rem = timerRemain();
-  const lastTxt = prev ? `${fmtSetW(prev.sets[0])} × ${prev.sets.map(s => s.r).join('·')}` : '첫 기록';
+  const lastTxt = prev ? setsTxt(prev.sets) : '첫 기록';
   return `<div class="fx">
     <div class="fx-top"><span class="small muted">${F.i + 1} / ${L.length} 종목</span><button class="linkbtn" data-act="open-set" data-eq="${esc(id)}">자세히 기록 ›</button></div>
     <div class="fx-name">${esc(e.name)}</div>
+    ${(g => g ? `<div class="fx-mygoal ${goalMet(state.date, id) ? 'met' : ''}">내 목표 <b>${esc(goalTxt(g))}</b>${goalMet(state.date, id) ? ' · 달성 ✓' : ''}</div>` : '')(goalOf(state.date, id))}
     <div class="small muted">${tg ? `목표 ${esc(tg)} · ` : ''}지난번 ${esc(lastTxt)}</div>
     <details class="fx-musc"><summary>쓰는 부위 보기</summary>${musclePeekHtml(e.name, typeOfEq(e), e.m, false, gripOf(e))}</details>
     <input class="fx-note" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc((DB.eqNote || {})[id] || '')}" data-on="eq-note" data-eq="${esc(id)}">
@@ -1649,6 +1652,58 @@ function bwHint(e, ss) {
   return { kind: 'reps', w: 0, r: Math.min(maxR + 1, top), why: `세트당 1–2회씩 늘려가세요 (지난번 ${reps.join('·')}회). ${top}회를 모든 세트에서 채우면 ${nx && eqById(nx) ? ro(eqById(nx).name) : '무게를 더해서'} 넘어가요.` };
 }
 const sgTxt = (sg, u, e) => sg.next ? `${eqById(sg.next).name} × ${sg.r}회` : sg.w > 0 ? `${trimNum(sg.w)}${u} × ${sg.r}회` : `맨몸 × ${sg.r}${e && isTimed(e) ? '초' : '회'}`;
+/* ---------- my goal: the night before, look at last time and pick today's target in one tap per exercise ----------
+   (a target someone sets for themselves gets followed far more than an auto hint shown mid-set) */
+function setsTxt(ss) { // 120lb × 10·10·10 → 130lb × 15·15
+  const grp = []; for (const x of ss) { const g = grp[grp.length - 1]; if (g && Math.abs(setKg(g.s) - setKg(x)) < 0.01) g.r.push(x.r); else grp.push({ s: x, r: [x.r] }); }
+  return grp.map(g => `${setKg(g.s) > 0 ? fmtSetW(g.s) : '맨몸'} × ${g.r.join('·')}`).join(' → ');
+}
+function goalOpts(id, T) {
+  const e = eqById(id) || eqOrRecord(id), prev = prevSessionOfEq(id, T); if (!e || !prev) return null;
+  const u = unitFor(id), ss = prev.sets.filter(x => !isCardioSet(x) && +x.r > 0); if (!ss.length) return null;
+  const bwOnly = ss.every(x => !(setKg(x) > 0));
+  const topKg = Math.max(...ss.map(setKg)), work = ss.filter(x => Math.abs(setKg(x) - topKg) < 0.01), reps = work.map(x => +x.r);
+  const minR = Math.min(...reps), w = bwOnly ? 0 : r1(fromKg(topKg, u)), step = (DB.eqStep || {})[id + u] || (u === 'lb' ? 5 : /덤벨/.test(e.name) ? 2 : 2.5);
+  const H = progressionHint(e, prev, u) || {};
+  const o = [{ k: 'same', l: '그대로', w, r: minR }, { k: 'rep', l: H.kind === 'hold' ? '모든 세트' : '+1회', w, r: H.kind === 'hold' ? H.r : minR + 1, all: H.kind === 'hold' }];
+  if (!bwOnly) o.push({ k: 'up', l: `+${trimNum(step)}${u}`, w: r1(w + step), r: Math.max(5, minR - 2) });
+  const rec = H.kind === 'up' && !bwOnly ? 'up' : H.kind === 'hold' || H.kind === 'reps' ? 'rep' : 'rep';
+  // last time, grouped by weight: 120lb × 10·10·10 → 130lb × 15·15
+  return { e, u, prev, o, rec, last: `${shortDate(prev.date)} · ${setsTxt(ss)}` };
+}
+const goalTxt = (g, u) => `${g.w > 0 ? `${trimNum(g.w)}${g.u || u} × ` : ''}${g.r}회${g.all ? ' 모든 세트' : ''}`;
+function goalOf(k, id) { const p = dayRO(k).plan; return p && p.goal && p.goal[id] || null; }
+function goalMet(k, id) {
+  const g = goalOf(k, id); if (!g) return false;
+  const ss = (dayRO(k).sets || []).filter(s => s.eq === id), ok = s => +s.r >= g.r && (!(g.w > 0) || setKg(s) >= toKg(g.w, g.u) - 0.01);
+  if (!g.all) return ss.some(ok);
+  const heavy = ss.filter(s => !(g.w > 0) || setKg(s) >= toKg(g.w, g.u) - 0.01); return heavy.length >= 2 && heavy.every(ok); // "every set": two or more, none short
+}
+function goalSheetHtml(T) {
+  const p = dayRO(T).plan, D = state.goalDraft || {};
+  const rows = (p.eqs || []).map(id => {
+    const G = goalOpts(id, T), e = eqById(id) || eqOrRecord(id); if (!e) return '';
+    if (!G) return `<div class="goal-row"><div class="nm">${esc(e.name)}</div><div class="small muted">첫 기록 — 해보고 다음부터 목표를 잡아요</div></div>`;
+    const cur = D[id];
+    return `<div class="goal-row"><div class="nm">${esc(e.name)}</div><div class="small muted">지난번 ${esc(G.last)}</div>
+      <div class="goal-chips">${G.o.map(o => { const on = cur && cur.w === o.w && cur.r === o.r && !!cur.all === !!o.all; return `<button class="${on ? 'on' : ''}" data-act="goal-pick" data-eq="${esc(id)}" data-w="${o.w}" data-r="${o.r}" data-u="${G.u}" data-all="${o.all ? 1 : ''}"><span class="small">${esc(o.l)}${o.k === G.rec ? ' ★' : ''}</span><b>${o.w > 0 ? `${trimNum(o.w)}×` : ''}${o.r}${o.all ? '씩' : ''}</b></button>`; }).join('')}
+      <button class="${cur ? '' : 'on'} skip" data-act="goal-pick" data-eq="${esc(id)}" data-w="" data-r=""><span class="small">목표</span><b>없음</b></button></div></div>`;
+  }).join('');
+  const n = Object.keys(D).length;
+  return `<div class="small muted" style="margin-bottom:8px">종목마다 하나만 고르세요. ★는 지난 기록 기준 추천이고 미리 골라뒀어요. 운동할 때 이 목표가 먼저 보이고, 달성하면 표시돼요.</div>${rows}
+    <button class="btn primary block" style="margin-top:12px;padding:13px" data-act="goal-save" data-t="${T}">${n ? `목표 ${n}개 저장` : '목표 없이 저장'}</button>`;
+}
+function openGoalSheet(T) {
+  const p = dayRO(T).plan; if (!p || !p.eqs || !p.eqs.length) return;
+  state.goalDraft = Object.assign({}, p.goal || {});
+  if (!p.goal) for (const id of p.eqs) { const G = goalOpts(id, T); if (G) { const o = G.o.find(x => x.k === G.rec); state.goalDraft[id] = Object.assign({ w: o.w, r: o.r, u: G.u }, o.all ? { all: true } : {}); } } // start from the suggestion
+  openSheet('지난번 보고 하나씩', T === today() ? '오늘 목표' : `${shortDate(T)} 목표`, goalSheetHtml(T), { kind: 'goal', t: T });
+}
+function goalCountTxt(k) {
+  const p = dayRO(k).plan, g = p && p.goal; if (!g) return '';
+  const ids = Object.keys(g).filter(id => p.eqs.includes(id)); if (!ids.length) return '';
+  return `목표 ${ids.filter(id => goalMet(k, id)).length}/${ids.length} 달성`;
+}
 function progressionHint(e, prev, u) {
   if (!prev) return null;
   { const bw = prev.sets.filter(x => !isCardioSet(x) && !(setKg(x) > 0) && +x.r > 0); if (bw.length >= 2 && bw.length === prev.sets.filter(x => !isCardioSet(x)).length) return bwHint(e, bw); }
@@ -2239,7 +2294,7 @@ function restPeekHtml(T) {
 function recCardHtml(k) {
   const hasSets = (dayRO(k).sets || []).length > 0;
   const T = hasSets ? addDays(k, 1) : k;
-  if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span></section>`;
+  if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span>${(g => `<button class="btn sm block ${g ? '' : 'primary'}" style="margin-top:8px" data-act="goal-open" data-t="${T}">${g ? `목표 ${Object.keys(g).length}개 잡음 · 고치기` : '지난번 보고 목표 잡기'}</button>`)(dayRO(T).plan.goal)}</section>`;
   if (DB.prog && !hasSets) return ''; // the program card already says what's next
   const R = recommendNext(T); if (!R) return '';
   const when = T === k ? '오늘' : '내일';
@@ -4344,7 +4399,7 @@ function openSettings(focus) {
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 6.17.2 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 6.18.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4512,7 +4567,18 @@ const ACT = {
     if (deloadOn(T)) { deloadPlan(T, src.k, 'light'); toast('디로딩 주간이라 가볍게 넣었어요'); return; }
     const add = (el.dataset.add || '').split(',').filter(id => id && !src.eqs.includes(id)), tg = {}; for (const id of add) tg[id] = '3×12–15';
     day(T).plan = { from: src.k, eqs: [...src.eqs, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : ' 그대로'}` }; save(); render();
-    toast(T === state.date ? `${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요` : `내일 계획: ${src.eqs.length}종목`);
+    if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요`); else openGoalSheet(T);
+  },
+  'goal-open': el => openGoalSheet(el.dataset.t),
+  'goal-pick': el => {
+    const D = state.goalDraft || (state.goalDraft = {}), id = el.dataset.eq;
+    if (el.dataset.r === '') delete D[id]; else D[id] = Object.assign({ w: +el.dataset.w || 0, r: +el.dataset.r, u: el.dataset.u }, el.dataset.all ? { all: true } : {});
+    setSheetBody(goalSheetHtml(state.sheet.t), true);
+  },
+  'goal-save': el => {
+    const T = el.dataset.t, p = day(T).plan; if (!p) return;
+    const D = state.goalDraft || {}; if (Object.keys(D).length) p.goal = D; else delete p.goal;
+    state.goalDraft = null; save(); closeSheet(); render(); toast(p.goal ? `목표 ${Object.keys(p.goal).length}개 — 운동할 때 먼저 보여요` : '목표 없이 저장했어요');
   },
   'rec-plan': el => {
     const [kk, plus] = el.dataset.k.split('+'), T = el.dataset.t;
@@ -4521,7 +4587,7 @@ const ACT = {
     const list = sp.k === 'full' ? PROGRAMS.find(p => p.id === 'fb3').days[0].ex : recExercises(sp);
     if (T === state.date) { startPlan(list, `추천 · ${sp.l}`, null); return; }
     const eqs = [], tg = {}; for (const [id, t] of list) if (!eqs.includes(id)) { eqs.push(id); tg[id] = t; }
-    day(T).plan = { from: T, eqs, tg, label: `추천 · ${sp.l}` }; save(); render(); toast(`내일 계획: ${sp.l} ${eqs.length}종목`);
+    day(T).plan = { from: T, eqs, tg, label: `추천 · ${sp.l}` }; save(); render(); openGoalSheet(T);
   },
   'set-edit': el => openSetSheet(el.dataset.eq),
   'cardio-add': () => {
@@ -4634,7 +4700,9 @@ const ACT = {
   'fx-skip': () => { timerStop(); fxRender(); },
   'fx-done': () => {
     const F = state.fx, L = fxList(), id = L[F.i], e = eqById(id) || eqOrRecord(id); if (!e) return;
+    const metBefore = goalMet(state.date, id);
     addStrengthSet(e, F.w, unitFor(id), F.r); bump(); render();
+    if (!metBefore && goalMet(state.date, id)) setTimeout(() => toast(`목표 달성 · ${goalTxt(goalOf(state.date, id))} ✓`), 300);
     const did = (dayRO(state.date).sets || []).filter(s => s.eq === id).length;
     if (did >= fxTarget(id).n && F.i < L.length - 1) { F.i++; fxPrefill(); setTimeout(() => toast(`다음: ${(eqById(L[F.i]) || {}).name || ''}`), 1200); }
     fxRender();

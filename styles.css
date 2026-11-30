@@ -1073,3 +1073,16 @@ details.gymb > summary::-webkit-details-marker { display: none; }
 .exicon svg { width: 100%; height: 100%; }
 
 .prog-row .pr-top { font-weight: 700; font-size: 14px; white-space: nowrap; }
+
+/* my goal sheet */
+.goal-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.goal-row .nm { font-weight: 700; }
+.goal-chips { display: grid; grid-template-columns: 1fr 1fr 1fr 0.7fr; gap: 6px; margin-top: 8px; }
+.goal-chips button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: inherit; font: inherit; min-width: 0; }
+.goal-chips button b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.goal-chips button .small { color: var(--ink3); font-size: 11px; white-space: nowrap; }
+.goal-chips button.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.goal-chips button.skip b { color: var(--ink3); font-weight: 500; }
+.fx-mygoal { margin: 4px 0 2px; font-size: 15px; }
+.fx-mygoal b { color: var(--acc); }
+.fx-mygoal.met b { color: var(--good); }
