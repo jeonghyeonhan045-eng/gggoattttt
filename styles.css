@@ -1086,3 +1086,138 @@ details.gymb > summary::-webkit-details-marker { display: none; }
 .fx-mygoal { margin: 4px 0 2px; font-size: 15px; }
 .fx-mygoal b { color: var(--acc); }
 .fx-mygoal.met b { color: var(--good); }
+
+/* ======================================================================================
+   7.0 — a plain Korean phone app: grey page, white blocks, one blue. No rules, no serif.
+   Hierarchy comes from size and weight of type and from white space, not from lines.
+   ====================================================================================== */
+:root {
+  --bg: #f2f4f6; --bg2: #f2f4f6; --card: #ffffff; --card2: #f9fafb; --line: #eaedf0; --line2: #d5dae0; --rule: transparent;
+  --ink: #191f28; --ink2: #4e5968; --ink3: #8b95a1;
+  --acc: #3182f6; --acc-ink: #ffffff; --acc-soft: #e8f3ff;
+  --mark: #f04452; --mark-soft: #ffeeee;
+  --hi: #3182f6; --hi-ink: #ffffff;
+  --band: #f2f4f6; --band-std: #d6e6fd; --fill: #3182f6;
+  --good: #0a9f6b; --warn: #e07b00; --bad: #f04452; --info: #3182f6;
+  --r: 20px; --r-sm: 14px;
+  --mono: var(--font);
+}
+:root[data-theme="dark"] {
+  --bg: #101114; --bg2: #24262c; --card: #1b1c21; --card2: #24262c; --line: #2a2c33; --line2: #3a3d45; --rule: transparent;
+  --ink: #f2f3f5; --ink2: #b9bec7; --ink3: #858b95;
+  --acc: #4b93ff; --acc-ink: #ffffff; --acc-soft: rgba(75, 147, 255, .16);
+  --mark: #ff5a66; --mark-soft: rgba(255, 90, 102, .14);
+  --hi: #4b93ff; --hi-ink: #ffffff;
+  --band: #24262c; --band-std: #26406a; --fill: #4b93ff;
+  --good: #2bc48a; --warn: #ffa53a; --bad: #ff5a66; --info: #4b93ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101114; --bg2: #24262c; --card: #1b1c21; --card2: #24262c; --line: #2a2c33; --line2: #3a3d45; --rule: transparent;
+    --ink: #f2f3f5; --ink2: #b9bec7; --ink3: #858b95;
+    --acc: #4b93ff; --acc-ink: #ffffff; --acc-soft: rgba(75, 147, 255, .16);
+    --mark: #ff5a66; --mark-soft: rgba(255, 90, 102, .14);
+    --hi: #4b93ff; --hi-ink: #ffffff;
+    --band: #24262c; --band-std: #26406a; --fill: #4b93ff;
+    --good: #2bc48a; --warn: #ffa53a; --bad: #ff5a66; --info: #4b93ff;
+  }
+}
+body { letter-spacing: -.2px; }
+::selection { background: var(--acc); }
+:focus-visible { outline-color: var(--acc); }
+input, select, textarea { border: 1px solid transparent; background: var(--bg2); border-radius: 12px; }
+input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow: none; background: var(--card); }
+
+/* header + nav: same grey as the page, no lines */
+.topbar { background: var(--bg); border-bottom: none; }
+.brand { font-size: 20px; font-weight: 800; letter-spacing: -.6px; }
+.brand b { color: var(--acc); }
+.iconbtn { border: none; background: transparent; border-radius: 12px; }
+.iconbtn:active { background: var(--line); }
+.datelabel { font-size: 15px; font-weight: 700; }
+.nav { background: var(--card); border-top: 1px solid var(--line); }
+.nav button { font-weight: 600; font-size: 11px; color: var(--ink3); }
+.nav button.on { color: var(--ink); }
+.nav button.on::before { display: none; }
+
+/* section heads: plain big type */
+.sec-h { border-bottom: none; padding-bottom: 0; margin: 28px 0 10px; }
+.sec-h h1, .sec-h h2, .calhead h1, .calhead h2 { color: var(--ink); font-size: 21px; font-weight: 800; letter-spacing: -.6px; }
+.sec-h .aside { font-size: 13px; color: var(--ink3); }
+.eqgroup-h { border-bottom: none; }
+
+/* blocks */
+.card, .tile, .progcard, .daycard, .reccard, .nextcard { border: none; border-radius: var(--r); box-shadow: none; }
+.card { padding: 18px; }
+.card + .card { margin-top: 12px; }
+.card h3 { font-size: 17px; font-weight: 700; }
+.tile { border-radius: 16px; }
+.tile .v, .glance .gl b, .tlabel { color: var(--ink); font-weight: 800; }
+.verdict, .rx, .ibtodo { border-top: 1px solid var(--line); }
+.empty { border: none; border-radius: var(--r); }
+
+/* buttons */
+.btn { border: none; background: var(--bg2); border-radius: 14px; font-weight: 700; font-size: 15px; min-height: 48px; }
+.card .btn:not(.primary):not(.danger-fill), .sheet .btn:not(.primary):not(.danger-fill) { background: var(--bg2); }
+.btn.primary { background: var(--acc); color: #fff; }
+.btn.ghost { background: transparent; color: var(--ink2); }
+.btn.sm { min-height: 38px; border-radius: 10px; font-size: 14px; }
+.btn.big { border-radius: 16px; font-size: 17px; padding: 16px; }
+.btn:hover { filter: none; }
+.btn:active, .chip:active { transform: scale(.97); }
+.linkbtn { color: var(--acc); }
+
+/* chips & selected states: one blue */
+.chip { border: none; background: var(--bg2); color: var(--ink2); border-radius: 999px; font-weight: 600; }
+.chip.on, .seg button.on, .presets .chip.on, .scale button.on, .setcount button.on, .unitseg button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.chip.done { background: var(--acc-soft); color: var(--acc); }
+.setchips span { border: none; background: var(--bg2); border-radius: 8px; font-weight: 600; color: var(--ink2); padding: 4px 8px; }
+
+/* sheets */
+.sheet { border: none; border-radius: 24px 24px 0 0; }
+.sheet .sh .tt h2, .sheet .sh .tt h3 { font-size: 21px; font-weight: 800; letter-spacing: -.6px; }
+.sheet.tutmode { border-radius: 20px; }
+.mtiles .mtile.on { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
+.calday.today { border-color: var(--acc); }
+.plan-row .tgt { color: var(--acc); }
+.reccard { margin-bottom: 12px; }
+/* 7.0 — second pass: outlines become fills */
+:root { --track: rgba(0, 20, 40, .06); }
+:root[data-theme="dark"] { --track: rgba(255, 255, 255, .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --track: rgba(255, 255, 255, .08); } }
+.btn, .chip { background: var(--card); }
+.card .btn:not(.primary):not(.danger-fill), .sheet .btn:not(.primary):not(.danger-fill), .tile .btn, .reccard .btn:not(.primary),
+.card .chip:not(.on), .sheet .chip:not(.on) { background: var(--bg2); }
+.btn.ghost { background: transparent !important; }
+.seg { background: var(--track); border: none; border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border-radius: 9px; min-height: 36px; font-weight: 600; color: var(--ink2); }
+.seg button + button { border-left: none; }
+.seg button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
+.calday { border: none; background: var(--bg2); border-radius: 12px; }
+.calday.lv1 { background: color-mix(in srgb, var(--acc) 10%, var(--bg2)); }
+.calday.lv2 { background: color-mix(in srgb, var(--acc) 20%, var(--bg2)); }
+.calday.lv3 { background: color-mix(in srgb, var(--acc) 32%, var(--bg2)); }
+.calday.lv4 { background: color-mix(in srgb, var(--acc) 45%, var(--bg2)); }
+.calday.today { outline: 2px solid var(--acc); outline-offset: -2px; border: none; }
+.mtag { border: none; border-radius: 6px; }
+.unitb { border: none; background: var(--bg2); border-radius: 6px; }
+.verdict { border: none; }
+.empty { border: none; }
+.infobox.sugg, .fixstrip, .sheet-timer { border: none; }
+.plan .plan-row .ck, .st-row .ck { border: none; background: var(--bg2); }
+.st-row.done { background: var(--acc-soft); }
+.st-row.done .ck { background: var(--acc); color: #fff; }
+.fx-r button, .gripchips button, .tut-btn { border: none; background: var(--bg2); }
+.fx-inc button.on, .fx-rs button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+.fx-note { border: none; background: var(--bg2); }
+.photo-pick .pv { border: none; }
+.finbtn { border: none; background: var(--acc); color: #fff; }
+.fincard { border: none; background: var(--card); }
+.bandhead .bh { background: var(--bg2); color: var(--ink2); border-radius: 8px; }
+.bandrow .bf { border-radius: 0 4px 4px 0; }
+.rp-open { background: var(--card); }
+.goal-chips button { border: none; background: var(--bg2); }
+.goal-chips button.on { background: var(--acc-soft); box-shadow: inset 0 0 0 2px var(--acc); }
+.fx-inc button, .fx-rs button { border: none; background: var(--bg2); }
+.fx-step > button, .fx-step .fx-pm { border: none; background: var(--bg2); }
+.reccard > b:first-of-type { display: block; font-size: 24px !important; font-weight: 800; letter-spacing: -.7px; margin: 2px 0 4px; }
