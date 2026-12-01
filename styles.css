@@ -1272,3 +1272,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .eqh-row { display: flex; gap: 12px; width: 100%; text-align: left; border: none; background: none; padding: 11px 2px; border-bottom: 1px solid var(--line); color: inherit; }
 .eqh-row .d { flex: 0 0 82px; font-weight: 700; font-size: 14px; }
 .eqh-row .s { font-size: 14px; color: var(--ink2); }
+
+/* plan row menu, supersets */
+.plan-row .pr-more { border: none; background: none; color: var(--ink3); font-size: 18px; font-weight: 800; width: 32px; height: 32px; border-radius: 8px; margin-left: 2px; flex: 0 0 auto; }
+.plan-row .pr-more:active { background: var(--bg2); }
+.plan-row.ss { box-shadow: inset 3px 0 0 var(--acc); }
+.ss-lbl { font-size: 12px; font-weight: 700; color: var(--acc); margin: 8px 0 2px 4px; }
+.actlist { display: flex; flex-direction: column; gap: 8px; }
+.actlist button { text-align: left; border: none; background: var(--bg2); border-radius: 14px; padding: 13px 14px; color: var(--ink); display: flex; flex-direction: column; gap: 2px; }
+.actlist button b { font-size: 15px; }
+.actlist button span { font-size: 13px; color: var(--ink3); }
+.fx-ss { font-size: 12px; color: var(--acc); font-weight: 600; margin-bottom: 2px; }
+.fx-ss b { font-weight: 800; }
+.fx-name .linkbtn { font-size: 13px; vertical-align: middle; }

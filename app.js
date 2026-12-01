@@ -695,10 +695,11 @@ function planHtml(k) {
     const did = todays.filter(s => s.eq === id).length;
     const done = did >= target; if (done) doneN++;
     const lastTxt = prev ? (isCardioSet(prev.sets[0]) ? fmtSetFull(prev.sets[0]) : setsTxt(prev.sets)) : '첫 기록';
-    return `<div class="plan-row ${done ? 'done' : ''}" data-act="open-set" data-eq="${esc(id)}">
+    const sg = ssPair(k, id), ssCls = sg ? (sg[0] === id ? 'ss ss-a' : 'ss ss-b') : '';
+    return `${sg && sg[0] === id ? '<div class="ss-lbl">슈퍼세트 · 번갈아 하기</div>' : ''}<div class="plan-row ${done ? 'done' : ''} ${ssCls}" data-act="open-set" data-eq="${esc(id)}">
       <span class="ck">${done ? '✓' : did ? did : ''}</span>
       <div class="main"><div class="nm">${esc(e.name)}</div><div class="meta">${(g => g ? `<b class="tgt">내 목표 ${esc(goalTxt(g))}${goalMet(k, id) ? ' ✓' : ''}</b> · ` : tg ? `<b class="tgt">목표 ${esc(tg)}</b> · ` : '')(goalOf(k, id))}지난번 ${esc(lastTxt)}</div></div>
-      <span class="cnt num">${did}/${target}</span></div>`;
+      <span class="cnt num">${did}/${target}</span><button class="pr-more" data-act="plan-ex" data-eq="${esc(id)}" aria-label="바꾸기·슈퍼세트">⋯</button></div>`;
   }).join('');
   const src = plan.label ? esc(plan.label) : `${shortDate(plan.from)} 운동 기준`;
   if (doneN === plan.eqs.length && !state.planOpen) return `<button class="plandone" data-act="plan-open"><span class="ck">✓</span><span><b>계획 완료 ${doneN}/${plan.eqs.length}</b><span class="small muted" style="display:block">${src}</span></span><span class="small muted" style="margin-left:auto">펼치기 ▾</span></button>`;
@@ -1001,6 +1002,27 @@ function fixStrip(s) {
 /* ---------- routines: my saved routines + well-known programs ---------- */
 const tgSets = t => String(t).split('+').reduce((a, part) => { part = part.trim(); return a + (/^\d+\/\d+\/\d+/.test(part) ? 3 : parseInt(part, 10) || 0); }, 0) || 3;
 /* ---------- workout mode: one exercise at a time, big buttons, rest timer in the same screen ---------- */
+/* ---------- today only: swap an exercise, pair two into a superset (plan.ss = [[a, b], ...]) ---------- */
+function ssPair(k, id) { const p = dayRO(k).plan; return p && p.ss ? p.ss.find(x => x.includes(id)) || null : null; }
+function ssPartner(k, id) { const g = ssPair(k, id); return g ? g.find(x => x !== id) : null; }
+function planSwap(k, from, to) {
+  const p = day(k).plan; if (!p || from === to) return;
+  if (p.eqs.includes(to)) { toast('이미 계획에 있는 운동이에요'); return; }
+  p.eqs = p.eqs.map(x => x === from ? to : x);
+  for (const key of ['tg', 'dl']) if (p[key] && p[key][from] != null) { p[key][to] = p[key][from]; delete p[key][from]; }
+  if (p.goal) delete p.goal[from]; // a goal was set from the old machine's numbers
+  if (p.ss) p.ss = p.ss.map(g => g.map(x => x === from ? to : x));
+  save();
+}
+function planExHtml(k, id) {
+  const p = dayRO(k).plan, e = eqById(id) || eqOrRecord(id) || { name: id }, i = p.eqs.indexOf(id), nx = p.eqs[i + 1], pr = ssPartner(k, id);
+  const nxE = nx && (eqById(nx) || eqOrRecord(nx));
+  return `<div class="actlist">
+    <button data-act="plan-swap" data-eq="${esc(id)}"><b>오늘만 다른 운동으로 바꾸기</b><span>기구가 차 있거나 컨디션에 안 맞을 때. 다음 계획은 그대로예요.</span></button>
+    ${pr ? `<button data-act="ss-off" data-eq="${esc(id)}"><b>슈퍼세트 풀기</b><span>${esc(jo((eqById(pr) || eqOrRecord(pr) || {}).name || '', '과', '와'))} 따로 해요</span></button>`
+      : nxE && !ssPair(k, nx) ? `<button data-act="ss-on" data-eq="${esc(id)}"><b>다음 운동과 슈퍼세트로 묶기</b><span>${esc(e.name)} → ${esc(nxE.name)}, 쉬지 않고 번갈아 해요. 휴식은 한 바퀴 끝나고 한 번.</span></button>` : ''}
+    <button data-act="plan-rm" data-eq="${esc(id)}"><b>오늘 계획에서 빼기</b><span>기록은 지워지지 않아요.</span></button></div>`;
+}
 function fxList() {
   const d = dayRO(state.date), plan = d.plan, done = (d.sets || []).filter(s => !isCardioSet(s));
   const ids = plan && plan.eqs && plan.eqs.length ? plan.eqs.slice() : [];
@@ -1036,13 +1058,14 @@ function focusHtml() {
   return `<div class="fx">
     <div class="fx-top"><span class="small muted">${F.i + 1} / ${L.length} 종목</span><button class="linkbtn" data-act="open-set" data-eq="${esc(id)}">자세히 기록 ›</button></div>
     ${(q => q ? `<div class="fx-rir"><div class="small"><b>${esc(q.name)}</b> 마지막 세트, 몇 개 더 할 수 있었어요?</div><div class="fx-rir-b">${[[0, '0개 · 한계'], [1.5, '1–2개'], [3, '3개 이상']].map(([v, l]) => `<button data-act="fx-rir" data-v="${v}">${l}</button>`).join('')}<button class="x" data-act="fx-rir" data-v="">건너뛰기</button></div></div>` : '')(F.rirAsk)}
-    <div class="fx-name">${esc(e.name)}</div>
+    ${(g => g ? `<div class="fx-ss">슈퍼세트 <b>${g.map(x => esc((eqById(x) || eqOrRecord(x) || {}).name || '')).join(' ⇄ ')}</b> · 쉬지 않고 번갈아</div>` : '')(ssPair(state.date, id))}
+    <div class="fx-name">${esc(e.name)}${(dayRO(state.date).plan || {}).eqs && dayRO(state.date).plan.eqs.includes(id) ? ` <button class="linkbtn small" data-act="fx-swap" data-eq="${esc(id)}">바꾸기</button>` : ''}</div>
     ${(g => g ? `<div class="fx-mygoal ${goalMet(state.date, id) ? 'met' : ''}">내 목표 <b>${esc(goalTxt(g))}</b>${goalMet(state.date, id) ? ' · 달성 ✓' : ''}</div>` : '')(goalOf(state.date, id))}
     <div class="small muted">${tg ? `목표 ${esc(tg)} · ` : ''}지난번 ${esc(lastTxt)}${prev ? ` <button class="linkbtn small" data-act="eq-hist" data-eq="${esc(id)}">전체 기록</button>` : ''}</div>
     <details class="fx-musc"><summary>쓰는 부위 보기</summary>${musclePeekHtml(e.name, typeOfEq(e), e.m, false, gripOf(e))}</details>
     <input class="fx-note" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc((DB.eqNote || {})[id] || '')}" data-on="eq-note" data-eq="${esc(id)}">
     <div class="fx-dots">${Array.from({ length: Math.max(n, did.length) }, (_, k) => `<span class="${k < did.length ? 'on' : 'todo'}">${k < did.length ? esc(`${did[k].w > 0 ? trimNum(did[k].w) : ''}${did[k].w > 0 ? '×' : ''}${did[k].r}`) : k + 1}</span>`).join('')}</div>
-    ${did.length && did.length < n ? `<div class="small muted fx-goal">${tg ? `루틴 목표 ${n}세트` : `지난번에 ${n}세트 해서 ${n}세트까지 표시`} — 끝났으면 <b>다음 종목</b>으로 넘어가면 돼요</div>` : ''}
+    ${(sg => sg ? `<div class="small muted fx-goal">${sg[0] === id ? `세트 끝나면 쉬지 말고 바로 <b>${esc((eqById(sg[1]) || eqOrRecord(sg[1]) || {}).name || '')}</b>` : `세트 끝나고 쉰 다음 <b>${esc((eqById(sg[0]) || eqOrRecord(sg[0]) || {}).name || '')}</b>로 돌아가요`} · 화면이 알아서 넘어가요</div>` : did.length && did.length < n ? `<div class="small muted fx-goal">${tg ? `루틴 목표 ${n}세트` : `지난번에 ${n}세트 해서 ${n}세트까지 표시`} — 끝났으면 <b>다음 종목</b>으로 넘어가면 돼요</div>` : '')(ssPair(state.date, id))}
     ${rem != null ? `<div class="fx-rest" id="fx-rest"><span class="small">휴식</span><b class="num" id="fx-rest-t">${fmtSec(Math.ceil(rem))}</b>
         <div class="row" style="gap:6px"><button class="btn sm" data-act="fx-add15">+15초</button><button class="btn sm" data-act="fx-skip">건너뛰기</button></div></div>` : ''}
     ${bw ? '' : `<div class="fx-opts"><div class="unitseg"><button class="${u === 'kg' ? 'on' : ''}" data-act="fx-unit" data-u="kg">kg</button><button class="${u === 'lb' ? 'on' : ''}" data-act="fx-unit" data-u="lb">lb</button></div>
@@ -4570,7 +4593,7 @@ function openSettings(focus) {
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.2.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.3.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4682,7 +4705,17 @@ const ACT = {
     if (state.sheet && state.sheet.kind === 'set') refreshSetSheet();
     renderEqList();
   },
-  'open-set': el => openSetSheet(el.dataset.eq),
+  'open-set': el => {
+    if (state.swapFrom && state.sheet && state.sheet.kind === 'picker') {
+      const from = state.swapFrom, to = el.dataset.eq; state.swapFrom = null; planSwap(state.date, from, to);
+      const fe = eqById(from) || {}, te = eqById(to) || eqOrRecord(to) || {};
+      if (state.fx) { const i = fxList().indexOf(to); if (i >= 0) state.fx.i = i; }
+      closeSheet(); render(); toast(`오늘만 ${fe.name || ''} → ${te.name || ''}`);
+      if (state.fx && state.fxBack) { state.fxBack = false; openFocus(); }
+      return;
+    }
+    openSetSheet(el.dataset.eq);
+  },
   'eq-more': el => { state.eqOpen[el.dataset.k] = true; renderEqList(); },
   'pk-type': el => { state.pkType = el.dataset.t || null; renderEqList(); const b = $('#sheet-body'); if (b) b.scrollTop = 0; },
   'set-unit': el => {
@@ -4743,6 +4776,12 @@ const ACT = {
     day(T).plan = { from: src.k, eqs: [...src.eqs, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : ' 그대로'}` }; save(); render();
     if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요`); else openGoalSheet(T);
   },
+  'fx-swap': el => { state.fxBack = true; ACT['plan-swap'](el); },
+  'plan-ex': el => { const e = eqById(el.dataset.eq) || eqOrRecord(el.dataset.eq) || {}; openSheet('오늘 계획', e.name || '', planExHtml(state.date, el.dataset.eq), { kind: 'planex' }); },
+  'plan-swap': el => { state.swapFrom = el.dataset.eq; openPicker(); $('#sheet-title').textContent = '바꿀 운동 고르기'; $('#sheet-k').textContent = `${(eqById(el.dataset.eq) || {}).name || ''} 대신 · 오늘만`; },
+  'plan-rm': el => { const p = day(state.date).plan; if (!p) return; const id = el.dataset.eq; p.eqs = p.eqs.filter(x => x !== id); if (p.ss) p.ss = p.ss.filter(g => !g.includes(id)); save(); closeSheet(); render(); fxRender(); toast('오늘 계획에서 뺐어요'); },
+  'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
+  'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
@@ -4902,7 +4941,15 @@ const ACT = {
     const did = (dayRO(state.date).sets || []).filter(s => s.eq === id).length;
     // the last set of an exercise: ask once how many reps were left (makes the next goal and the effort read exact)
     if (did >= fxTarget(id).n) { const ls = (dayRO(state.date).sets || []).filter(s => s.eq === id).pop(); if (ls && ls.rir == null) F.rirAsk = { sid: ls.id, name: e.name }; }
-    if (did >= fxTarget(id).n && F.i < L.length - 1) { F.i++; fxPrefill(); setTimeout(() => toast(`다음: ${(eqById(L[F.i]) || {}).name || ''}`), 1200); }
+    const g = ssPair(state.date, id), cnt = x => (dayRO(state.date).sets || []).filter(s => s.eq === x).length, left = x => cnt(x) < fxTarget(x).n;
+    if (g && L.includes(g[0]) && L.includes(g[1])) {
+      // superset: A → B with no rest, rest after B, back to A; when both are done go past the pair
+      const [a, b2] = g, other = id === a ? b2 : a;
+      if (id === a && left(b2)) { timerStop(); F.i = L.indexOf(b2); fxPrefill(); toast(`쉬지 말고 바로 ${(eqById(b2) || eqOrRecord(b2) || {}).name || ''}`); }
+      else if (id === b2 && left(a)) { F.i = L.indexOf(a); fxPrefill(); }
+      else if (!left(a) && !left(b2)) { const nx = Math.max(L.indexOf(a), L.indexOf(b2)) + 1; if (nx < L.length) { F.i = nx; fxPrefill(); setTimeout(() => toast(`슈퍼세트 끝 · 다음: ${(eqById(L[nx]) || {}).name || ''}`), 1200); } }
+      else if (!left(id) && left(other)) { F.i = L.indexOf(other); fxPrefill(); }
+    } else if (did >= fxTarget(id).n && F.i < L.length - 1) { F.i++; fxPrefill(); setTimeout(() => toast(`다음: ${(eqById(L[F.i]) || {}).name || ''}`), 1200); }
     fxRender();
   },
   'report-open': el => openReport(el.dataset.a, el.dataset.b, el.dataset.t),
