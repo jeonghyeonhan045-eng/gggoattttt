@@ -1035,9 +1035,10 @@ function focusHtml() {
   const lastTxt = prev ? setsTxt(prev.sets) : '첫 기록';
   return `<div class="fx">
     <div class="fx-top"><span class="small muted">${F.i + 1} / ${L.length} 종목</span><button class="linkbtn" data-act="open-set" data-eq="${esc(id)}">자세히 기록 ›</button></div>
+    ${(q => q ? `<div class="fx-rir"><div class="small"><b>${esc(q.name)}</b> 마지막 세트, 몇 개 더 할 수 있었어요?</div><div class="fx-rir-b">${[[0, '0개 · 한계'], [1.5, '1–2개'], [3, '3개 이상']].map(([v, l]) => `<button data-act="fx-rir" data-v="${v}">${l}</button>`).join('')}<button class="x" data-act="fx-rir" data-v="">건너뛰기</button></div></div>` : '')(F.rirAsk)}
     <div class="fx-name">${esc(e.name)}</div>
     ${(g => g ? `<div class="fx-mygoal ${goalMet(state.date, id) ? 'met' : ''}">내 목표 <b>${esc(goalTxt(g))}</b>${goalMet(state.date, id) ? ' · 달성 ✓' : ''}</div>` : '')(goalOf(state.date, id))}
-    <div class="small muted">${tg ? `목표 ${esc(tg)} · ` : ''}지난번 ${esc(lastTxt)}</div>
+    <div class="small muted">${tg ? `목표 ${esc(tg)} · ` : ''}지난번 ${esc(lastTxt)}${prev ? ` <button class="linkbtn small" data-act="eq-hist" data-eq="${esc(id)}">전체 기록</button>` : ''}</div>
     <details class="fx-musc"><summary>쓰는 부위 보기</summary>${musclePeekHtml(e.name, typeOfEq(e), e.m, false, gripOf(e))}</details>
     <input class="fx-note" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc((DB.eqNote || {})[id] || '')}" data-on="eq-note" data-eq="${esc(id)}">
     <div class="fx-dots">${Array.from({ length: Math.max(n, did.length) }, (_, k) => `<span class="${k < did.length ? 'on' : 'todo'}">${k < did.length ? esc(`${did[k].w > 0 ? trimNum(did[k].w) : ''}${did[k].w > 0 ? '×' : ''}${did[k].r}`) : k + 1}</span>`).join('')}</div>
@@ -1566,7 +1567,8 @@ function setSheetHtml(e) {
   return `
     ${S.fromPicker ? '<button class="linkbtn" data-act="picker-open">← 다른 운동 고르기</button>' : ''}
     <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${mtag(e.m)}<span class="mtag" style="--mc:var(--ink3)">${esc(type)}</span>
-      <a class="btn sm ghost" style="margin-left:auto" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
+      <button class="btn sm ghost" style="margin-left:auto" data-act="eq-hist" data-eq="${esc(e.id)}">기록</button>
+      <a class="btn sm ghost" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
       <button class="btn sm ghost" data-act="fav" data-eq="${esc(e.id)}">${fav ? '★' : '☆'} 즐겨찾기</button></div>
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
@@ -2159,7 +2161,9 @@ function ownOrder(T) {
   const lastBy = {}; for (const d of days) lastBy[d.sig] = { sig: d.sig, src: d.k, ms: d.ms, l: d.ms.map(mName).join('·') };
   // the part they usually open with after two or more days off
   const afterRest = {}; for (let i = 1; i < days.length; i++) if (daysBetween(days[i - 1].k, days[i].k) >= 3) afterRest[days[i].sig] = (afterRest[days[i].sig] || 0) + 1;
-  return { cand, order: [...order.slice(from), ...order.slice(0, from)].map(mName), orderSig: order, done: skip.map(mName), last: lastBy, afterRest };
+  // an upper day (chest and back together, no legs) reads as 상체, not by whichever part had the most sets
+  const sigName = sg => { const lb = lastBy[sg]; return lb && lb.ms.includes('가슴') && lb.ms.includes('등') && !lb.ms.includes('다리') ? '상체' : mName(sg); };
+  return { cand, order: [...order.slice(from), ...order.slice(0, from)].map(sigName), orderSig: [...order.slice(from), ...order.slice(0, from)], done: skip.map(sigName), last: lastBy, afterRest };
 }
 function recommendNext(T) {
   if (!allSets().some(s => !isCardioSet(s))) return { T, first: true };
@@ -2188,7 +2192,7 @@ function recommendNext(T) {
   // the person's own order wins when those parts have had their two days
   // only the day's main part needs its two days (arms on a chest day don't hold up the back day)
   const O = fullHabit ? null : ownOrder(T), pick = O && O.cand.find(c => info[c.sig].days >= 2);
-  const ownReady = pick ? Object.assign({}, pick, { order: O.order, done: O.done, skipped: O.cand[0] !== pick ? O.cand[0] : null }) : null;
+  const ownReady = pick ? Object.assign({}, pick, { order: O.order, orderSig: O.orderSig, done: O.done, skipped: O.cand[0] !== pick ? O.cand[0] : null }) : null;
   // after two or more days off, a new round opens with a big part; a small part still owed (shoulders, arms)
   // rides along as the pieces that fit that day — chest + front/side delts, back + rear delts
   let gap = 0; for (let k = addDays(T, -1); !trainedDay(k) && gap < 14; k = addDays(k, -1)) gap++;
@@ -2197,7 +2201,7 @@ function recommendNext(T) {
     const bigs = O.orderSig.filter(m => !SMALL_PART.has(m) && O.last[m] && info[m].days >= 2);
     // the big part that has rested longest opens the round; their usual after-break part only breaks ties
     const big = bigs.sort((a, b) => (info[b].days - info[a].days) || ((O.afterRest[b] || 0) - (O.afterRest[a] || 0)))[0];
-    if (big) { const att = attachFor(own.sig, big), lb = O.last[big]; own = Object.assign({}, lb, { l: lb.ms.filter(m => m !== own.sig).map(mName).join('·') || mName(big), order: O.order, done: [], skipped: null, newRound: gap, attach: att, owed: own.sig }); }
+    if (big) { const att = attachFor(own.sig, big), lb = O.last[big]; own = Object.assign({}, lb, { l: lb.ms.filter(m => m !== own.sig).map(mName).join('·') || mName(big), order: O.order, orderSig: O.orderSig, done: [], skipped: null, newRound: gap, attach: att, owed: own.sig }); }
   }
   // later in that round: a chest or back day still carries the owed shoulders/arms, and their own day is skipped
   else if (own && gap < 2) {
@@ -2207,7 +2211,7 @@ function recommendNext(T) {
     const split = m => start && startNext && startNext.sig === m && O.last[m] && O.last[m].src < start && (dayRO(start).sets || []).filter(x => x.m === m && !isCardioSet(x)).length >= 2;
     if (SMALL_PART.has(own.sig) && split(own.sig)) {
       const owedNow = own.sig, nx = O.cand.find(c => !SMALL_PART.has(c.sig) && info[c.sig].days >= 2);
-      if (nx) own = Object.assign({}, nx, { order: O.order, done: O.done, skipped: null, l: nx.ms.filter(m => m !== owedNow).map(mName).join('·') || mName(nx.sig), attach: nx.sig === '다리' ? null : attachFor(owedNow, nx.sig), owed: owedNow, newRound: 0 });
+      if (nx) own = Object.assign({}, nx, { order: O.order, orderSig: O.orderSig, done: O.done, skipped: null, l: nx.ms.filter(m => m !== owedNow).map(mName).join('·') || mName(nx.sig), attach: nx.sig === '다리' ? null : attachFor(owedNow, nx.sig), owed: owedNow, newRound: 0 });
       else own = null; // the round is done (its shoulders went on the chest/back days): the next round opens below
     }
   }
@@ -2219,12 +2223,12 @@ function recommendNext(T) {
     const owed = start && sn && SMALL_PART.has(sn.sig) && O.last[sn.sig] && O.last[sn.sig].src < start && (dayRO(start).sets || []).filter(x => x.m === sn.sig && !isCardioSet(x)).length >= 2 ? sn.sig : null;
     // the owed part is half done: its other half goes on the next chest/back day, which comes before legs
     const host = owed && [own, ...O.cand].find(c => (c.sig === '가슴' || c.sig === '등') && info[c.sig].days >= 2 && !(dayRO(start).sets || []).some(x => x.m === c.sig));
-    if (host) own = Object.assign({}, O.last[host.sig] || host, { order: O.order, done: O.done, skipped: null, l: host.ms.filter(m => m !== owed).map(mName).join('·') || mName(host.sig), attach: attachFor(owed, host.sig), owed, newRound: 0 });
+    if (host) own = Object.assign({}, O.last[host.sig] || host, { order: O.order, orderSig: O.orderSig, done: O.done, skipped: null, l: host.ms.filter(m => m !== owed).map(mName).join('·') || mName(host.sig), attach: attachFor(owed, host.sig), owed, newRound: 0 });
   }
   // nothing left this round is ready (the shoulders were split across chest/back days): open the next round
   if (!own && O) {
     const big = O.orderSig.filter(m => !SMALL_PART.has(m) && O.last[m] && info[m].days >= 2).sort((a, b) => info[b].days - info[a].days)[0];
-    if (big) { const lb = O.last[big]; own = Object.assign({}, lb, { order: O.order, done: [], skipped: null, roundDone: true }); }
+    if (big) { const lb = O.last[big]; own = Object.assign({}, lb, { order: O.order, orderSig: O.orderSig, done: [], skipped: null, roundDone: true }); }
   }
   return { T, best, info, streak, tired, rest, addSh: own ? false : addSh, own };
 }
@@ -2318,7 +2322,7 @@ function recCardHtml(k) {
       ${o.roundDone ? '<div class="small" style="margin-top:2px">이번 바퀴는 끝났어요. 새 바퀴를 제일 오래 쉰 부위부터 시작해요.</div>' : ''}
       ${o.attach && !o.newRound ? `<div class="small" style="margin-top:2px">이번 바퀴는 ${esc(jo(mName(o.owed), '을', '를'))} 나눠서 해요 — ${esc(o.attach.why)}.</div>` : ''}
       ${o.newRound ? `<div class="small" style="margin-top:2px">${o.newRound}일 쉬었으니 새 바퀴를 ${esc(mName(o.sig))}부터 — 남은 ${esc(jo(mName(o.owed), '은', '는'))} 오늘 맞는 것만 붙여요. ${esc(o.attach.why)}.</div>` : ''}
-      <div class="small muted" style="margin-top:2px">내 순서: ${esc((i => i > 0 ? [...o.order.slice(i), ...o.order.slice(0, i)] : o.order)(o.order.indexOf(mName(o.sig))).join(' → '))}${o.done.length ? ` · ${esc(jo(o.done.join('·'), '은', '는'))} 이번에 이미 해서 건너뜀` : ''}</div>
+      <div class="small muted" style="margin-top:2px">내 순서: ${esc((i => i > 0 ? [...o.order.slice(i), ...o.order.slice(0, i)] : o.order)((o.orderSig || []).indexOf(o.sig)).join(' → '))}${o.done.length ? ` · ${esc(jo(o.done.join('·'), '은', '는'))} 이번에 이미 해서 건너뜀` : ''}</div>
       <div class="small muted">${esc(why)}${o.skipped ? ` · ${esc(o.skipped.l)}은 아직 회복 중이라 다음으로` : ''}</div>
       ${R.rest ? `<div class="small" style="margin-top:4px">${R.streak >= 3 ? `${R.streak}일 연속 운동했어요.` : '어제 컨디션이 낮거나 근육통이 심했어요.'} 하루 쉬어도 손해 없어요.</div>` : ''}
       ${restPeekHtml(T)}
@@ -2398,6 +2402,11 @@ function progression() {
       pct = (rec - prior) / prior;
       status = pct >= 0.01 ? 'up' : pct <= -0.03 ? 'down' : 'flat';
     } else if (rec <= 0) status = 'idle';
+    // a sharp fall this week (two or more sessions, 5%+ under the best of the 3 weeks before) shows before the 2-week window catches it
+    if (status !== 'down' && wk[weeks - 1] != null) {
+      const cwS = new Set(list.filter(s => s.date >= weekRange(0)[0]).map(s => s.date)).size, p3 = wk.slice(weeks - 4, weeks - 1).filter(v => v != null);
+      if (cwS >= 2 && p3.length && wk[weeks - 1] <= Math.max(...p3) * 0.95) { status = 'down'; pct = wk[weeks - 1] / Math.max(...p3) - 1; }
+    }
     let order = null;
     if (status === 'down') {
       const ri = recIdx.reduce((a, i) => wk[i] > wk[a] ? i : a, recIdx[0]), pi = priorIdx.reduce((a, i) => wk[i] > wk[a] ? i : a, priorIdx[0]);
@@ -2766,7 +2775,10 @@ function goalTrainHtml(R, RW, ES) {
   const key = goalKey(), base = goalBase(), G = GOALS[key], items = [];
   const prog = progression().filter(r => ['up', 'flat', 'down'].includes(r.status)), down = prog.filter(r => r.status === 'down'), up = prog.filter(r => r.status === 'up');
   const carMin = ES.per.reduce((a, x) => a + x.carMin, 0);
-  const days28 = new Set(setsBetween(addDays(today(), -27), today()).filter(s => !isCardioSet(s)).map(s => s.date)).size / 4;
+  // per week over the time actually logged (a 2-week-old log divided by 4 weeks read as half the real frequency)
+  const ss28 = setsBetween(addDays(today(), -27), today()).filter(s => !isCardioSet(s)), first28 = (allSets().find(s => !isCardioSet(s)) || {}).date || today();
+  const wk28 = Math.min(4, Math.max(1, (daysBetween(first28, today()) + 1) / 7));
+  const days28 = new Set(ss28.map(s => s.date)).size / wk28;
   const ib = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : 1)), vfl = (ib.filter(e => e.vfl != null).pop() || {}).vfl;
   const wkSets = STRENGTH_MUSCLES.reduce((a, m) => a + (R.mv14.dW[m] || 0), 0);
   if (!wkSets && !carMin) return '';
@@ -2781,7 +2793,7 @@ function goalTrainHtml(R, RW, ES) {
   if (wkSets < 0.5) items.push(['info', '최근 2주 근력운동 기록이 없어요', base === 'cut' ? '감량 중 근육을 지키려면 주 2회 이상 근력운동이 권장돼요. 유산소만 하면 빠지는 체중 중 근육 비율이 커져요.' : key === 'strength' ? '힘을 키우려면 근력운동이 기본이에요. 주 2–3회, 스쿼트·벤치·데드 같은 큰 동작부터 시작해보세요.' : key === 'leanbulk' || key === 'bulk' ? '증량은 근력운동이 있어야 늘어난 체중이 근육으로 가요. 주 2회 이상, 근육별 주 10세트 정도부터 시작해보세요.' : '주 2회 이상 근력운동이 권장돼요.', 'WHO 2020']);
   if (key === 'strength') {
     const p = progItem('힘 목표에선 추정 최대 무게가 오르는 게 제일 중요한 지표예요. 떨어지면 잠도·회복부터 점검하세요.'); if (p) items.push(p);
-    items.push(['info', `최근 4주 주 ${r1(days28)}회`, '같은 볼륨이면 근육 크기는 빈도 영향이 작지만, 근력은 같은 동작을 주 2–3회 나눠 할수록 더 올랐어요. 메인 종목은 1–6회 무겁게, 보조 종목은 8–12회로.', 'Pelland 2024']);
+    items.push(['info', `${wk28 < 4 ? `최근 ${Math.round(wk28 * 7)}일` : '최근 4주'} 주 ${r1(days28)}회`, '같은 볼륨이면 근육 크기는 빈도 영향이 작지만, 근력은 같은 동작을 주 2–3회 나눠 할수록 더 올랐어요. 메인 종목은 1–6회 무겁게, 보조 종목은 8–12회로.', 'Pelland 2024']);
   } else if (key === 'health') {
     items.push([carMin >= 150 ? 'good' : 'info', `유산소 최근 7일 ${carMin}분`, carMin >= 150 ? '권장량(주 150–300분) 안이에요.' : '권장량은 주 150–300분이에요. 빠르게 걷기, 자전거도 포함돼요.', 'WHO 2020']);
     items.push([days28 >= 2 ? 'good' : 'info', `근력운동 주 ${r1(days28)}회`, '큰 근육을 쓰는 근력운동 주 2회 이상이 권장돼요. 무겁지 않아도 돼요.', 'WHO 2020']);
@@ -2792,11 +2804,11 @@ function goalTrainHtml(R, RW, ES) {
     const vh = vfl != null && vfl >= 10;
     items.push([carMin >= 150 ? 'good' : 'info', `유산소 최근 7일 ${carMin}분`, `${carMin >= 150 ? '건강 권장량(주 150–300분) 안이에요.' : `건강 권장량은 주 150–300분이에요(빠르게 걷기 포함).`}${vh ? ` 내장지방레벨이 ${trimNum(vfl)}이라 유산소 비중을 두는 게 좋아요. 체중이 그대로여도 유산소는 내장지방을 줄였어요.` : ''}`, vh ? 'WHO 2020 · Vissers 2013' : 'WHO 2020']);
   } else if (key === 'recomp') {
-    if (days28 > 0) items.push([days28 >= 3 ? 'good' : 'info', `최근 4주 주 ${r1(days28)}회 근력운동`, days28 >= 3 ? '체형 바꾸기는 꾸준함이 제일 중요해요. 잘 하고 있어요.' : '체형 바꾸기는 칼로리 차이가 작아서 운동 자극이 근육 쪽으로 가게 하는 게 핵심이에요. 주 3회 이상이 좋아요.', 'Barakat 2020']);
+    if (days28 > 0) items.push([days28 >= 3 ? 'good' : 'info', `${wk28 < 4 ? `최근 ${Math.round(wk28 * 7)}일` : '최근 4주'} 주 ${r1(days28)}회 근력운동`, days28 >= 3 ? '체형 바꾸기는 꾸준함이 제일 중요해요. 잘 하고 있어요.' : '체형 바꾸기는 칼로리 차이가 작아서 운동 자극이 근육 쪽으로 가게 하는 게 핵심이에요. 주 3회 이상이 좋아요.', 'Barakat 2020']);
     const p = progItem('유지 칼로리 근처에서는 무게를 조금씩 올리는 게 근육이 늘고 있다는 신호예요. 단백질(몸 탭 목표)도 확인하세요.'); if (p) items.push(p);
     if (lowRegs.length) items.push(['info', `볼륨 여유: ${regTxt(lowRegs)}`, '하던 근육 안에서 상대적으로 적게 한 부위예요(앱 기준). 체형을 바꾸고 싶은 부위라면 여기에 세트를 더하세요.']);
   } else if (key === 'keep') {
-    if (days28 > 0) items.push([days28 >= 2 ? 'good' : 'info', `최근 4주 주 ${r1(days28)}회`, '유지만 할 땐 주 1–2회, 부위당 몇 세트라도 무게를 지키면 근육과 힘이 거의 그대로 유지돼요. 바쁜 주엔 횟수보다 무게를 지키세요.', 'Bickel 2011']);
+    if (days28 > 0) items.push([days28 >= 2 ? 'good' : 'info', `${wk28 < 4 ? `최근 ${Math.round(wk28 * 7)}일` : '최근 4주'} 주 ${r1(days28)}회`, '유지만 할 땐 주 1–2회, 부위당 몇 세트라도 무게를 지키면 근육과 힘이 거의 그대로 유지돼요. 바쁜 주엔 횟수보다 무게를 지키세요.', 'Bickel 2011']);
     const p = progItem('유지 목표에선 무게가 떨어지지 않는 게 기준이에요.'); if (p) items.push(p);
   } else {
     const fast = key === 'bulk';
@@ -3217,10 +3229,10 @@ function viewAnalysis() {
     <div class="tile"><div class="k">총 볼륨</div><div class="v">${fmtInt(ws.tonnage)}<small>kg</small></div></div>
     <div class="tile"><div class="k">운동 소모 (7일)</div><div class="v">${fmtInt(ES.ex)}<small>kcal</small></div></div>
   </div>
-  <section class="card" style="margin-top:10px"><h3>할 일 · 우선순위 순</h3>
+  <section class="card" style="margin-top:10px"><h3>할 일</h3>
     ${R.recs.length ? R.recs.slice(0, 7).map((r, i) => `${i === 3 ? `<details class="more"><summary>${Math.min(7, R.recs.length) - 3}개 더 보기</summary>` : ''}<div class="rec"><div class="ic ${r.lv}" aria-hidden="true">${ICON[r.lv]}</div><div>
-      <div class="t">${esc(r.t)} <span class="status ${r.lv}">· ${LV_LABEL[r.lv]}</span></div>
-      <div class="d">${esc(r.d)}</div>${r.act ? `<div class="a">→ ${esc(r.act)}</div>` : ''}${r.src ? `<div class="src">근거: ${esc(r.src)}</div>` : ''}</div></div>${i >= 3 && i === Math.min(7, R.recs.length) - 1 ? '</details>' : ''}`).join('')
+      ${(([head, ...rest]) => `<div class="t">${esc(head)}${r.lv === 'warn' || r.lv === 'bad' ? ` <span class="status ${r.lv}">${LV_LABEL[r.lv]}</span>` : ''}</div>${rest.length ? `<div class="sub">${esc(rest.join(', '))}</div>` : ''}`)(r.t.split(' · '))}
+      <div class="d">${esc(r.d)}</div>${r.act ? `<div class="a">${esc(r.act)}</div>` : ''}${r.src ? `<div class="src">근거: ${esc(r.src)}</div>` : ''}</div></div>${i >= 3 && i === Math.min(7, R.recs.length) - 1 ? '</details>' : ''}`).join('')
     : '<div class="small muted">특별히 손볼 부분이 없어요. 지금처럼 꾸준히!</div>'}
   </section>`;
 
@@ -3324,7 +3336,7 @@ function viewAnalysis() {
     ${prog.length ? prog.map(p => {
       const lv = p.status === 'up' ? 'good' : p.status === 'down' ? 'bad' : p.status === 'flat' ? 'warn' : 'info';
       const lbl = p.order ? `순서 영향 (${p.order.from}→${p.order.to}번째)` : p.status === 'up' ? `상승 +${Math.round(p.pct * 100)}%` : p.status === 'down' ? `하락 ${Math.round(p.pct * 100)}%` : p.status === 'flat' ? '정체' : p.status === 'idle' ? '최근 한 달 기록 없음' : '기록 쌓는 중';
-      return `<div class="prog-row"><div><div class="nm">${esc(p.name)}</div><div class="sub">${esc(p.brand || '')} · ${esc(p.type)} · ${p.sessions}회</div></div>
+      return `<div class="prog-row" data-act="eq-hist" data-eq="${esc(p.eq)}"><div><div class="nm">${esc(p.name)}</div><div class="sub">${esc([/^(프리웨이트|내 기구)$/.test(p.brand || '') ? '' : p.brand, `${p.sessions}회`].filter(Boolean).join(', '))}</div></div>
         <div>${sparkline(p.wk, { color: `var(--m-${MKEY[p.m] || 'full'})` })}</div>
         <div class="st"><span class="status ${lv}">${ICON[lv]} ${lbl}</span><div class="num pr-top">${p.top && +p.top.w > 0 ? esc(`${trimNum(p.top.w)}${p.top.u || 'kg'} × ${p.top.r}`) : ''}</div><div class="small muted num">${p.rec > 0 ? `추정 최대 ${r1(p.rec)}kg` : ''}</div></div></div>`;
     }).join('') : '<div class="small muted">같은 기구로 3회 이상 운동하면 여기에 진행 추이가 보여요.</div>'}
@@ -3372,7 +3384,7 @@ function viewAnalysis() {
     ${prs.length ? prs.map(x => {
       const be = eqById(x.best.eq) || x.best;
       const others = x.eqs.filter(id => id !== x.best.eq).map(id => { const p = prOfEq(id), e = eqById(id) || p; return p ? `${e.brand && e.brand !== '프리웨이트' ? e.brand + ' ' : ''}${e.name} ${fmtSetFull(p)}` : ''; }).filter(Boolean);
-      return `<div class="prrow"><div class="main"><div class="nm">${esc(x.t)}</div><div class="sub">최고: ${esc(be.brand && be.brand !== '프리웨이트' ? be.brand + ' ' : '')}${esc(be.name)} · ${shortDate(x.best.date)}</div>
+      return `<div class="prrow" data-act="eq-hist" data-eq="${esc(x.best.eq)}"><div class="main"><div class="nm">${esc(x.t)}</div><div class="sub">최고: ${esc(be.brand && be.brand !== '프리웨이트' ? be.brand + ' ' : '')}${esc(be.name)} · ${shortDate(x.best.date)}</div>
         ${others.length ? `<div class="sub">같은 패턴: ${esc(others.join(' / '))}</div>` : ''}</div>
         <div class="v">${esc(fmtSetFull(x.best))}${setE1(x.best) ? `<small>최대 추정 ${r1(setE1(x.best))}kg</small>` : ''}</div></div>`;
     }).join('') : '<div class="small muted">세트를 기록하면 패턴별 최고 기록이 모여요.</div>'}
@@ -4425,6 +4437,29 @@ function eyeAskHtml() {
     <div class="small muted">사진은 Claude에 직접 올릴 때만 앱 밖으로 나가요.</div>`;
 }
 async function eyeDlHydrate() { for (const a of document.querySelectorAll('a[data-eye-dl]')) { const u = await eyeGet(a.dataset.eyeDl); if (u) a.href = u; } }
+/* exercise history: best estimated max per session as a line, and every past session listed */
+function eqHistHtml(id) {
+  const e = eqById(id) || eqOrRecord(id) || { name: id }, u = unitFor(id);
+  const by = {}; for (const x of allSets()) if (x.eq === id && !isCardioSet(x)) (by[x.date] = by[x.date] || []).push(x);
+  const ks = Object.keys(by).sort();
+  if (!ks.length) return '<div class="empty">아직 기록이 없어요</div>';
+  const pts = ks.map(k => ({ k, v: Math.max(...by[k].map(setE1)), top: by[k].reduce((a, x) => setKg(x) > setKg(a) || (setKg(x) === setKg(a) && +x.r > +a.r) ? x : a) }));
+  const bw = pts.every(p => !(p.v > 0));
+  let chart = '';
+  if (!bw && pts.length >= 2) {
+    const W = 320, H = 140, P = 8, vs = pts.map(p => fromKg(p.v, u)), lo = Math.min(...vs), hi = Math.max(...vs), rg = Math.max(1, hi - lo);
+    const t0 = Date.parse(ks[0]), t1 = Date.parse(ks[ks.length - 1]), X = k => P + (W - 2 * P) * (t1 > t0 ? (Date.parse(k) - t0) / (t1 - t0) : 0.5), Y = v => H - P - (H - 2 * P - 16) * (v - lo) / rg;
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.k).toFixed(1)},${Y(fromKg(p.v, u)).toFixed(1)}`).join('');
+    const best = pts.reduce((a, p) => p.v > a.v ? p : a);
+    chart = `<svg class="eqh-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="추정 최대 변화"><path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p => `<circle cx="${X(p.k).toFixed(1)}" cy="${Y(fromKg(p.v, u)).toFixed(1)}" r="${p === best ? 4.5 : 3}" fill="${p === best ? 'var(--mark)' : 'var(--acc)'}"/>`).join('')}<text x="${X(best.k).toFixed(1)}" y="${(Y(fromKg(best.v, u)) - 9).toFixed(1)}" text-anchor="middle" class="eqh-lbl">${trimNum(r1(fromKg(best.v, u)))}</text></svg>
+      <div class="row between small muted"><span>${shortDate(ks[0])}</span><span>추정 최대 (${u})</span><span>${shortDate(ks[ks.length - 1])}</span></div>`;
+  }
+  const first = pts[0], last = pts[pts.length - 1], ch = !bw && pts.length >= 2 ? last.v / first.v - 1 : null;
+  const head = `<div class="eqh-head"><div><div class="small muted">${pts.length}번 · ${shortDate(ks[0])}부터</div><b>${bw ? `최고 ${Math.max(...pts.map(p => Math.max(...by[p.k].map(x => +x.r))))}회` : `최고 ${trimNum(r1(fromKg(Math.max(...pts.map(p => p.v)), u)))}${u}`}</b></div>${ch != null ? `<div class="eqh-ch ${ch >= 0.01 ? 'up' : ch <= -0.03 ? 'down' : ''}">${ch >= 0 ? '+' : ''}${Math.round(ch * 100)}%<span>첫 기록 대비</span></div>` : ''}</div>`;
+  const list = ks.slice().reverse().map(k => `<button class="eqh-row" data-act="goto-day" data-tab="workout" data-k="${k}"><span class="d">${esc(dateLabel(k))}</span><span class="s">${esc(setsTxt(by[k]))}</span></button>`).join('');
+  return `${head}${chart}${(DB.eqNote || {})[id] ? `<div class="small muted" style="margin-top:8px">메모: ${esc(DB.eqNote[id])}</div>` : ''}<div class="eqh-list">${list}</div>`;
+}
+function openEqHist(id) { const e = eqById(id) || eqOrRecord(id) || {}; openSheet([e.brand, '기록'].filter(Boolean).join(' '), e.name || '', eqHistHtml(id), { kind: 'eqhist', eq: id }); }
 function viewBody() {
   const list = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const last = list[list.length - 1], prev = list[list.length - 2], first = list[0];
@@ -4535,7 +4570,7 @@ function openSettings(focus) {
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.1.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.2.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4708,6 +4743,7 @@ const ACT = {
     day(T).plan = { from: src.k, eqs: [...src.eqs, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : ' 그대로'}` }; save(); render();
     if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요`); else openGoalSheet(T);
   },
+  'eq-hist': el => openEqHist(el.dataset.eq),
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
   'eye-cam': () => openEyeCam(),
@@ -4853,12 +4889,19 @@ const ACT = {
   'fx-move': el => { const L = fxList(); state.fx.i = Math.min(L.length - 1, Math.max(0, state.fx.i + +el.dataset.d)); fxPrefill(); fxRender(); },
   'fx-add15': () => { timerAdd(15); fxRender(); },
   'fx-skip': () => { timerStop(); fxRender(); },
+  'fx-rir': el => {
+    const F = state.fx, q = F && F.rirAsk; if (!q) return;
+    if (el.dataset.v !== '') { const st = (day(state.date).sets || []).find(x => x.id === q.sid); if (st) { st.rir = +el.dataset.v; save(); } toast(el.dataset.v === '3' ? '여유가 많았네요 · 다음엔 한 단계 올려볼게요' : '기록했어요'); }
+    F.rirAsk = null; fxRender();
+  },
   'fx-done': () => {
     const F = state.fx, L = fxList(), id = L[F.i], e = eqById(id) || eqOrRecord(id); if (!e) return;
     const metBefore = goalMet(state.date, id);
     addStrengthSet(e, F.w, unitFor(id), F.r); bump(); render();
     if (!metBefore && goalMet(state.date, id)) setTimeout(() => toast(`목표 달성 · ${goalTxt(goalOf(state.date, id))} ✓`), 300);
     const did = (dayRO(state.date).sets || []).filter(s => s.eq === id).length;
+    // the last set of an exercise: ask once how many reps were left (makes the next goal and the effort read exact)
+    if (did >= fxTarget(id).n) { const ls = (dayRO(state.date).sets || []).filter(s => s.eq === id).pop(); if (ls && ls.rir == null) F.rirAsk = { sid: ls.id, name: e.name }; }
     if (did >= fxTarget(id).n && F.i < L.length - 1) { F.i++; fxPrefill(); setTimeout(() => toast(`다음: ${(eqById(L[F.i]) || {}).name || ''}`), 1200); }
     fxRender();
   },

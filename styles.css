@@ -1249,3 +1249,26 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .eye-steps textarea { margin-top: 8px; font-size: 14px; }
 .eye-dls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .eye-dls .btn { text-decoration: none; }
+
+.rec .sub { font-size: 13px; color: var(--ink2); font-weight: 600; margin-top: 1px; }
+.rec .a { color: var(--acc); font-weight: 600; }
+.rec .status { font-size: 12px; font-weight: 700; margin-left: 4px; }
+
+/* RIR ask after an exercise's last set */
+.fx-rir { background: var(--acc-soft); border-radius: 14px; padding: 10px 12px; margin: 6px 0 10px; }
+.fx-rir-b { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; margin-top: 8px; }
+.fx-rir-b button { border: none; background: var(--card); border-radius: 10px; padding: 9px 4px; font-weight: 700; font-size: 13px; color: var(--ink); }
+.fx-rir-b button.x { background: transparent; color: var(--ink3); font-weight: 600; }
+/* exercise history */
+.prrow[data-act], .prog-row[data-act] { cursor: pointer; }
+.eqh-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 10px; }
+.eqh-head b { font-size: 24px; font-weight: 800; letter-spacing: -.6px; }
+.eqh-ch { font-size: 22px; font-weight: 800; text-align: right; }
+.eqh-ch span { display: block; font-size: 11px; color: var(--ink3); font-weight: 600; }
+.eqh-ch.up { color: var(--good); } .eqh-ch.down { color: var(--bad); }
+.eqh-chart { width: 100%; height: auto; display: block; background: var(--bg2); border-radius: 14px; }
+.eqh-lbl { font-size: 11px; font-weight: 800; fill: var(--mark); }
+.eqh-list { margin-top: 12px; }
+.eqh-row { display: flex; gap: 12px; width: 100%; text-align: left; border: none; background: none; padding: 11px 2px; border-bottom: 1px solid var(--line); color: inherit; }
+.eqh-row .d { flex: 0 0 82px; font-weight: 700; font-size: 14px; }
+.eqh-row .s { font-size: 14px; color: var(--ink2); }
