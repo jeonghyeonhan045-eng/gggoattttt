@@ -722,11 +722,18 @@ function openRoutineSheet() {
 /* Korean particle by final consonant: jo('벤치프레스','이','가') → '벤치프레스가' (English/digits: treated by sound-less rule → second form) */
 function jo(w, a, b) { const c = w.charCodeAt(w.length - 1); return w + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? a : b); }
 /* ---------- finishing a workout: summary, body map, feedback ---------- */
+/* minutes actually spent: gaps between set timestamps, but a gap over 20 min (sets added hours or days later,
+   or a long break) counts as one ~2.5-min set instead of the whole gap */
+function activeSpan(ts) {
+  if (ts.length < 2) return null;
+  let m = 0; for (let i = 1; i < ts.length; i++) { const g = (ts[i] - ts[i - 1]) / 60000; m += g > 20 ? 2.5 : g; }
+  return Math.round(m) + 2;
+}
 function sessionReport(k) {
   const d = dayRO(k), sets = d.sets || [], str = sets.filter(s => !isCardioSet(s));
   const E = bodyEnergy(), ex = dayExercise(k, E.bw);
   const ts = sets.map(s => s.t).filter(Boolean).sort((a, b) => a - b);
-  const span = ts.length > 1 ? Math.round((ts[ts.length - 1] - ts[0]) / 60000) + 2 : null;
+  const span = activeSpan(ts);
   // typed in → that; sets entered all at once (minutes apart they can't be) → ~2.5 min a set, marked as a guess
   const minsEst = !(d.mins > 0) && str.length >= 3 && (span == null || span < str.length * 1.2);
   const mins = d.mins > 0 ? +d.mins : minsEst ? Math.round(str.length * 2.5) : span;
@@ -2173,8 +2180,12 @@ function ownOrder(T) {
   if (stp >= 4 && fol / stp < 0.45) return null;
   // this round so far: the latest days, back to where a part repeats (at most one short of a full round)
   // a break of two or more days also ends the round (they start fresh after time off)
-  const done = []; for (let i = days.length - 1; i >= 0 && done.length < P.length - 1; i--) { if (done.includes(days[i].sig)) break; done.push(days[i].sig); if (i > 0 && daysBetween(days[i - 1].k, days[i].k) >= 3) break; }
-  const last = days[days.length - 1].sig, at = order.indexOf(last);
+  // a day that did two of their parts (chest and legs together) covers both of them
+  const cov = d => { const c = d.ms.filter(m => P.includes(m)); return c.length ? c : [d.sig]; };
+  const done = []; for (let i = days.length - 1; i >= 0 && done.length < P.length - 1; i--) { const c = cov(days[i]); if (c.some(m => done.includes(m))) break; done.push(...c); if (i > 0 && daysBetween(days[i - 1].k, days[i].k) >= 3) break; }
+  // where they are in the order: of the parts the last day covered, the one furthest along from the day before
+  const lastD = days[days.length - 1], prevS = days.length > 1 ? days[days.length - 2].sig : lastD.sig, n0 = order.indexOf(prevS);
+  const last = cov(lastD).reduce((a, m) => ((order.indexOf(m) - n0 + order.length) % order.length) > ((order.indexOf(a) - n0 + order.length) % order.length) ? m : a), at = order.indexOf(last);
   const next = [...order.slice(at + 1), ...order.slice(0, at)].filter(m => !done.includes(m));
   const cand = next.map(m => { const d = days.slice().reverse().find(x => x.sig === m); return { sig: m, src: d.k, ms: d.ms, l: d.ms.map(mName).join('·') }; });
   if (!cand.length) return null;
@@ -4151,7 +4162,7 @@ function dayExercise(k, bw) {
   let strMin = 0;
   if (str.length) {
     const ts = str.map(s => s.t).filter(Boolean).sort((a, b) => a - b);
-    const span = ts.length > 1 ? (ts[ts.length - 1] - ts[0]) / 60000 + 2 : 0;
+    const span = activeSpan(ts) || 0;
     // logged live → use the real time span; logged all at once → assume ~2.5 min per set incl. rest
     strMin = span >= str.length * 1.2 ? Math.min(span, 150) : str.length * 2.5;
   }
@@ -4593,7 +4604,7 @@ function openSettings(focus) {
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.3.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.3.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4650,7 +4661,9 @@ function eqOrRecord(eqId) {
 }
 function addStrengthSet(e, w, u, r, rir) {
   const wv = w > 0 ? w : 0;
-  const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: Date.now() };
+  // a set added to a past day (fixing a log later) is timed right after that day's last set, not today
+  const past = state.date !== today(), lastT = past ? Math.max(0, ...(dayRO(state.date).sets || []).map(x => x.t || 0)) : 0;
+  const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: past ? (lastT ? lastT + 150000 : Date.parse(state.date + 'T12:00:00')) : Date.now() };
   const gp = gripOf(e); if (gp) set.grip = gp;
   if (rir != null) set.rir = rir;
   const before = (() => { let b = null; for (const x of allSets()) if (x.eq === e.id && x.date < state.date && !isCardioSet(x) && better(x, b)) b = x; return b; })();
