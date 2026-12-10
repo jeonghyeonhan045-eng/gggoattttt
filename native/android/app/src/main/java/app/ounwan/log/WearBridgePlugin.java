@@ -163,12 +163,16 @@ public class WearBridgePlugin extends Plugin {
             boolean resting = restEnd > now, fin = s.optBoolean("finished");
             String load = (w > 0 ? num(w) + u + " × " : "") + r + "회";
             String title = fin ? "오늘 계획 끝" : s.optString("name") + " · " + Math.min(set + 1, Math.max(tgt, set + 1)) + "/" + tgt + "세트";
-            String text = fin ? "폰에서 운동 끝내기를 누르세요" : resting ? "휴식 중 · 다음 " + load : load;
+            // the watch doesn't show a live countdown, so the text carries time left (refreshed every few seconds) and the end time
+            String left = "";
+            if (resting) { long sec = Math.max(0, (restEnd - now + 999) / 1000); sec = (sec + 4) / 5 * 5; left = sec / 60 + ":" + String.format("%02d", sec % 60);
+                left += " 남음 (" + new java.text.SimpleDateFormat("H:mm:ss", java.util.Locale.KOREA).format(new java.util.Date(restEnd)) + "까지)"; }
+            String text = fin ? "폰에서 운동 끝내기를 누르세요" : resting ? "휴식 " + left + "\n다음 " + load : load;
             String next = s.optString("nextLine", "");
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_WORK)
                 .setSmallIcon(R.drawable.ic_stat_ounwan)
                 .setContentTitle(title).setContentText(text)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : "\n다음: " + next)))
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : (resting ? "\n그다음: " : "\n다음: ") + next)))
                 // a changed card alerts again (Galaxy Watch forwards alerting notifications, not quiet updates);
                 // the channel has no sound or vibration, so the phone itself stays quiet
                 .setOngoing(false).setAutoCancel(false).setVibrate(new long[]{0, 180})

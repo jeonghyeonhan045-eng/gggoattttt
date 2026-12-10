@@ -377,6 +377,14 @@ function wearState() {
       start: Date.now(), kcal: 0, restEnd: DB.timer.endAt > Date.now() ? DB.timer.endAt : 0, restCleared: !(DB.timer.endAt > Date.now()),
       nextLine: S.rows[1] ? `${done + 2}/${done + S.rows.length}세트 ${trimNum(+S.rows[1].w || 0)}${S.u} × ${S.rows[1].r}` : '' };
   }
+  // nothing open but a rest is running: keep the card (rest left, +15 / 휴식 끝, 세트 완료 repeats the last set)
+  if (!open && state.date === today() && DB.timer.endAt > Date.now()) {
+    const ls = (dayRO(today()).sets || []).filter(x => !isCardioSet(x)).pop();
+    if (ls) {
+      const n = dayRO(today()).sets.filter(x => x.eq === ls.eq).length, u = ls.u || 'kg';
+      return { active: true, finished: false, id: ls.eq, name: ls.name || '', set: n, target: n + 1, w: +ls.w || 0, r: +ls.r || 10, u, step: u === 'lb' ? 5 : 2.5, rest: 0, noRestAfter: false, ss: '', start: Date.now(), kcal: 0, restEnd: DB.timer.endAt, restCleared: false, nextLine: '', loose: true };
+    }
+  }
   if (!open) return { active: false };
   const L = fxList(), id = L[F.i]; if (!id) return { active: false };
   const e = eqById(id) || eqOrRecord(id) || {}, u = unitFor(id), done = (dayRO(state.date).sets || []).filter(s => s.eq === id).length, tgt = fxTarget(id).n;
@@ -409,6 +417,15 @@ function wearAction(json) {
   if (S && S.kind === 'set' && S.rows && S.rows.length && (!a.id || a.id === S.eq)) {
     if (a.a === 'done') { if (a.w != null) S.rows[0].w = +a.w; if (a.r != null) S.rows[0].r = +a.r; state.lastSetAt = 0; ACT['row-check']({ dataset: { i: '0' } }); }
     else if (a.a === 'wAdj') { S.rows[0].w = Math.max(0, r1((+S.rows[0].w || 0) + (+a.d || 0))); S.rows[0].touched = true; refreshSetSheet(); }
+    else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
+    else if (a.a === 'restMore') timerStart(15);
+    else if (a.a === 'restStop') timerStop();
+    wearPush(); return;
+  }
+  // no workout screen open: 세트 완료 logs the same set again on that exercise, rest buttons just work the timer
+  if (!(state.sheet && state.sheet.kind === 'focus') && !fxList().length) {
+    const e = a.id && eqOrRecord(a.id);
+    if (a.a === 'done' && e) { state.date = today(); state.lastSetAt = 0; addStrengthSet(e, +a.w || 0, unitFor(e.id), +a.r || 10, null); render(); }
     else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
     else if (a.a === 'restMore') timerStart(15);
     else if (a.a === 'restStop') timerStop();
@@ -472,7 +489,7 @@ function watchSettingsHtml() {
 
 async function scheduleRestNotif(sec) {
   if (!isNative || !P.LocalNotifications || !DB.settings.notify) return;
-  if (P.WearBridge && DB.settings.wearNotif !== false && state.sheet && (state.sheet.kind === 'focus' || state.sheet.kind === 'set')) return; // the workout notification already buzzes phone and watch
+  if (P.WearBridge && P.WearBridge.workoutNotif && DB.settings.wearNotif !== false) return; // the app's own notification buzzes phone and watch at rest end, with buttons // the workout notification already buzzes phone and watch
   try {
     if (!notifPermAsked) { notifPermAsked = true; await P.LocalNotifications.requestPermissions(); }
     await P.LocalNotifications.cancel({ notifications: [{ id: 101 }] });
@@ -4872,7 +4889,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.8 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.9 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
