@@ -295,7 +295,7 @@ let notifPermAsked = false;
 /* ---------- Galaxy Watch through Samsung Health → Health Connect (Android app only) ----------
    watch → Samsung Health on the phone → Health Connect → this app. Read-only: heart rate during a
    session, active calories, last night's sleep, resting heart rate, steps, weight. */
-const HC_READ = ['heartRate', 'calories', 'sleep', 'restingHeartRate', 'steps', 'weight', 'workouts'];
+const HC_READ = ['heartRate', 'calories', 'sleep', 'restingHeartRate', 'steps', 'weight', 'workouts', 'distance', 'bodyFat', 'heartRateVariability', 'vo2Max'];
 const HC = { cache: {} };
 const hcOn = () => !!(P.Health && DB.settings.hc && DB.settings.hc.on);
 async function hcConnect() {
@@ -466,6 +466,19 @@ if (P.WearBridge) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.updAt || 0) > 3600e3) { state.updAt = Date.now(); checkUpdate(false); } });
   try { P.WearBridge.addListener('updProgress', d => { state.updBusy = `받는 중 ${d.pct}%`; const b = document.querySelector('[data-act="app-update"]'); if (b) b.textContent = state.updBusy; }); } catch (e) {}
 }
+/* raw Health Connect data for the last 7 days, to see what the watch actually sends before building imports on it */
+async function hcExport() {
+  if (!hcOn()) { toast('먼저 연결하기로 건강 데이터를 연결해 주세요'); return; }
+  toast('최근 7일 건강 데이터를 모으는 중…');
+  const to = Date.now(), from = to - 7 * 864e5, out = { app: 'ounwan-health', at: new Date().toISOString(), granted: (DB.settings.hc || {}).ok || [], data: {} };
+  for (const t of HC_READ) { try { const r = await P.Health.readSamples({ dataType: t, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit: 3000, ascending: true }); out.data[t] = (r && r.samples) || []; } catch (e) { out.data[t] = { error: String(e && e.message || e) }; } }
+  try { const w = await P.Health.queryWorkouts({ startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit: 200, ascending: true }); out.sessions = (w && (w.workouts || w.samples)) || w; } catch (e) { out.sessions = { error: String(e && e.message || e) }; }
+  const text = JSON.stringify(out, null, 1), name = `ounwan-health-${today()}.json`;
+  try {
+    if (P.Filesystem && P.Share) { const r = await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' }); await P.Share.share({ title: '오운완 건강 데이터', text: name, url: r.uri, dialogTitle: 'Claude에 보내거나 저장하기' }); }
+    else saveBlob(text, 'application/json', name);
+  } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('내보내지 못했어요'); }
+}
 function wearStatusFill() {
   const el = document.getElementById('wear-status'); if (!el) return;
   if (!P.WearBridge) { el.textContent = ''; return; }
@@ -473,7 +486,7 @@ function wearStatusFill() {
 }
 function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
-  const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록' };
+  const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록', distance: '거리', bodyFat: '체지방', heartRateVariability: '심박 변이', vo2Max: '최대 산소' };
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
     <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>
     <div class="small muted" style="margin-top:6px">깃허브 페이지가 열리면 아래 Assets에서 <b>ounwan.apk</b>를 누르세요. 하얀 화면만 나오면 오른쪽 위 ⋮ → <b>Chrome에서 열기</b>로 열면 받아져요. 다 받으면 알림을 눌러 설치하고, "출처를 알 수 없는 앱"은 허용하면 돼요.</div>`;
@@ -483,7 +496,7 @@ function watchSettingsHtml() {
     <div class="grid2" style="margin-bottom:10px"><button class="btn sm" data-act="wear-test">알림 시험 보내기</button><button class="btn sm" data-act="upd-check">앱 업데이트 확인</button></div>
     <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
-    ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
+    ${on ? '<button class="btn sm block" style="margin-top:8px" data-act="hc-export">건강 데이터 내보내기 (최근 7일, 확인용)</button><button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
 }
 
 
@@ -4889,7 +4902,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.9 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.10.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5096,6 +5109,7 @@ const ACT = {
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
   'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
+  'hc-export': () => hcExport(),
   'app-update': async () => {
     if (!state.upd || state.updBusy) return;
     if (P.WearBridge.selfUpdate == null) return;
