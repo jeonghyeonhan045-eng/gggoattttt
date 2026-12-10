@@ -286,7 +286,7 @@ const isNative = !!(Cap && typeof Cap.isNativePlatform === 'function' && Cap.isN
 const P = {};
 // No bundler: create plugin proxies explicitly (capacitor.js provides registerPlugin)
 if (isNative && typeof Cap.registerPlugin === 'function') {
-  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics', 'Health']) {
+  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics', 'Health', 'WearBridge']) {
     try { if (!Cap.isPluginAvailable || Cap.isPluginAvailable(n)) P[n] = Cap.registerPlugin(n); } catch (e) {}
   }
 }
@@ -363,12 +363,60 @@ async function fillWatch() {
     if (ws.length && !(d.check || {}).bw) { const c = (day(k).check = day(k).check || {}); c.bw = r1(+ws[ws.length - 1].value); save(); }
   }
 }
+/* ---------- the 오운완 watch app: workout mode mirrored on the wrist ----------
+   phone → watch: current exercise, set, weight/reps, rest end (Data Layer). watch → phone: 완료 / +15초 / 휴식 끝. */
+let wearLast = '';
+function wearState() {
+  const F = state.fx, open = !!(state.sheet && state.sheet.kind === 'focus' && F);
+  if (!open) return { active: false };
+  const L = fxList(), id = L[F.i]; if (!id) return { active: false };
+  const e = eqById(id) || eqOrRecord(id) || {}, u = unitFor(id), done = (dayRO(state.date).sets || []).filter(s => s.eq === id).length, tgt = fxTarget(id).n;
+  const allDone = L.every(x => (dayRO(state.date).sets || []).filter(s => s.eq === x).length >= fxTarget(x).n);
+  const g = ssPair(state.date, id), nxId = g && g[0] === id ? g[1] : L[F.i + (done + 1 >= tgt ? 1 : 0)];
+  const ne = nxId && (eqById(nxId) || eqOrRecord(nxId));
+  return {
+    active: true, finished: allDone, id, name: e.name || '', set: done, target: tgt, w: +F.w || 0, r: +F.r || 10, u,
+    step: (DB.eqStep || {})[id + u] || (u === 'lb' ? 5 : /덤벨/.test(e.name || '') ? 2 : 2.5),
+    rest: restFor(id), noRestAfter: !!(g && g[0] === id), ss: g ? (eqById(g.find(x => x !== id)) || {}).name || '' : '',
+    restEnd: DB.timer.endAt || 0, restCleared: !DB.timer.endAt, nextLine: nxId === id ? `${done + 2}/${tgt}세트` : ne ? ne.name : ''
+  };
+}
+function wearPush() {
+  if (!P.WearBridge) return;
+  const s = JSON.stringify(wearState()); if (s === wearLast) return; wearLast = s;
+  P.WearBridge.sendState({ json: s }).catch(() => {});
+}
+function wearAction(json) {
+  let a; try { a = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
+  if (!a || !a.a) return;
+  if (!(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); openFocus(); }
+  const F = state.fx; if (!F) return;
+  if (a.a === 'done') {
+    const L = fxList(), i = a.id ? L.indexOf(a.id) : F.i; if (i >= 0) F.i = i;
+    if (a.w != null) F.w = +a.w; if (a.r != null) F.r = +a.r;
+    state.lastSetAt = 0; ACT['fx-done']();
+  } else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
+  else if (a.a === 'restStop') timerStop();
+  wearPush();
+}
+if (P.WearBridge) {
+  try { P.WearBridge.addListener('watchAction', d => wearAction(d && d.json)); } catch (e) {}
+  const pull = () => P.WearBridge.pullActions().then(r => { let q = []; try { q = JSON.parse(r.actions || '[]'); } catch (e) {} q.forEach(wearAction); }).catch(() => {});
+  setTimeout(pull, 1200);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+  setInterval(wearPush, 1500); // cheap: only sends when something changed
+}
+function wearStatusFill() {
+  const el = document.getElementById('wear-status'); if (!el) return;
+  if (!P.WearBridge) { el.textContent = ''; return; }
+  P.WearBridge.status().then(r => { const x = document.getElementById('wear-status'); if (x) x.innerHTML = r.nodes ? `워치 연결됨 · ${esc(r.name || '갤럭시 워치')}. 폰에서 운동 모드를 열면 워치 오운완 앱에 나와요.` : '워치가 연결돼 있지 않아요. 워치에 오운완 워치 앱을 설치했는지, 블루투스가 켜져 있는지 확인해 주세요.'; }).catch(() => {});
+}
 function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
   const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록' };
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
     <a class="btn block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>`;
-  return `${on ? `<div class="small">연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
+  return `<div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
 }
@@ -631,8 +679,10 @@ function setSheetBody(html, keepScroll) {
 function closeSheet() {
   if (!state.sheet) return;
   if (state.sheet.kind === 'eyecam') eyeCamStop();
-  if (state.sheet.kind === 'focus') wakeOff();
+  const wasFocus = state.sheet.kind === 'focus';
+  if (wasFocus) wakeOff();
   state.sheet = null;
+  if (wasFocus && typeof wearPush === 'function') setTimeout(wearPush, 0);
   const sc = $('#scrim'), sh = $('#sheet');
   sc.classList.remove('on'); sh.classList.remove('on');
   { const sp = $('#tut-spot'); if (sp) { sp.className = ''; sp.dataset.act = ''; } sh.style.maxHeight = ''; }
@@ -1196,7 +1246,7 @@ function focusHtml() {
     <div class="grid2" style="margin-top:8px"><button class="btn" data-act="fx-move" data-d="-1" ${F.i ? '' : 'disabled'}>← 이전 종목</button><button class="btn" data-act="fx-move" data-d="1" ${F.i < L.length - 1 ? '' : 'disabled'}>다음 종목 →</button></div>
   </div>`;
 }
-const fxRender = () => { if (state.sheet && state.sheet.kind === 'focus') setSheetBody(focusHtml(), true); };
+const fxRender = () => { if (state.sheet && state.sheet.kind === 'focus') setSheetBody(focusHtml(), true); if (typeof wearPush === 'function') wearPush(); };
 function startPlan(list, label, from) {
   // list: [[eqId, target]]; the same exercise twice (5/3/1 main + 5×10) becomes one row with both targets
   const eqs = [], tg = {};
@@ -4725,7 +4775,8 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.6.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.7.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+  wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4918,6 +4969,7 @@ const ACT = {
   'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
   'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
+  'wear-test': () => { wearLast = ''; wearPush(); toast('워치로 보냈어요'); },
   'hc-connect': async () => { await hcConnect(); if (state.sheet && state.sheet.kind === 'settings') openSettings(); },
   'hc-settings': async () => { try { await P.Health.openHealthConnectSettings(); } catch (e) { toast('설정을 열 수 없어요'); } },
   'hc-off': () => { DB.settings.hc = { on: false, ok: [] }; save(); HC.cache = {}; if (state.sheet && state.sheet.kind === 'settings') openSettings(); render(); toast('연결을 끊었어요. 권한은 Health Connect 설정에서 지울 수 있어요'); },

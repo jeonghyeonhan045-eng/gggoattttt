@@ -28,27 +28,46 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Copy web app
         run: node native/prep.mjs
-      - name: Create Android project
+      - name: Sync Android project
         working-directory: native
         run: |
-          npx cap add android
-          sed -i -E 's/minSdkVersion = [0-9]+/minSdkVersion = 26/' android/variables.gradle
           VER=$(grep -oE "오운완 [0-9]+\.[0-9]+\.[0-9]+" ../app.js | head -1 | cut -d' ' -f2)
-          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]+\"/versionName \"${VER}\"/" android/app/build.gradle
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]+\"/versionName \"${VER}\"/" android/app/build.gradle android/wear/build.gradle
           npx cap sync android
           echo "VER=${VER}" >> $GITHUB_ENV
-      - name: Build APK
+      - name: Build phone and watch apps
+        id: gradle
         working-directory: native/android
         run: |
           mkdir -p ~/.android && cp ../debug.keystore ~/.android/debug.keystore
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew :app:assembleDebug :wear:assembleDebug --no-daemon 2>&1 | tee ../../build.log
           cp app/build/outputs/apk/debug/app-debug.apk ../../ounwan.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk ../../ounwan-watch.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          name: 오운완 ${{ env.VER }} (안드로이드)
-          body: 폰에서 ounwan.apk를 받아 설치하세요. 이전 버전 위에 그대로 덮어써지고 기록은 유지돼요.
-          files: ounwan.apk
+          name: 오운완 ${{ env.VER }} (안드로이드 + 워치)
+          body: |
+            ounwan.apk — 폰 앱. 이전 버전 위에 덮어 설치하면 기록이 유지돼요.
+            ounwan-watch.apk — 갤럭시 워치 앱(Wear OS). 워치 개발자 모드로 설치해요.
+          files: |
+            ounwan.apk
+            ounwan-watch.apk
           make_latest: true
+      - name: Keep the build log when it fails
+        if: failure()
+        run: |
+          grep -nE "error:|e: |FAILURE|What went wrong|> .*failed|Could not" build.log | head -80 > build-errors.txt || true
+          tail -60 build.log >> build-errors.txt || true
+      - name: Publish the failure log
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-log-${{ github.run_number }}
+          name: build log ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: build-errors.txt

@@ -1,0 +1,23 @@
+apply plugin: 'com.android.application'
+
+// Galaxy Watch (Wear OS) companion. Same applicationId and signing key as the phone app:
+// the Data Layer only connects the two when both match.
+android {
+    namespace = "app.ounwan.log.wear"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.ounwan.log"
+        minSdkVersion 30
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}
