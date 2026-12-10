@@ -16,6 +16,14 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import org.json.JSONObject;
+import android.net.Uri;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -120,22 +128,32 @@ public class WearBridgePlugin extends Plugin {
         JSObject r = new JSObject(); r.put("granted", canNotify(c)); call.resolve(r);
     }
 
+    @PluginMethod
+    public void openNotifSettings(PluginCall call) {
+        Context c = getContext();
+        Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); } catch (Exception e) {}
+        call.resolve();
+    }
+
     static String num(double v) { return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v); }
 
     @PluginMethod
     public void workoutNotif(PluginCall call) {
-        post(getContext(), call.getString("json", "{}"));
-        call.resolve();
+        String st = post(getContext(), call.getString("json", "{}"));
+        JSObject r = new JSObject(); r.put("status", st);
+        r.put("enabled", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        call.resolve(r);
     }
 
     String lastJson = "{}";
 
-    void post(Context c, String json) {
+    String post(Context c, String json) {
         lastJson = json;
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         try {
             JSONObject s = new JSONObject(json);
-            if (!s.optBoolean("active") || !canNotify(c)) { nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return; }
+            if (!s.optBoolean("active") || !canNotify(c)) { nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return !canNotify(c) ? "noperm" : "inactive"; }
             channels(c);
             String id = s.optString("id"), u = s.optString("u", "kg");
             double w = s.optDouble("w", 0), step = s.optDouble("step", 2.5);
@@ -170,7 +188,8 @@ public class WearBridgePlugin extends Plugin {
             String restLine = fin ? "" : s.optString("name") + " · " + load;
             if (resting && (restEnd != restAt || !restLine.equals(lastRestLine))) { schedRest(c, restEnd, restLine); nm.cancel(ID_REST); }
             else if (!resting && restAt > now) cancelRest();
-        } catch (Exception e) { /* a bad state must never break the workout screen */ }
+            return nm.areNotificationsEnabled() ? "ok" : "disabled";
+        } catch (Exception e) { return "err: " + e.getClass().getSimpleName() + " " + e.getMessage(); } /* never breaks the workout screen */
     }
 
     void cancelRest() { if (restAlarm != null) main.removeCallbacks(restAlarm); restAlarm = null; restAt = 0; }
@@ -189,6 +208,56 @@ public class WearBridgePlugin extends Plugin {
             post(c, lastJson); // the workout card drops its rest buttons now
         };
         main.postDelayed(restAlarm, Math.max(0, at - System.currentTimeMillis()));
+    }
+
+    /* ---- in-app update: download the newest APK from the release page and hand it to the system installer ---- */
+    @PluginMethod
+    public void appVersion(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            r.put("code", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+            r.put("name", pi.versionName);
+        } catch (Exception e) { r.put("code", 0); }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void selfUpdate(PluginCall call) {
+        Context c = getContext();
+        String url = call.getString("url", "");
+        if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+            // one-time switch: "allow installs from this app"
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { c.startActivity(i); } catch (Exception e) {}
+            JSObject r = new JSObject(); r.put("state", "needPermission"); call.resolve(r); return;
+        }
+        new Thread(() -> {
+            File f = new File(c.getCacheDir(), "ounwan-update.apk");
+            try {
+                HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                con.setInstanceFollowRedirects(true); con.setConnectTimeout(15000); con.setReadTimeout(30000);
+                int code = con.getResponseCode();
+                if (code / 100 == 3) { con = (HttpURLConnection) new URL(con.getHeaderField("Location")).openConnection(); code = con.getResponseCode(); }
+                if (code != 200) throw new Exception("HTTP " + code);
+                long total = con.getContentLengthLong(), got = 0, lastPct = -1;
+                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); got += n;
+                        long pct = total > 0 ? got * 100 / total : -1;
+                        if (pct != lastPct && pct % 5 == 0) { lastPct = pct; JSObject d = new JSObject(); d.put("pct", pct); notifyListeners("updProgress", d); }
+                    }
+                }
+                Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+                Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                JSObject r = new JSObject(); r.put("state", "installing"); call.resolve(r);
+            } catch (Exception e) {
+                call.reject("download failed: " + e.getMessage());
+            }
+        }).start();
     }
 
     void emit(String json) {

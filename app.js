@@ -413,6 +413,22 @@ if (P.WearBridge) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
   setInterval(wearPush, 1500); // cheap: only sends when something changed
 }
+/* ---------- in-app update (Android app): newest release on GitHub vs the installed build ---------- */
+const REL_API = 'https://api.github.com/repos/jeonghyeonhan045-eng/gggoattttt/releases/latest';
+async function checkUpdate(manual) {
+  if (!P.WearBridge || !P.WearBridge.selfUpdate) return;
+  try {
+    const [v, r] = await Promise.all([P.WearBridge.appVersion(), fetch(REL_API, { cache: 'no-store' }).then(x => x.json())]);
+    const n = +String(r.tag_name || '').replace(/\D/g, ''), a = (r.assets || []).find(x => x.name === 'ounwan.apk');
+    if (n > (+v.code || 0) && a) { state.upd = { n, name: String(r.name || '').replace(/^오운완\s*/, '').replace(/\s*\(.*$/, ''), url: a.browser_download_url }; render(); if (manual) toast('새 버전이 있어요 — 오늘 화면 위에서 업데이트'); }
+    else { if (state.upd) { state.upd = null; render(); } if (manual) toast(`최신 버전이에요 (${v.name || ''})`); }
+  } catch (e) { if (manual) toast('업데이트를 확인하지 못했어요 — 인터넷 연결을 봐 주세요'); }
+}
+if (P.WearBridge) {
+  setTimeout(() => checkUpdate(false), 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.updAt || 0) > 3600e3) { state.updAt = Date.now(); checkUpdate(false); } });
+  try { P.WearBridge.addListener('updProgress', d => { state.updBusy = `받는 중 ${d.pct}%`; const b = document.querySelector('[data-act="app-update"]'); if (b) b.textContent = state.updBusy; }); } catch (e) {}
+}
 function wearStatusFill() {
   const el = document.getElementById('wear-status'); if (!el) return;
   if (!P.WearBridge) { el.textContent = ''; return; }
@@ -427,7 +443,7 @@ function watchSettingsHtml() {
   const nOn = DB.settings.wearNotif !== false;
   return `<div class="row between" style="gap:8px"><div><b class="small">워치 알림으로 기록</b><div class="small muted">운동 모드를 켜면 알림이 떠요. 워치에서 알림의 <b>세트 완료</b>를 누르면 기록되고, 휴식이 끝나면 워치가 진동해요. 워치에 설치할 건 없어요.</div></div><button class="btn sm ${nOn ? 'primary' : ''}" style="flex:0 0 auto;white-space:nowrap" data-act="wear-notif">${nOn ? '켜짐' : '꺼짐'}</button></div>
     <div class="small muted" style="margin:4px 0 10px">워치에 안 뜨면: 갤럭시 웨어러블 앱 → 워치 설정 → 알림 → 오운완 켜기. 폰 화면이 켜져 있으면 워치엔 안 뜰 수 있어요.</div>
-    <button class="btn sm block" style="margin-bottom:10px" data-act="wear-test">알림 시험 보내기</button>
+    <div class="grid2" style="margin-bottom:10px"><button class="btn sm" data-act="wear-test">알림 시험 보내기</button><button class="btn sm" data-act="upd-check">앱 업데이트 확인</button></div>
     <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
@@ -1053,6 +1069,7 @@ function viewWorkout() {
   let h = installHint();
   if (k === today() && hcOn()) h += '<div id="watch-morning"></div>';
 
+  if (state.upd && k === today()) h += `<section class="card updcard"><div class="row between" style="gap:10px"><div><b>새 버전 ${esc(state.upd.name)}</b><div class="small muted">앱 안에서 바로 받아 설치해요</div></div><button class="btn sm primary" style="flex:0 0 auto" data-act="app-update">${state.updBusy ? esc(state.updBusy) : '업데이트'}</button></div></section>`;
   // 1) today's workout + the main action
   if (k === today() && !d.fin && fxList().length) h += `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
   h += `<div class="sec-h" style="${installHint() ? '' : 'margin-top:6px'}"><h2>${k === today() ? '오늘의 운동' : esc(dateLabel(k)) + ' 운동'}</h2><span class="aside">${sets.length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}<span id="wk-elapsed">${elapsedTxt(k)}</span></span></div>
@@ -1961,7 +1978,7 @@ function refreshSetSheet() {
 const navIcon = t => { const b = document.querySelector(`nav button[data-tab="${t}"] svg`); return b ? b.outerHTML : ''; };
 /* detailed help, shown in settings (the tutorial is the short version) */
 const GUIDE = [
-  ['새로 생긴 것', ['내일 목표: 운동 끝나고 추천 카드에서 "내일 계획에 넣기" → 지난번 기록을 보고 종목마다 목표를 하나씩 골라요. 다음 날 운동 모드 맨 위에 그 목표가 먼저 보이고, 넘기면 달성 표시가 떠요.', '오늘만 바꾸기·슈퍼세트: 오늘 계획의 종목 옆 ⋯ → 다른 기구로 바꾸기(오늘만), 다음 종목과 슈퍼세트로 묶기, 계획에서 빼기.', '슈퍼세트는 운동 모드에서 A 끝나면 쉬지 않고 B로, B 끝나면 휴식 후 A로 돌아와요.', '몇 개 더?: 한 종목의 마지막 세트를 끝내면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 다음 목표와 분석이 정확해져요.', '종목 기록: 세트 기록의 "기록" 버튼, 분석 탭의 종목 줄을 누르면 그 종목의 무게 그래프와 지난 기록이 나와요.', '눈바디: 바디 탭에서 정면·후면 사진을 날짜별로 저장. 가이드 촬영은 지난 사진을 반투명하게 겹쳐 같은 자세로 찍게 해줘요. "Claude에게 평가받기"로 기록이 담긴 질문을 복사해 Claude에 붙여넣고, 받은 평가를 저장하면 다음에 이어서 봐줘요.', '운동 모드를 켜두면 화면이 꺼지지 않아요(안드로이드 크롬).', '설정 → 백업에서 엑셀로 내보내기, 내일 계획 카드에서 캘린더에 넣기.']],
+  ['새로 생긴 것', ['워치 알림(안드로이드 앱): 운동 모드를 켜면 알림이 떠요. 워치에서 알림의 세트 완료를 누르면 기록되고, 휴식이 끝나면 워치가 진동해요. 워치에 따로 설치할 건 없어요.', '앱 업데이트(안드로이드 앱): 새 버전이 나오면 오늘 화면 위에 업데이트 버튼이 떠요. 처음 한 번만 "이 출처 허용"을 켜면 그다음부턴 앱 안에서 받아요.', '눈바디 → Claude로 보내기: 이번·지난번 사진과 질문이 한 번에 Claude로 넘어가요. 사진은 정면·후면 두 장만 찍어요.', '잘못 친 숫자 막기: 무게 1000kg, 300회 같은 숫자는 저장하기 전에 다시 확인해요.', '내일 목표: 운동 끝나고 추천 카드에서 "내일 계획에 넣기" → 지난번 기록을 보고 종목마다 목표를 하나씩 골라요. 다음 날 운동 모드 맨 위에 그 목표가 먼저 보이고, 넘기면 달성 표시가 떠요.', '오늘만 바꾸기·슈퍼세트: 오늘 계획의 종목 옆 ⋯ → 다른 기구로 바꾸기(오늘만), 다음 종목과 슈퍼세트로 묶기, 계획에서 빼기.', '슈퍼세트는 운동 모드에서 A 끝나면 쉬지 않고 B로, B 끝나면 휴식 후 A로 돌아와요.', '몇 개 더?: 한 종목의 마지막 세트를 끝내면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 다음 목표와 분석이 정확해져요.', '종목 기록: 세트 기록의 "기록" 버튼, 분석 탭의 종목 줄을 누르면 그 종목의 무게 그래프와 지난 기록이 나와요.', '눈바디: 바디 탭에서 정면·후면 사진을 날짜별로 저장. 가이드 촬영은 지난 사진을 반투명하게 겹쳐 같은 자세로 찍게 해줘요. "Claude에게 평가받기"로 기록이 담긴 질문을 복사해 Claude에 붙여넣고, 받은 평가를 저장하면 다음에 이어서 봐줘요.', '운동 모드를 켜두면 화면이 꺼지지 않아요(안드로이드 크롬).', '설정 → 백업에서 엑셀로 내보내기, 내일 계획 카드에서 캘린더에 넣기.']],
   ['운동 기록', ['운동 탭 + 운동 추가 → 부위·이름으로 기구 찾기. 자주·최근에 쓴 기구와 직접 추가한 기구가 맨 위에 와요.', '세트 표: 세트 수(3–6)를 고르고, 한 세트 끝날 때마다 ✓. 무게·횟수는 앞 세트 값이 자동으로 채워지고, 다르게 했으면 숫자만 고쳐서 ✓.', '✓를 누르면 휴식 타이머가 돌아요(화면 오른쪽 위 시계). 마지막 세트를 체크하면 다음 운동 고르기 화면으로 넘어가요.', '지난번 기록과 "오늘 추천"(무게를 올릴 때인지)이 같이 보여요. kg/lb는 기구에 적힌 대로 고르면 분석은 kg로 환산돼요.', '등 운동·벤치·컬은 세트 표 위에서 그립(와이드·클로즈·V바·언더핸드 등)을 고를 수 있어요. 기구마다 마지막 그립을 기억하고, 그립에 따라 해부도·부위별 세트에 쓰는 부위가 다르게 들어가요.', '목록에 없는 기구는 "직접 추가" — 이름·브랜드를 보고 어느 부위를 쓰는지 앱이 판단해서 그림으로 보여주고 분석에 넣어요.', '운동이 끝나면 위쪽 "운동 마무리하기" — 오늘 쓴 부위를 해부도로 보여주고, 지난번 대비 기록·이번 주 볼륨·목표에 맞춘 피드백을 줘요. 더 하려면 "이어서 하기"로 취소하면 돼요.', '뒤로가기는 지금 열린 화면만 닫아요. 앱을 끄려면 첫 화면에서 두 번 누르세요.']],
   ['루틴', ['루틴: 맨 위 "추천"은 성별·목표에 맞춘 프로그램이에요. 아래에서 다른 프로그램도 전부 볼 수 있어요.', '프로그램을 시작하면 오늘 할 종목·세트가 계획으로 깔리고, 다음 날은 순서대로 다음 날짜 루틴이 나와요.', '"부위로 고르기"는 여러 프로그램에서 그 부위를 주로 하는 날만 모아서 보여줘요(예: 엉덩이).', '각 프로그램에 목표, 지킬 점, 참고 영상(유튜브 검색) 링크가 있어요. 오늘 한 운동은 이름을 붙여 내 루틴으로 저장할 수 있어요.']],
   ['기록을 넣으면 생기는 것 (분석 탭)', ['운동한 부위: 해부도에 이번 주(또는 4주) 많이 한 부위일수록 빨갛게. 주로 쓴 근육은 1세트, 같이 쓴 근육은 0.25–0.5세트로 계산해요.', '부위별 주간 세트: 최근 2주 평균. 연구가 효과적이라고 보는 근육당 주 10–20세트와 비교해요. 막대를 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요(세부는 참고용).', '목표에 맞춘 운동: 고른 목표(살 빼기·증량 등)에 따라 볼륨·무게 유지·유산소에 대한 조언이 달라져요.', '종목 구성 참고: 4주 기록에서 빠진 각도(인클라인, 레그 컬 등)를 짚어줘요. 강요가 아니라 참고예요.', '디로딩 판단: 8주 볼륨·컨디션 흐름을 보고 쉬어갈 때인지 알려줘요. 점진적 과부하: 기구별 추정 최대 무게가 오르는지 봐요.', '칼로리 소모: 운동 시간과 종류로 계산해요. 인바디가 있으면 제지방 기준, 없으면 키·나이·체중, 그것도 없으면 평균값을 써요.']],
@@ -4831,7 +4848,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.2 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5038,12 +5055,27 @@ const ACT = {
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
   'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
+  'app-update': async () => {
+    if (!state.upd || state.updBusy) return;
+    if (P.WearBridge.selfUpdate == null) return;
+    state.updBusy = '받는 중…'; render();
+    try {
+      const r = await P.WearBridge.selfUpdate({ url: state.upd.url });
+      if (r && r.state === 'needPermission') toast('"이 출처 허용"을 켜고 돌아와서 업데이트를 다시 눌러 주세요');
+      else toast('설치 화면에서 업데이트를 누르세요. 기록은 그대로예요');
+    } catch (e) { toast('받지 못했어요 — 잠시 후 다시 눌러 주세요'); }
+    state.updBusy = null; render();
+  },
+  'upd-check': () => checkUpdate(true),
   'wear-test': async () => {
     if (!P.WearBridge || !P.WearBridge.workoutNotif) { toast('이 버전에선 안 돼요 — 새 APK를 받아 주세요'); return; }
     let g = { granted: true }; try { g = await P.WearBridge.notifPermission(); } catch (e) {}
     if (g && g.granted === false) { toast('알림 허용 창에서 허용을 누른 뒤 다시 눌러 주세요'); return; }
-    await P.WearBridge.workoutNotif({ json: JSON.stringify({ active: true, id: 'test', name: '알림 시험', set: 0, target: 3, w: 60, r: 10, u: 'kg', step: 2.5 }) }).catch(() => {});
-    toast('폰 알림창에 "알림 시험"이 떴는지 보세요. 화면을 끄면 워치에도 떠요');
+    let res = {}; try { res = await P.WearBridge.workoutNotif({ json: JSON.stringify({ active: true, id: 'test', name: '알림 시험', set: 0, target: 3, w: 60, r: 10, u: 'kg', step: 2.5 }) }) || {}; } catch (e) { res = { status: 'err: ' + (e && e.message) }; }
+    const st = res.status || '';
+    if (st === 'ok') toast('보냈어요 — 폰 알림창에 "알림 시험"이 있는지 보세요. 화면을 끄면 워치에도 떠요');
+    else if (st === 'noperm' || st === 'disabled' || res.enabled === false) { toast('오운완 알림이 꺼져 있어요 — 알림 설정을 열어요'); P.WearBridge.openNotifSettings && P.WearBridge.openNotifSettings().catch(() => {}); }
+    else askConfirm(`알림을 보내지 못했어요. 이 문구를 캡처해서 보내 주세요:\n${st || '응답 없음'}`, '확인', () => {});
     setTimeout(() => { wearLast = ''; wearPush(); }, 20000); // put the real state back (or clear it) after 20 s
   },
   'wear-notif': el => { DB.settings.wearNotif = DB.settings.wearNotif === false; save(); wearLast = ''; if (DB.settings.wearNotif) { DB.settings.notifAsked = 1; P.WearBridge && P.WearBridge.notifPermission && P.WearBridge.notifPermission().catch(() => {}); } else P.WearBridge && P.WearBridge.workoutNotif && P.WearBridge.workoutNotif({ json: '{"active":false}' }).catch(() => {}); wearPush(); const on = DB.settings.wearNotif !== false; el.classList.toggle('primary', on); el.textContent = on ? '켜짐' : '꺼짐'; toast(on ? '운동 모드에서 워치 알림을 띄워요' : '워치 알림을 껐어요'); },
@@ -5502,11 +5534,11 @@ state._lastToday = today();
 render();
 timerLoop();
 if (DB.settings.tutV !== 2) setTimeout(() => openTutorial(0), 400);
-else if (DB.settings.newSeen !== '7.5') setTimeout(() => {
+else if (DB.settings.newSeen !== '7.9') setTimeout(() => {
   if (state.sheet) return;
-  openSheet('새로 생긴 것', '오운완 7.5', `<ul class="tut-ol">${GUIDE[0][1].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+  openSheet('새로 생긴 것', '오운완 7.9', `<ul class="tut-ol">${GUIDE[0][1].slice(0, 4).filter(x => isNative || !/^(워치 알림|앱 업데이트)/.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <div class="grid2" style="margin-top:12px"><button class="btn" data-act="new-tour">화면에서 보기</button><button class="btn primary" data-act="new-ok">확인</button></div>`, { kind: 'new' });
-  DB.settings.newSeen = '7.5'; save();
+  DB.settings.newSeen = '7.9'; save();
 }, 600);
 if (isNative && P.App) {
   try {
