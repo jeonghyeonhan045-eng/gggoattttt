@@ -447,7 +447,7 @@ function applyTheme() {
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(root).getPropertyValue('--card').trim() || '#ffffff';
 }
 const CHECK_SVG = '<svg class="icon ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-/* no paper citations or long how-it-works notes on the screens (the list stays in 설정 → 참고 논문) */
+/* no paper citations or long how-it-works notes on the screens (the list stays folded at the end of 설정) */
 const CITE_RE = /\s*[(（][^()（）]*?[A-Z][A-Za-z&.' -]+(?:외|et al\.?)?\s*\d{4}[^()（）]*[)）]/g;
 function stripCitations(root) {
   if (state.sheet && state.sheet.kind === 'settings' && root.id === 'sheet-body') return;
@@ -915,7 +915,7 @@ function viewWorkout() {
       <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, DB.prog.next)}">시작</button></div></section>` : ''}
   ${!sets.length && !hasPlan && k === today() ? recCardHtml(k) : ''}
   <div class="cta-row two ${sets.length && d.fin ? 'hidden' : ''}">
-    <button class="btn primary big" data-act="picker-open"><span style="font-size: 20px;line-height:1">+</span> 운동 추가</button>
+    <button class="btn ${!sets.length && !hasPlan && k === today() ? '' : 'primary'} big" data-act="picker-open"><span style="font-size: 20px;line-height:1">+</span> ${!sets.length && !hasPlan && k === today() ? '직접 고르기' : '운동 추가'}</button>
     <button class="btn big" data-act="routines-open"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg> 루틴</button>
   </div>`;
   h += planHtml(k);
@@ -934,14 +934,14 @@ function viewWorkout() {
       const vol = g.reduce((a, s) => a + setKg(s) * (+s.r || 0), 0);
       if (id !== activeEq) {
         h += `<div class="card group compact" data-act="eq-expand" data-eq="${esc(id)}">
-          <div class="gh">${exIcon(e)}<div style="flex:1;min-width:0"><div class="b">${esc(e.brand || '')} ${mtag(f.m)}</div><div class="t">${esc(e.name)}</div></div>
-            <div class="r">${cardio ? `${trimNum(g.reduce((a, s) => a + (+s.mins || 0), 0))}분` : `${g.length}세트`} ▾</div></div>
-          <div class="setchips">${g.map(s => `<span>${esc(fmtSetFull(s))}${flags.has(s.id) ? ' <b class="prb">PR</b>' : ''}</span>`).join('')}</div></div>`;
+          <div class="gh">${exIcon(e)}<div style="flex:1;min-width:0"><div class="t">${esc(e.name)}${g.some(s => flags.has(s.id)) ? ' <b class="prb">PR</b>' : ''}</div>
+            <div class="sl">${cardio ? esc(g.map(fmtSetFull).join(', ')) : esc(setsLine(g))}</div></div>
+            <div class="r">${cardio ? `${trimNum(g.reduce((a, s) => a + (+s.mins || 0), 0))}분` : `${g.length}세트`}</div></div></div>`;
         continue;
       }
       h += `<div class="card group">
         <div class="gh" data-act="eq-expand" data-eq="${esc(id)}">
-          ${exIcon(e)}<div style="flex:1;min-width:0"><div class="b">${esc(e.brand || '')} ${mtag(f.m)}</div><div class="t">${esc(e.name)}</div></div>
+          ${exIcon(e)}<div style="flex:1;min-width:0"><div class="t">${esc(e.name)}</div><div class="sl">${esc(/^(프리웨이트|내 기구|맨몸|케이블|모름)$/.test(e.brand || '') ? mName(f.m) : `${e.brand || ''} · ${mName(f.m)}`)}</div></div>
           <div class="r">${cardio ? `${trimNum(g.reduce((a, s) => a + (+s.mins || 0), 0))}분` : `${g.length}세트${vol ? `<br>${fmtInt(vol)}kg` : ''}`}</div>
         </div>
         ${g.map((s, i) => `<div class="setrow" ${cardio ? '' : `data-act="set-edit" data-eq="${esc(id)}" data-id="${esc(s.id)}"`}>
@@ -961,11 +961,10 @@ function viewWorkout() {
   if (sets.length && k === today()) h += `<div class="sec-h"><h2>다음 운동</h2></div>` + recCardHtml(k);
 
   // 2) rest timer
-  h += `<div class="sec-h"><h2>휴식 타이머</h2></div>
-  <section class="card timercard">
-    <div class="row between"><div class="tlabel num">${fmtSec(S.rest)}</div>
-      <button class="btn primary sm" data-act="timer-start" data-s="${S.rest}">▶ 시작</button></div>
-    <div class="presets">${[45, 60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${s === S.rest ? 'on' : ''}" data-act="rest-default" data-s="${s}">${fmtSec(s)}</button>`).join('')}</div>
+  // rest timer: one quiet row, presets open on tap (it runs by itself after each set anyway)
+  h += `<section class="card timercard slim"><div class="row between"><div><div class="small muted">세트 사이 휴식</div><div class="tlabel num">${fmtSec(S.rest)}</div></div>
+      <div class="row" style="gap:6px"><button class="btn sm" data-act="timer-presets">바꾸기</button><button class="btn primary sm" data-act="timer-start" data-s="${S.rest}">시작</button></div></div>
+    ${state.timerPresets ? `<div class="presets">${[45, 60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${s === S.rest ? 'on' : ''}" data-act="rest-default" data-s="${s}">${fmtSec(s)}</button>`).join('')}</div>` : ''}
   </section>`;
 
   // 3) optional extras
@@ -1688,6 +1687,10 @@ function bwHint(e, ss) {
 const sgTxt = (sg, u, e) => sg.next ? `${eqById(sg.next).name} × ${sg.r}회` : sg.w > 0 ? `${trimNum(sg.w)}${u} × ${sg.r}회` : `맨몸 × ${sg.r}${e && isTimed(e) ? '초' : '회'}`;
 /* ---------- my goal: the night before, look at last time and pick today's target in one tap per exercise ----------
    (a target someone sets for themselves gets followed far more than an auto hint shown mid-set) */
+function setsLine(ss) { // 30kg 10 · 50kg 10×4 · 50kg 9
+  const out = []; for (const x of ss) { const w = setKg(x) > 0 ? fmtSetW(x) : '맨몸', L = out[out.length - 1]; if (L && L.w === w && L.r === +x.r) L.n++; else out.push({ w, r: +x.r, n: 1 }); }
+  return out.map(g => `${g.w} ${g.r}회${g.n > 1 ? ` ×${g.n}` : ''}`).join(', ');
+}
 function setsTxt(ss) { // 120lb × 10·10·10 → 130lb × 15·15
   const grp = []; for (const x of ss) { const g = grp[grp.length - 1]; if (g && Math.abs(setKg(g.s) - setKg(x)) < 0.01) g.r.push(x.r); else grp.push({ s: x, r: [x.r] }); }
   return grp.map(g => `${setKg(g.s) > 0 ? fmtSetW(g.s) : '맨몸'} × ${g.r.join('·')}`).join(' → ');
@@ -2349,18 +2352,21 @@ function recCardHtml(k) {
   }
   if (R.own) {
     const o = R.own, why = `${mName(o.sig)} ${R.info[o.sig].days >= 99 ? '처음' : R.info[o.sig].days + '일 쉼'}`;
-    return `<section class="card reccard"><div class="small muted">${when} 추천 · 내 순서대로</div>
-      <b style="font-size: 16px">${R.rest ? '쉬거나, 한다면 ' : ''}${esc(o.l)}${o.attach ? ` + ${esc(o.attach.l)}` : ''}</b>
-      ${!deloadOn(T) && deloadAnalysis().level === 'bad' ? `<button class="btn sm block" style="margin-top:6px" data-act="dl-open">디로딩할 때예요 · 내 기록으로 만든 루틴 보기</button>` : ''}
-      ${deloadOn(T) ? `<div class="small" style="margin-top:2px"><b>디로딩 주간</b> — 계획에 넣으면 세트 절반·평소 무게로 들어가요 (${shortDate(DB.settings.deload.to)}까지)</div>` : ''}
-      ${o.roundDone ? '<div class="small" style="margin-top:2px">이번 바퀴는 끝났어요. 새 바퀴를 제일 오래 쉰 부위부터 시작해요.</div>' : ''}
-      ${o.attach && !o.newRound ? `<div class="small" style="margin-top:2px">이번 바퀴는 ${esc(jo(mName(o.owed), '을', '를'))} 나눠서 해요 — ${esc(o.attach.why)}.</div>` : ''}
-      ${o.newRound ? `<div class="small" style="margin-top:2px">${o.newRound}일 쉬었으니 새 바퀴를 ${esc(mName(o.sig))}부터 — 남은 ${esc(jo(mName(o.owed), '은', '는'))} 오늘 맞는 것만 붙여요. ${esc(o.attach.why)}.</div>` : ''}
-      <div class="small muted" style="margin-top:2px">내 순서: ${esc((i => i > 0 ? [...o.order.slice(i), ...o.order.slice(0, i)] : o.order)((o.orderSig || []).indexOf(o.sig)).join(' → '))}${o.done.length ? ` · ${esc(jo(o.done.join('·'), '은', '는'))} 이번에 이미 해서 건너뜀` : ''}</div>
-      <div class="small muted">${esc(why)}${o.skipped ? ` · ${esc(o.skipped.l)}은 아직 회복 중이라 다음으로` : ''}</div>
-      ${R.rest ? `<div class="small" style="margin-top:4px">${R.streak >= 3 ? `${R.streak}일 연속 운동했어요.` : '어제 컨디션이 낮거나 근육통이 심했어요.'} 하루 쉬어도 손해 없어요.</div>` : ''}
-      ${restPeekHtml(T)}
-      <button class="btn sm block" style="margin-top:8px" data-act="own-plan" data-t="${T}" data-k="${o.src}" data-add="${o.attach ? esc(o.attach.ids.join(',')) : ''}">${T === k ? `지난 ${esc(o.l)}날(${shortDate(o.src)}) 그대로 시작` : '내일 계획에 넣기'}</button></section>`;
+    const ordTxt = (i => i > 0 ? [...o.order.slice(i), ...o.order.slice(0, i)] : o.order)((o.orderSig || []).indexOf(o.sig)).join(' → ');
+    return `<section class="card reccard"><div class="rk">${T === k ? '오늘은' : '내일은'}</div>
+      <b>${esc(o.l)}${o.attach ? ` + ${esc(o.attach.l)}` : ''}</b>
+      <div class="rmeta">${esc(why)}${R.rest ? ` · ${R.streak >= 3 ? `${R.streak}일 연속 했으니 쉬어도 돼요` : '쉬어도 돼요'}` : ''}</div>
+      ${!deloadOn(T) && deloadAnalysis().level === 'bad' ? `<button class="btn sm block" style="margin-top:8px" data-act="dl-open">디로딩 루틴 보기</button>` : ''}
+      ${deloadOn(T) ? `<div class="rmeta">디로딩 주간, ${shortDate(DB.settings.deload.to)}까지</div>` : ''}
+      <button class="btn primary block" style="margin-top:12px" data-act="own-plan" data-t="${T}" data-k="${o.src}" data-add="${o.attach ? esc(o.attach.ids.join(',')) : ''}">${T === k ? `${shortDate(o.src)} ${esc(o.l)} 그대로 시작` : '내일 계획에 넣기'}</button>
+      <details class="rwhy"><summary>왜 ${esc(o.l)}?</summary>
+        <p>내 순서 ${esc(ordTxt)}${o.done.length ? `. ${esc(jo(o.done.join('·'), '은', '는'))} 이번 바퀴에 이미 했어요` : ''}.</p>
+        ${o.roundDone ? '<p>이번 바퀴가 끝나서 제일 오래 쉰 부위부터 새로 시작해요.</p>' : ''}
+        ${o.attach && !o.newRound ? `<p>${esc(jo(mName(o.owed), '은', '는'))} 나눠서 붙여요. ${esc(o.attach.why)}.</p>` : ''}
+        ${o.newRound ? `<p>${o.newRound}일 쉬어서 ${esc(mName(o.sig))}부터 새 바퀴. ${esc(o.attach.why)}.</p>` : ''}
+        ${o.skipped ? `<p>${esc(o.skipped.l)}은 아직 회복 중이라 뒤로 미뤘어요.</p>` : ''}
+        ${restPeekHtml(T)}
+      </details></section>`;
   }
   const b = R.best;
   if (!b) return `<section class="card reccard"><div class="small muted">${when} 추천</div><b style="font-size: 16px">쉬는 날</b><div class="small muted" style="margin-top:2px">주요 부위가 모두 최근 이틀 안에 운동했어요. 같은 부위는 48시간 정도 쉬는 게 일반적이에요.</div></section>`;
@@ -3096,7 +3102,7 @@ function glanceHtml(R, prog) {
   if (R.dl.inDeload) rows.push(['부위', '디로딩 주간이라 볼륨은 낮은 게 정상', 'good']);
   else {
     const short = STRENGTH_MUSCLES.filter(m => m !== '코어' && m !== '팔').map(m => { const v = R.mv14.vol[m], [lo] = volRange(m); return { m, v, lo, gap: lo - v, none: R.mv14.dW[m] < 0.5 }; }).filter(x => x.gap >= 2).sort((a, b) => b.gap - a.gap);
-    rows.push(['부위', short.length ? short.slice(0, 3).map(x => `${mName(x.m)} ${x.none ? '안 함' : `${Math.ceil(x.gap)}세트 부족`}`).join(' · ') : '주요 부위 모두 효과 범위', short.length ? 'warn' : 'good']);
+    rows.push(['부위', short.length ? short.slice(0, 3).map(x => `${mName(x.m)} ${x.none ? '안 함' : `${Math.ceil(x.gap)}세트 부족`}`).join(' · ') : '부위별 세트 충분', short.length ? 'warn' : 'good']);
   }
   // 2) fatigue
   rows.push(['피로', R.dl.level === 'bad' ? '디로딩 필요' : R.dl.level === 'warn' ? '피로 신호 조금' : R.dl.level === 'info' ? '판단까지 기록이 더 필요' : '계속 가도 돼요', R.dl.level === 'bad' ? 'bad' : R.dl.level === 'warn' ? 'warn' : R.dl.level === 'info' ? 'info' : 'good']);
@@ -3266,7 +3272,7 @@ function viewAnalysis() {
   <section class="card" style="margin-top:10px"><h3>할 일</h3>
     ${R.recs.length ? R.recs.slice(0, 7).map((r, i) => `${i === 3 ? `<details class="more"><summary>${Math.min(7, R.recs.length) - 3}개 더 보기</summary>` : ''}<div class="rec"><div class="ic ${r.lv}" aria-hidden="true">${ICON[r.lv]}</div><div>
       ${(([head, ...rest]) => `<div class="t">${esc(head)}${r.lv === 'warn' || r.lv === 'bad' ? ` <span class="status ${r.lv}">${LV_LABEL[r.lv]}</span>` : ''}</div>${rest.length ? `<div class="sub">${esc(rest.join(', '))}</div>` : ''}`)(r.t.split(' · '))}
-      <div class="d">${esc(r.d)}</div>${r.act ? `<div class="a">${esc(r.act)}</div>` : ''}${r.src ? `<div class="src">근거: ${esc(r.src)}</div>` : ''}</div></div>${i >= 3 && i === Math.min(7, R.recs.length) - 1 ? '</details>' : ''}`).join('')
+      ${r.act ? `<div class="a">${esc(r.act)}</div>` : ''}<details class="rwhy"><summary>왜?</summary><p>${esc(r.d)}</p></details>${r.src ? `<div class="src">근거: ${esc(r.src)}</div>` : ''}</div></div>${i >= 3 && i === Math.min(7, R.recs.length) - 1 ? '</details>' : ''}`).join('')
     : '<div class="small muted">특별히 손볼 부분이 없어요. 지금처럼 꾸준히!</div>'}
   </section>`;
 
@@ -3424,7 +3430,6 @@ function viewAnalysis() {
     }).join('') : '<div class="small muted">세트를 기록하면 패턴별 최고 기록이 모여요.</div>'}
   </section>`, false);
 
-  h += `<div class="note" style="text-align:center;margin:18px 0 6px">분석에 쓴 논문 목록은 설정 → 참고 논문에 있어요. 연구 평균을 옮긴 참고용이고 개인차가 커요.</div>`;
   return h;
 }
 
@@ -4595,16 +4600,15 @@ function openSettings(focus) {
     <button class="btn block" data-act="gym-open">헬스장 머신 등록·수정</button>
     <div class="sec-h"><h2 style="font-size: 15px">기능 설명</h2><span class="aside">누르면 펼쳐져요</span></div>
     ${guideHtml()}
-    <div class="sec-h"><h2 style="font-size: 15px">참고 논문</h2><span class="aside">${REFS.length}편</span></div>
-    <details class="more" style="margin-top:0"><summary>분석·추천에 쓴 논문 보기</summary>
-      <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
-      <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
-
     <div class="sec-h"><h2 style="font-size: 15px">데이터</h2></div>
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.3.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <details class="more" style="margin-top:14px"><summary>추천 근거 (연구 ${REFS.length}편)</summary>
+      <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
+      <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
+
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.4.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4796,6 +4800,7 @@ const ACT = {
   'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
   'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
+  'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
   'eye-cam': () => openEyeCam(),

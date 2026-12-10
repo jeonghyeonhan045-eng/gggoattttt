@@ -1285,3 +1285,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .fx-ss { font-size: 12px; color: var(--acc); font-weight: 600; margin-bottom: 2px; }
 .fx-ss b { font-weight: 800; }
 .fx-name .linkbtn { font-size: 13px; vertical-align: middle; }
+
+/* 7.4 — less explaining: one headline, one fact, reasons folded */
+.reccard .rk { font-size: 14px; font-weight: 600; color: var(--ink3); }
+.reccard > b:first-of-type { margin-top: 0; }
+.reccard .rmeta { font-size: 14px; color: var(--ink2); }
+.rwhy { margin-top: 10px; }
+.rwhy summary { font-size: 13px; color: var(--ink3); cursor: pointer; list-style: none; }
+.rwhy summary::-webkit-details-marker { display: none; }
+.rwhy summary::after { content: ' ›'; }
+.rwhy[open] summary::after { content: ' ‹'; }
+.rwhy p { font-size: 13px; color: var(--ink2); margin: 6px 0 0; line-height: 1.5; }
+.group.compact .sl { font-size: 13px; color: var(--ink3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group.compact .t { font-size: 16px; font-weight: 700; }
+.group.compact .r { color: var(--ink3); font-size: 13px; font-weight: 600; }
+
+.timercard.slim { margin-top: 12px; padding: 14px 16px; }
+.timercard.slim .tlabel { font-size: 22px; line-height: 1.2; }
+.timercard.slim .presets { margin-top: 10px; }
+.group .gh .sl { font-size: 13px; color: var(--ink3); margin-top: 1px; }
+.group:not(.compact) .gh .t { font-size: 17px; font-weight: 800; }
