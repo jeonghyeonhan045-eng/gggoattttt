@@ -51,6 +51,8 @@ jobs:
           tag_name: apk-${{ github.run_number }}
           name: 오운완 ${{ env.VER }} (안드로이드 + 워치)
           body: |
+            **폰 앱 받기 → 아래 Assets에서 ounwan.apk 누르기**
+
             ounwan.apk — 폰 앱. 이전 버전 위에 덮어 설치하면 기록이 유지돼요.
             ounwan-watch.apk — 갤럭시 워치 앱(Wear OS). 워치 개발자 모드로 설치해요.
           files: |

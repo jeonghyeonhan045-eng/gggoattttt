@@ -417,7 +417,9 @@ function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
   const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록' };
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
-    <a class="btn block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>`;
+    <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" download="ounwan.apk">안드로이드 앱 받기 (APK · 15MB)</a>
+    <div class="small muted" style="margin-top:6px">누르면 화면은 그대로이고 위쪽 알림에 다운로드가 떠요. 다 받으면 알림을 눌러 설치하세요. "출처를 알 수 없는 앱" 허용을 물으면 허용하면 돼요.</div>
+    <a class="linkbtn small" style="margin-top:4px;display:inline-block" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">아무것도 안 뜨면 다운로드 페이지 열기 (ounwan.apk 누르기)</a>`;
   return `<div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
@@ -4819,7 +4821,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.2 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.3 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -4899,6 +4901,8 @@ function addStrengthSet(e, w, u, r, rir) {
 }
 function findSet(id) { return (dayRO(state.date).sets || []).find(s => s.id === id); }
 
+// typo guard: 1000kg / 2200lb is past any machine stack or world record
+const wTooBig = (w, u) => { const big = w > (u === 'lb' ? 2200 : 1000); if (big) toast('무게가 너무 커요 — 다시 확인해 주세요'); return big; };
 const ACT = {
   'tab': el => { state.tab = el.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); },
   'date-prev': () => { state.date = addDays(state.date, -1); state.openEq = null; state.planOpen = false; render(); },
@@ -4965,6 +4969,8 @@ const ACT = {
   'row-check': el => {
     const S = state.sheet, i = +el.dataset.i, row = S.rows[i], e = S.e || eqOrRecord(S.eq);
     const w = parseFloat(row.w), r = parseInt(row.r, 10);
+    if (wTooBig(w, S.u)) return;
+    if (r > 300) { toast('횟수가 너무 커요 — 다시 확인해 주세요'); return; }
     if (!(r > 0)) { toast('횟수를 넣어주세요'); const inp = $(`#sheet-body input[data-on="row-r"][data-i="${i}"]`); if (inp) inp.focus(); return; }
     S.rows.splice(i, 1);
     // a weight you changed carries to the next rows you haven't touched
@@ -5275,6 +5281,8 @@ const ACT = {
     const w = num('#ib-w'), m = num('#ib-m'), fk = num('#ib-fk'); let fp = num('#ib-fp');
     if (fp == null && fk != null && w) fp = r1(fk / w * 100);
     if (w == null && m == null && fk == null && fp == null && !state.ibPhoto) { toast('숫자나 사진 중 하나는 넣어주세요'); return; }
+    const out = [[w, 25, 300, '체중'], [m, 5, 120, '골격근량'], [fk, 0.5, 200, '체지방량'], [fp, 1, 75, '체지방률']].find(([v, lo, hi]) => v != null && (v < lo || v > hi));
+    if (out) { toast(`${out[3]} ${out[0]}은(는) 사람 수치로 보기 어려워요 — 다시 확인해 주세요`); return; }
     // last check before saving (typed or read from a photo): the sheet's numbers must add up
     const bad = [], wa = num('#ib-x-water'), pr = num('#ib-x-protein'), mi = num('#ib-x-mineral');
     if (w && fk != null && num('#ib-fp') != null && Math.abs(num('#ib-fp') - fk / w * 100) > 1) bad.push(`체지방률 ${num('#ib-fp')}%가 체지방량÷체중(${r1(fk / w * 100)}%)과 달라요`);
@@ -5316,9 +5324,9 @@ const ACT = {
     toast('계산했어요 — 확인 후 저장을 누르세요');
   },
   'st-save-goals': () => {
-    const v = id => Math.max(0, parseFloat($(id).value) || 0);
+    const v = id => Math.min(20000, Math.max(0, parseFloat($(id).value) || 0));
     DB.settings.goals = { kcal: v('#st-k') || 2200, p: v('#st-p'), c: v('#st-c'), f: v('#st-f') };
-    const bw = parseFloat($('#st-bw').value); DB.settings.bw = bw > 0 ? bw : null;
+    const bw = parseFloat($('#st-bw').value); DB.settings.bw = bw >= 25 && bw <= 300 ? bw : null;
     save(); closeSheet(); render(); toast('목표를 저장했어요');
   },
   'export': () => exportData(),
@@ -5346,15 +5354,15 @@ const ON = {
   'mt-on': el => { const d = day(el.dataset.k); if (el.checked) d.logOnly = true; else { delete d.logOnly; delete d.mins; } save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'mt-min': (el, ev) => { if (ev.type !== 'change') return; const d = day(el.dataset.k), v = Math.round(+el.value); if (v > 0) d.mins = Math.min(300, v); else delete d.mins; save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'eq-note': el => { DB.eqNote = DB.eqNote || {}; const v = el.value.trim(); if (v) DB.eqNote[el.dataset.eq] = v; else delete DB.eqNote[el.dataset.eq]; save(); }, // no re-render: typing
-  'fx-wi': (el, ev) => { if (!state.fx) return; const v = parseFloat(el.value); if (v >= 0) state.fx.w = r1(v); }, // no re-render here: it fires on blur, mid-tap on another button
+  'fx-wi': (el, ev) => { if (!state.fx) return; const v = parseFloat(el.value); if (v >= 0 && !wTooBig(v, state.fx.u)) state.fx.w = r1(v); }, // no re-render here: it fires on blur, mid-tap on another button
   'gym-q': (el, ev) => { if (ev.type !== 'input') return; state.gymQ = el.value; const b = $('#gym-list'); if (b) b.innerHTML = gymListHtml(); },
   'eq-q': (el, ev) => { if (ev.type !== 'input') return; state.eqQ = el.value; renderEqList(); },
   'row-w': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.w = el.value; r.touched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
   'row-r': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.r = el.value; r.rTouched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
-  'done-w': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const w = Math.max(0, parseFloat(el.value) || 0); x.w = w; x.kg = r1(toKg(w, x.u) * 100) / 100; save(); render(); },
-  'done-r': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const r = parseInt(el.value, 10); if (r > 0) { x.r = r; save(); render(); } },
-  'check-bw': (el, ev) => { if (ev.type !== 'change') return; const d = day(state.date); const v = parseFloat(el.value); d.check.bw = v > 0 ? v : null; save(); state.checkOpen = true; render(); },
-  'check-sleep': (el, ev) => { if (ev.type !== 'change') return; const d = day(state.date); const v = parseFloat(el.value); d.check.sleep = v > 0 ? v : null; save(); state.checkOpen = true; render(); },
+  'done-w': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const w = Math.max(0, parseFloat(el.value) || 0); if (wTooBig(w, x.u)) { el.value = trimNum(x.w); return; } x.w = w; x.kg = r1(toKg(w, x.u) * 100) / 100; save(); render(); },
+  'done-r': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const r = parseInt(el.value, 10); if (r > 0 && r <= 300) { x.r = r; save(); render(); } },
+  'check-bw': (el, ev) => { if (ev.type !== 'change') return; const d = day(state.date); const v = parseFloat(el.value); if (v > 0 && (v < 25 || v > 300)) { toast('체중을 다시 확인해 주세요 (kg)'); el.value = d.check.bw || ''; return; } d.check.bw = v > 0 ? v : null; save(); state.checkOpen = true; render(); },
+  'check-sleep': (el, ev) => { if (ev.type !== 'change') return; const d = day(state.date); const v = parseFloat(el.value); d.check.sleep = v > 0 && v <= 24 ? v : null; save(); state.checkOpen = true; render(); },
   'fq': (el, ev) => { if (ev.type !== 'input') return; state.sheet.q = el.value; renderFoodList(); },
   'amt-q': el => { state.sheet.qty = parseFloat(el.value) || 0; $('#amt-prev').innerHTML = amountPreview(); },
   'tut-pf': el => {
