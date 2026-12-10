@@ -395,6 +395,7 @@ function wearAction(json) {
   let a; try { a = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
   if (!a || !a.a) return;
   if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
+  if (a.id === 'test') { toast('시험 알림이라 기록하지 않았어요 — 운동 모드에서 뜨는 알림으로 해 보세요'); return; }
   if (!(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); openFocus(); }
   const F = state.fx; if (!F) return;
   if (a.a === 'done') {
@@ -4852,7 +4853,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.6 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.7 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
