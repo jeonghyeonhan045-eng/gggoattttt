@@ -551,6 +551,7 @@ function renderTimer() {
     st.classList.toggle('hidden', !show);
     if (show) { $('#st-time').textContent = fmtSec(Math.ceil(r)); st.classList.toggle('low', r <= 10); }
   }
+  if (!active && state.sheet && state.sheet.kind === 'set' && !document.querySelector('#sheet-body [data-act="timer-start"]') && dayRO(state.date).sets.some(x => x.eq === state.sheet.eq) && state.date === today() && !document.activeElement.matches('#sheet-body input')) refreshSetSheet();
   if (!active) {
     if (!bar.classList.contains('done')) { bar.classList.add('hidden'); document.body.classList.remove('has-timer'); }
     return;
@@ -1266,7 +1267,7 @@ function focusHtml() {
     <div class="fx-dots">${Array.from({ length: Math.max(n, did.length) }, (_, k) => `<span class="${k < did.length ? 'on' : 'todo'}">${k < did.length ? esc(`${did[k].w > 0 ? trimNum(did[k].w) : ''}${did[k].w > 0 ? '×' : ''}${did[k].r}`) : k + 1}</span>`).join('')}</div>
     ${(sg => sg ? `<div class="small muted fx-goal">${sg[0] === id ? `세트 끝나면 쉬지 말고 바로 <b>${esc((eqById(sg[1]) || eqOrRecord(sg[1]) || {}).name || '')}</b>` : `세트 끝나고 쉰 다음 <b>${esc((eqById(sg[0]) || eqOrRecord(sg[0]) || {}).name || '')}</b>로 돌아가요`} · 화면이 알아서 넘어가요</div>` : did.length && did.length < n ? `<div class="small muted fx-goal">${tg ? `루틴 목표 ${n}세트` : `지난번에 ${n}세트 해서 ${n}세트까지 표시`} — 끝났으면 <b>다음 종목</b>으로 넘어가면 돼요</div>` : '')(ssPair(state.date, id))}
     ${rem != null ? `<div class="fx-rest" id="fx-rest"><span class="small">휴식</span><b class="num" id="fx-rest-t">${fmtSec(Math.ceil(rem))}</b>
-        <div class="row" style="gap:6px"><button class="btn sm" data-act="fx-add15">+15초</button><button class="btn sm" data-act="fx-skip">건너뛰기</button></div></div>` : ''}
+        <div class="row" style="gap:6px"><button class="btn sm" data-act="fx-add15">+15초</button><button class="btn sm" data-act="fx-skip">건너뛰기</button></div></div>` : did.length && state.date === today() ? `<button class="btn sm block" style="margin:6px 0" data-act="timer-start" data-s="${restFor(id)}">휴식 ${fmtSec(restFor(id))} 시작</button>` : ''}
     ${bw ? '' : `<div class="fx-opts"><div class="unitseg"><button class="${u === 'kg' ? 'on' : ''}" data-act="fx-unit" data-u="kg">kg</button><button class="${u === 'lb' ? 'on' : ''}" data-act="fx-unit" data-u="lb">lb</button></div>
       <div class="fx-inc"><span class="small muted">한 번에</span>${steps.map(v => `<button class="${v === step ? 'on' : ''}" data-act="fx-inc" data-v="${v}">${v}</button>`).join('')}</div></div>
       <div class="fx-step"><span class="lb">무게 ${u}</span><button class="btn" data-act="fx-w" data-d="${-step}" aria-label="무게 줄이기">−</button><input class="num fx-wi" type="number" inputmode="decimal" step="any" min="0" value="${trimNum(F.w)}" data-on="fx-wi" aria-label="무게 직접 입력"><button class="btn" data-act="fx-w" data-d="${step}" aria-label="무게 늘리기">+</button></div>`}
@@ -1813,7 +1814,7 @@ function setSheetHtml(e) {
         <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 횟수">
         <button class="ck" data-act="row-check" data-i="${j}" aria-label="${i + 1}세트 완료">✓</button></div>`; }).join('')}
     </div>
-    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="row-add">+ 세트 추가</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}</div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="row-add">+ 세트 추가</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
@@ -4851,7 +4852,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.5 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.6 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -4943,7 +4944,7 @@ const ACT = {
   'hint-off': () => { lsSet('ironlog_hint_off', '1'); render(); },
   'pwa-install': async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) {} deferredInstall = null; render(); },
 
-  'timer-start': el => { timerStart(+el.dataset.s); toast(`휴식 ${fmtSec(+el.dataset.s)} 시작`); },
+  'timer-start': el => { timerStart(+el.dataset.s); toast(`휴식 ${fmtSec(+el.dataset.s)} 시작`); if (state.sheet && state.sheet.kind === 'set') refreshSetSheet(); else if (state.sheet && state.sheet.kind === 'focus') fxRender(); },
   'rest-default': el => { DB.settings.rest = +el.dataset.s; timerStart(+el.dataset.s); render(); },
   'timer-toggle': () => { if (DB.timer.endAt || DB.timer.paused != null) timerToggle(); else timerStart(DB.timer.dur || DB.settings.rest); },
   'timer-stop': () => { $('#timerbar').classList.remove('done'); timerStop(); },
