@@ -212,6 +212,14 @@ public class WearBridgePlugin extends Plugin {
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVibrate(new long[]{0, 400, 200, 400}).setAutoCancel(true).setTimeoutAfter(90000)
                 .setContentIntent(openApp(c));
+            // the buzz itself carries the next step, so the watch can log the set right from it
+            try {
+                JSONObject st = new JSONObject(lastJson);
+                if (st.optBoolean("active") && !st.optBoolean("finished")) {
+                    b.addAction(0, "세트 완료", act(c, 6, new JSONObject().put("a", "done").put("id", st.optString("id")).put("w", st.optDouble("w", 0)).put("r", st.optInt("r", 10)).toString()));
+                    b.addAction(0, "+15초 더", act(c, 7, "{\"a\":\"restMore\"}"));
+                }
+            } catch (Exception e) {}
             try { NotificationManagerCompat.from(c).notify(ID_REST, b.build()); } catch (SecurityException e) {}
             post(c, lastJson); // the workout card drops its rest buttons now
         };

@@ -368,6 +368,15 @@ async function fillWatch() {
 let wearLast = '', wearSentAt = 0;
 function wearState() {
   const F = state.fx, open = !!(state.sheet && state.sheet.kind === 'focus' && F);
+  // the set table (자세히 기록) drives the notification too: its first open row is the next set
+  const S = state.sheet;
+  if (!open && S && S.kind === 'set' && state.date === today() && S.rows && S.rows.length) {
+    const e = S.e || eqOrRecord(S.eq) || {}, done = (dayRO(state.date).sets || []).filter(s => s.eq === S.eq).length, row = S.rows[0];
+    return { active: true, finished: false, id: S.eq, name: e.name || '', set: done, target: done + S.rows.length, w: +row.w || 0, r: +row.r || 10, u: S.u,
+      step: (DB.eqStep || {})[S.eq + S.u] || (S.u === 'lb' ? 5 : /덤벨/.test(e.name || '') ? 2 : 2.5), rest: restFor(S.eq), noRestAfter: false, ss: '',
+      start: Date.now(), kcal: 0, restEnd: DB.timer.endAt > Date.now() ? DB.timer.endAt : 0, restCleared: !(DB.timer.endAt > Date.now()),
+      nextLine: S.rows[1] ? `${done + 2}/${done + S.rows.length}세트 ${trimNum(+S.rows[1].w || 0)}${S.u} × ${S.rows[1].r}` : '' };
+  }
   if (!open) return { active: false };
   const L = fxList(), id = L[F.i]; if (!id) return { active: false };
   const e = eqById(id) || eqOrRecord(id) || {}, u = unitFor(id), done = (dayRO(state.date).sets || []).filter(s => s.eq === id).length, tgt = fxTarget(id).n;
@@ -396,6 +405,15 @@ function wearAction(json) {
   if (!a || !a.a) return;
   if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
   if (a.id === 'test') { toast('시험 알림이라 기록하지 않았어요 — 운동 모드에서 뜨는 알림으로 해 보세요'); return; }
+  const S = state.sheet;
+  if (S && S.kind === 'set' && S.rows && S.rows.length && (!a.id || a.id === S.eq)) {
+    if (a.a === 'done') { if (a.w != null) S.rows[0].w = +a.w; if (a.r != null) S.rows[0].r = +a.r; state.lastSetAt = 0; ACT['row-check']({ dataset: { i: '0' } }); }
+    else if (a.a === 'wAdj') { S.rows[0].w = Math.max(0, r1((+S.rows[0].w || 0) + (+a.d || 0))); S.rows[0].touched = true; refreshSetSheet(); }
+    else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
+    else if (a.a === 'restMore') timerStart(15);
+    else if (a.a === 'restStop') timerStop();
+    wearPush(); return;
+  }
   if (!(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); openFocus(); }
   const F = state.fx; if (!F) return;
   if (a.a === 'done') {
@@ -403,6 +421,7 @@ function wearAction(json) {
     if (a.w != null) F.w = +a.w; if (a.r != null) F.r = +a.r;
     state.lastSetAt = 0; ACT['fx-done']();
   } else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
+  else if (a.a === 'restMore') timerStart(15);
   else if (a.a === 'restStop') timerStop();
   else if (a.a === 'wAdj') { F.w = Math.max(0, r1((+F.w || 0) + (+a.d || 0))); fxRender(); }
   wearPush();
@@ -453,7 +472,7 @@ function watchSettingsHtml() {
 
 async function scheduleRestNotif(sec) {
   if (!isNative || !P.LocalNotifications || !DB.settings.notify) return;
-  if (P.WearBridge && DB.settings.wearNotif !== false && state.sheet && state.sheet.kind === 'focus') return; // the workout notification already buzzes phone and watch
+  if (P.WearBridge && DB.settings.wearNotif !== false && state.sheet && (state.sheet.kind === 'focus' || state.sheet.kind === 'set')) return; // the workout notification already buzzes phone and watch
   try {
     if (!notifPermAsked) { notifPermAsked = true; await P.LocalNotifications.requestPermissions(); }
     await P.LocalNotifications.cancel({ notifications: [{ id: 101 }] });
@@ -4853,7 +4872,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.7 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.8 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
