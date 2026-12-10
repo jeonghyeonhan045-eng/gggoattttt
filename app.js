@@ -4653,12 +4653,35 @@ function eyePrompt() {
 function eyeAskHtml() {
   const ds = eyeDates(), cur = ds[ds.length - 1], prev = ds.length > 1 ? ds[ds.length - 2] : null;
   const dl = d => eyeOf(d).map(x => `<a class="btn sm" data-eye-dl="${x.id}" download="눈바디-${d}-${poseName(x.pose)}.jpg" href="#">${shortDate(d)} ${poseName(x.pose)}</a>`).join('');
-  return `<ol class="eye-steps">
+  return `<button class="btn primary block" style="padding:14px" data-act="eye-send">Claude로 보내기 · 사진 ${eyeOf(cur).length + (prev ? eyeOf(prev).length : 0)}장 + 질문</button>
+    <div class="small muted" style="margin:6px 0 14px">공유 창에서 Claude 앱을 고르면 사진과 질문이 한 번에 들어가요. 질문이 빠지면 길게 눌러 붙여넣기 하세요(복사돼 있어요).</div>
+    <details class="fold"><summary>직접 하기 (공유가 안 될 때)</summary>
+    <ol class="eye-steps">
     <li><b>질문 복사</b> — 지난 평가, 인바디, 운동 기록이 다 들어 있어요.<button class="btn primary block" style="margin-top:8px" data-act="eye-copy">질문 복사</button></li>
     <li><b>Claude 열기</b> — 새 대화에 붙여넣으세요.<a class="btn block" style="margin-top:8px" href="https://claude.ai/new" target="_blank" rel="noopener">Claude 열기</a></li>
-    <li><b>사진 첨부</b> — 이번${prev ? '과 지난번' : ''} 사진을 같이 올리세요. 앱에서 찍은 사진은 아래에서 저장할 수 있어요.<div class="eye-dls">${dl(cur)}${prev ? dl(prev) : ''}</div></li>
-    <li><b>받은 평가 붙여넣기</b> — 저장해두면 다음 평가 때 같이 넘어가요.<textarea id="eye-ev" rows="6" placeholder="Claude의 답을 여기에 붙여넣기"></textarea><button class="btn primary block" style="margin-top:8px" data-act="eye-ev-save" data-d="${cur}">평가 저장</button></li></ol>
+    <li><b>사진 첨부</b> — 이번${prev ? '과 지난번' : ''} 사진을 같이 올리세요. 앱에서 찍은 사진은 아래에서 저장할 수 있어요.<div class="eye-dls">${dl(cur)}${prev ? dl(prev) : ''}</div></li></ol></details>
+    <div class="sec-h" style="margin-top:14px"><h2 style="font-size: 15px">받은 평가 붙여넣기</h2></div>
+    <textarea id="eye-ev" rows="6" placeholder="Claude의 답을 여기에 붙여넣기. 저장하면 다음 평가 때 같이 넘어가요"></textarea><button class="btn primary block" style="margin-top:8px" data-act="eye-ev-save" data-d="${cur}">평가 저장</button>
     <div class="small muted">사진은 Claude에 직접 올릴 때만 앱 밖으로 나가요.</div>`;
+}
+/* one tap: the question and the photos (this time + last time) go to Claude together through the share sheet.
+   The question is also copied, because some apps keep only the pictures from a share. */
+async function eyeSend() {
+  const ds = eyeDates(), cur = ds[ds.length - 1], prev = ds.length > 1 ? ds[ds.length - 2] : null;
+  const list = [...eyeOf(cur), ...(prev ? eyeOf(prev) : [])], text = eyePrompt();
+  try { await navigator.clipboard.writeText(text); } catch (e) {}
+  const pics = []; for (const x of list) { const u = await eyeGet(x.id); if (u) pics.push({ x, u, name: `눈바디-${x.date}-${poseName(x.pose)}.jpg` }); }
+  try {
+    if (isNative && P.Share && P.Filesystem) {
+      const files = [];
+      for (const p of pics) { const r = await P.Filesystem.writeFile({ path: p.name, data: p.u.split(',')[1], directory: 'CACHE' }); files.push(r.uri); }
+      await P.Share.share({ title: '눈바디 평가', text, files, dialogTitle: 'Claude 앱을 고르세요' });
+      return 'shared';
+    }
+    const files = await Promise.all(pics.map(async p => new File([await (await fetch(p.u)).blob()], p.name, { type: 'image/jpeg' })));
+    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ title: '눈바디 평가', text, files }); return 'shared'; }
+  } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  return 'nosupport';
 }
 async function eyeDlHydrate() { for (const a of document.querySelectorAll('a[data-eye-dl]')) { const u = await eyeGet(a.dataset.eyeDl); if (u) a.href = u; } }
 /* exercise history: best estimated max per session as a line, and every past session listed */
@@ -4795,7 +4818,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5010,6 +5033,7 @@ const ACT = {
   'eye-view': el => { const x = (DB.eye || []).find(y => y.id === el.dataset.id); if (!x) return; openSheet(`${dateLabel(x.date)}`, poseName(x.pose), `<img class="bigphoto" data-eye="${x.id}" src="#" alt=""><button class="btn danger block" style="margin-top:10px" data-act="eye-del" data-id="${x.id}">이 사진 삭제</button>`, { kind: 'eyeview' }); eyeHydrate(); },
   'eye-del': el => { DB.eye = (DB.eye || []).filter(x => x.id !== el.dataset.id); eyeDel(el.dataset.id).catch(() => {}); save(); closeSheet(); render(); toast('삭제했어요'); },
   'eye-ask': () => { openSheet('눈바디', 'Claude에게 평가받기', eyeAskHtml(), { kind: 'eyeask' }); eyeDlHydrate(); },
+  'eye-send': async () => { const r = await eyeSend(); if (r === 'nosupport') toast('이 브라우저는 사진 공유가 안 돼요. 아래 "직접 하기"로 해주세요'); else if (r === 'shared') toast('받은 평가는 아래에 붙여넣어 저장하세요'); },
   'eye-copy': async () => { const t = eyePrompt(); try { await navigator.clipboard.writeText(t); toast('질문을 복사했어요 · Claude에 붙여넣으세요'); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('질문을 복사했어요'); } catch (e2) { toast('복사가 안 돼요'); } ta.remove(); } },
   'eye-ev-save': el => { const t = ($('#eye-ev') || {}).value || ''; if (t.trim().length < 20) { toast('받은 평가를 붙여넣어 주세요'); return; } DB.eyeEval = (DB.eyeEval || []).filter(x => x.date !== el.dataset.d); DB.eyeEval.push({ id: uid(), date: el.dataset.d, text: t.trim().slice(0, 8000) }); save(); closeSheet(); render(); toast('평가를 저장했어요 · 다음 평가 때 이어서 봐요'); },
   'eye-evs': () => { const ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? 1 : -1); openSheet('눈바디', '평가 기록', ev.map(x => `<details class="fold" ${x === ev[0] ? 'open' : ''}><summary><b>${esc(dateLabel(x.date))}</b></summary><div class="eye-evt full">${esc(x.text)}</div><button class="linkbtn small danger" data-act="eye-ev-del" data-id="${x.id}">이 평가 삭제</button></details>`).join(''), { kind: 'eyeevs' }); },
