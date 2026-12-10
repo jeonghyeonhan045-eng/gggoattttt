@@ -1949,7 +1949,7 @@ function refreshSetSheet() {
 const navIcon = t => { const b = document.querySelector(`nav button[data-tab="${t}"] svg`); return b ? b.outerHTML : ''; };
 /* detailed help, shown in settings (the tutorial is the short version) */
 const GUIDE = [
-  ['새로 생긴 것', ['내일 목표: 운동 끝나고 추천 카드에서 "내일 계획에 넣기" → 지난번 기록을 보고 종목마다 목표를 하나씩 골라요. 다음 날 운동 모드 맨 위에 그 목표가 먼저 보이고, 넘기면 달성 표시가 떠요.', '오늘만 바꾸기·슈퍼세트: 오늘 계획의 종목 옆 ⋯ → 다른 기구로 바꾸기(오늘만), 다음 종목과 슈퍼세트로 묶기, 계획에서 빼기.', '슈퍼세트는 운동 모드에서 A 끝나면 쉬지 않고 B로, B 끝나면 휴식 후 A로 돌아와요.', '몇 개 더?: 한 종목의 마지막 세트를 끝내면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 다음 목표와 분석이 정확해져요.', '종목 기록: 세트 기록의 "기록" 버튼, 분석 탭의 종목 줄을 누르면 그 종목의 무게 그래프와 지난 기록이 나와요.', '눈바디: 바디 탭에서 정면·측면·후면 사진을 날짜별로 저장. 가이드 촬영은 지난 사진을 반투명하게 겹쳐 같은 자세로 찍게 해줘요. "Claude에게 평가받기"로 기록이 담긴 질문을 복사해 Claude에 붙여넣고, 받은 평가를 저장하면 다음에 이어서 봐줘요.', '운동 모드를 켜두면 화면이 꺼지지 않아요(안드로이드 크롬).', '설정 → 백업에서 엑셀로 내보내기, 내일 계획 카드에서 캘린더에 넣기.']],
+  ['새로 생긴 것', ['내일 목표: 운동 끝나고 추천 카드에서 "내일 계획에 넣기" → 지난번 기록을 보고 종목마다 목표를 하나씩 골라요. 다음 날 운동 모드 맨 위에 그 목표가 먼저 보이고, 넘기면 달성 표시가 떠요.', '오늘만 바꾸기·슈퍼세트: 오늘 계획의 종목 옆 ⋯ → 다른 기구로 바꾸기(오늘만), 다음 종목과 슈퍼세트로 묶기, 계획에서 빼기.', '슈퍼세트는 운동 모드에서 A 끝나면 쉬지 않고 B로, B 끝나면 휴식 후 A로 돌아와요.', '몇 개 더?: 한 종목의 마지막 세트를 끝내면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 다음 목표와 분석이 정확해져요.', '종목 기록: 세트 기록의 "기록" 버튼, 분석 탭의 종목 줄을 누르면 그 종목의 무게 그래프와 지난 기록이 나와요.', '눈바디: 바디 탭에서 정면·후면 사진을 날짜별로 저장. 가이드 촬영은 지난 사진을 반투명하게 겹쳐 같은 자세로 찍게 해줘요. "Claude에게 평가받기"로 기록이 담긴 질문을 복사해 Claude에 붙여넣고, 받은 평가를 저장하면 다음에 이어서 봐줘요.', '운동 모드를 켜두면 화면이 꺼지지 않아요(안드로이드 크롬).', '설정 → 백업에서 엑셀로 내보내기, 내일 계획 카드에서 캘린더에 넣기.']],
   ['운동 기록', ['운동 탭 + 운동 추가 → 부위·이름으로 기구 찾기. 자주·최근에 쓴 기구와 직접 추가한 기구가 맨 위에 와요.', '세트 표: 세트 수(3–6)를 고르고, 한 세트 끝날 때마다 ✓. 무게·횟수는 앞 세트 값이 자동으로 채워지고, 다르게 했으면 숫자만 고쳐서 ✓.', '✓를 누르면 휴식 타이머가 돌아요(화면 오른쪽 위 시계). 마지막 세트를 체크하면 다음 운동 고르기 화면으로 넘어가요.', '지난번 기록과 "오늘 추천"(무게를 올릴 때인지)이 같이 보여요. kg/lb는 기구에 적힌 대로 고르면 분석은 kg로 환산돼요.', '등 운동·벤치·컬은 세트 표 위에서 그립(와이드·클로즈·V바·언더핸드 등)을 고를 수 있어요. 기구마다 마지막 그립을 기억하고, 그립에 따라 해부도·부위별 세트에 쓰는 부위가 다르게 들어가요.', '목록에 없는 기구는 "직접 추가" — 이름·브랜드를 보고 어느 부위를 쓰는지 앱이 판단해서 그림으로 보여주고 분석에 넣어요.', '운동이 끝나면 위쪽 "운동 마무리하기" — 오늘 쓴 부위를 해부도로 보여주고, 지난번 대비 기록·이번 주 볼륨·목표에 맞춘 피드백을 줘요. 더 하려면 "이어서 하기"로 취소하면 돼요.', '뒤로가기는 지금 열린 화면만 닫아요. 앱을 끄려면 첫 화면에서 두 번 누르세요.']],
   ['루틴', ['루틴: 맨 위 "추천"은 성별·목표에 맞춘 프로그램이에요. 아래에서 다른 프로그램도 전부 볼 수 있어요.', '프로그램을 시작하면 오늘 할 종목·세트가 계획으로 깔리고, 다음 날은 순서대로 다음 날짜 루틴이 나와요.', '"부위로 고르기"는 여러 프로그램에서 그 부위를 주로 하는 날만 모아서 보여줘요(예: 엉덩이).', '각 프로그램에 목표, 지킬 점, 참고 영상(유튜브 검색) 링크가 있어요. 오늘 한 운동은 이름을 붙여 내 루틴으로 저장할 수 있어요.']],
   ['기록을 넣으면 생기는 것 (분석 탭)', ['운동한 부위: 해부도에 이번 주(또는 4주) 많이 한 부위일수록 빨갛게. 주로 쓴 근육은 1세트, 같이 쓴 근육은 0.25–0.5세트로 계산해요.', '부위별 주간 세트: 최근 2주 평균. 연구가 효과적이라고 보는 근육당 주 10–20세트와 비교해요. 막대를 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요(세부는 참고용).', '목표에 맞춘 운동: 고른 목표(살 빼기·증량 등)에 따라 볼륨·무게 유지·유산소에 대한 조언이 달라져요.', '종목 구성 참고: 4주 기록에서 빠진 각도(인클라인, 레그 컬 등)를 짚어줘요. 강요가 아니라 참고예요.', '디로딩 판단: 8주 볼륨·컨디션 흐름을 보고 쉬어갈 때인지 알려줘요. 점진적 과부하: 기구별 추정 최대 무게가 오르는지 봐요.', '칼로리 소모: 운동 시간과 종류로 계산해요. 인바디가 있으면 제지방 기준, 없으면 키·나이·체중, 그것도 없으면 평균값을 써요.']],
@@ -1980,7 +1980,7 @@ function tutSteps() {
     { at: 'main .bodymaps', t: '분석 탭 — 기록하면 생기는 것', b: `${document.querySelector('main .bodymaps') ? '' : musclePeekHtml('바벨 힙 쓰러스트', '힙 쓰러스트', '다리', true)}<ul class="tut-ol"><li><b>해부도</b>: 이번 주 많이 한 부위일수록 빨갛게. 기구마다 주로 쓰는 부위(1세트)·같이 쓰는 부위(0.25–0.5세트)를 따로 계산해요.</li><li><b>부위별 주간 세트</b>: 근육당 주 10–20세트(연구 기준)와 비교. 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요.</li><li><b>목표에 맞춘 조언</b>, 빠진 종목, 쉬어야 할 때(디로딩), 무게가 오르는지, 운동으로 쓴 칼로리, 종목별 최고 기록(PR).</li><li>기록이 2–3주 쌓일수록 정확해져요.</li></ul>` },
     { at: 'nav button[data-tab="body"]', tap: 'body', t: '바디 탭', b: `<p><b>"바디" 탭을 눌러보세요.</b> 인바디와 체중을 관리하는 곳이에요.</p>` },
     { at: 'main .photo-pick', t: '바디 탭 — 인바디', b: `<ul class="tut-ol"><li><b>결과지 사진</b>을 올리면 숫자를 읽어서 칸에 채워줘요. 잘못 읽힌 칸만 고치면 돼요. 사진은 휴대폰 안에서만 처리돼요.</li><li>체지방률·내장지방·근육량·좌우 균형 등을 논문 기준과 비교해서 쉬운 말로 풀어줘요.</li><li>위의 <b>목표</b>(살 빼기, 증량 등)를 고르면 하루 칼로리와 탄수화물·단백질·지방 양을 계산하고, 체중이 맞는 속도로 변하는지 봐줘요.</li><li>인바디가 없으면 체중만 가끔 넣어도 돼요.</li></ul>` },
-    { at: 'main .eye-row', t: '바디 탭 — 눈바디', b: `<ul class="tut-ol"><li>정면·측면·후면 사진을 날짜별로 저장해요. <b>가이드 촬영</b>은 지난 사진을 반투명하게 겹쳐서 같은 거리·자세로 찍게 해줘요.</li><li><b>지난번과 비교</b>: 두 날짜 사진을 슬라이더로 겹쳐 봐요.</li><li><b>Claude에게 평가받기</b>: 인바디·운동 기록·지난 평가가 담긴 질문을 복사해서 Claude에 사진과 같이 보내요. 받은 평가를 붙여넣으면 저장되고 다음 평가에 이어져요.</li><li>사진은 이 폰 안에만 있어요.</li></ul>` },
+    { at: 'main .eye-row', t: '바디 탭 — 눈바디', b: `<ul class="tut-ol"><li>정면·후면 사진을 날짜별로 저장해요. <b>가이드 촬영</b>은 지난 사진을 반투명하게 겹쳐서 같은 거리·자세로 찍게 해줘요.</li><li><b>지난번과 비교</b>: 두 날짜 사진을 슬라이더로 겹쳐 봐요.</li><li><b>Claude에게 평가받기</b>: 인바디·운동 기록·지난 평가가 담긴 질문을 복사해서 Claude에 사진과 같이 보내요. 받은 평가를 붙여넣으면 저장되고 다음 평가에 이어져요.</li><li>사진은 이 폰 안에만 있어요.</li></ul>` },
     { at: 'header [data-act="settings"]', t: '설정', b: `<ul class="tut-ol"><li>kg/lb 기본 단위, 휴식 타이머, 다크 모드를 바꿔요.</li><li><b>기능 설명</b>에 이 안내보다 자세한 설명이 있고, 사용법을 다시 볼 수 있어요.</li><li>분석에 쓴 논문 목록도 여기 있어요.</li></ul>` },
     { t: '마지막으로, 나에 맞추기', b: `<p class="small muted" style="margin-top:0">인바디 분석(성별·나이 기준이 달라요), 칼로리 계산, 루틴 추천(경력·횟수·목표에 맞춰서)에 쓰여요. 바디 탭에서 언제든 바꿀 수 있어요.</p>
       <div class="field"><label>성별</label><div class="seg">${[['f', '여성'], ['m', '남성']].map(([v, l]) => `<button class="${pf.sex === v ? 'on' : ''}" data-act="tut-sex" data-v="${v}">${l}</button>`).join('')}</div></div>
@@ -4529,7 +4529,7 @@ function latestInbodyHtml(last, prev, delta) {
 }
 /* ---------- 눈바디: body photos by date and pose, kept in IndexedDB (too big for localStorage); evaluation by Claude
    through a copied prompt that carries the record (last evaluation, InBody, training since), pasted back and kept ---------- */
-const EYE_POSES = [['front', '정면'], ['side', '측면'], ['back', '후면']];
+const EYE_POSES = [['front', '정면'], ['back', '후면']]; // side dropped (7.8.2): old side photos stay stored but aren't shown or sent
 const EYE_CACHE = {};
 let eyeDbP = null;
 function eyeDb() {
@@ -4546,7 +4546,7 @@ function eyeShrink(src, max = 1100) {
   return new Promise((res, rej) => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8)); }; im.onerror = rej; im.src = src; });
 }
 const eyeDates = () => [...new Set((DB.eye || []).map(x => x.date))].sort();
-const eyeOf = (date, pose) => (DB.eye || []).filter(x => x.date === date && (!pose || x.pose === pose));
+const eyeOf = (date, pose) => (DB.eye || []).filter(x => x.date === date && (pose ? x.pose === pose : EYE_POSES.some(p => p[0] === x.pose)));
 const poseName = p => (EYE_POSES.find(x => x[0] === p) || [, p])[1];
 async function eyeAdd(dataUrl, pose, date) {
   const url = await eyeShrink(dataUrl), id = 'eye-' + uid();
@@ -4559,7 +4559,7 @@ function eyeHtml() {
   const ds = eyeDates(), last = ds[ds.length - 1], ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? 1 : -1);
   const thumbs = d => `<div class="eye-row">${EYE_POSES.map(([p, l]) => { const x = eyeOf(d, p)[0]; return x ? `<button class="eye-th" data-act="eye-view" data-id="${x.id}"><img data-eye="${x.id}" src="#" alt="${l}"><span>${l}</span></button>` : `<button class="eye-th none" data-act="eye-add" data-pose="${p}"><span>${l}</span><b>+</b></button>`; }).join('')}</div>`;
   let h = `<div class="sec-h"><h2>눈바디</h2><span class="aside">${ds.length ? `${ds.length}번 찍음` : ''}</span></div><section class="card">`;
-  if (!last) h += `<div class="small muted" style="margin-bottom:10px">정면·측면·후면을 같은 장소, 같은 조명에서 찍어두면 변화를 비교하고 평가받을 수 있어요.</div>${thumbs(today())}`;
+  if (!last) h += `<div class="small muted" style="margin-bottom:10px">정면·후면을 같은 장소, 같은 조명에서 찍어두면 변화를 비교하고 평가받을 수 있어요.</div>${thumbs(today())}`;
   else h += `<div class="row between"><b>${esc(dateLabel(last))}</b><span class="small muted">${ds.length > 1 ? `지난번 ${shortDate(ds[ds.length - 2])}` : '첫 기록'}</span></div>${thumbs(last)}`;
   h += `<div class="grid2" style="margin-top:12px"><button class="btn" data-act="eye-cam">가이드 촬영</button><button class="btn" data-act="eye-add">사진 올리기</button></div>`;
   if (ds.length > 1) h += `<button class="btn block" style="margin-top:8px" data-act="eye-cmp">지난번과 비교</button>`;
@@ -4601,7 +4601,7 @@ async function eyeShoot() {
   if ((state.eyeFace || 'user') === 'user') { g.translate(cv.width, 0); g.scale(-1, 1); }
   g.drawImage(v, 0, 0); await eyeAdd(cv.toDataURL('image/jpeg', 0.9), state.eyePose, today());
   const i = EYE_POSES.findIndex(x => x[0] === state.eyePose), nx = EYE_POSES.slice(i + 1).find(([p]) => !eyeOf(today(), p).length); // skip poses already taken today
-  toast(`${poseName(state.eyePose)} 저장${nx ? ` · 다음은 ${nx[1]}` : ' · 3장 다 찍었어요'}`);
+  toast(`${poseName(state.eyePose)} 저장${nx ? ` · 다음은 ${nx[1]}` : ' · 2장 다 찍었어요'}`);
   if (nx) { state.eyePose = nx[0]; setSheetBody(eyeCamHtml(), true); const vv = $('#eye-video'); if (vv && state.eyeStream) { vv.srcObject = state.eyeStream; vv.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); } eyeHydrate(); }
   else { eyeCamStop(); closeSheet(); render(); }
 }
@@ -4640,6 +4640,7 @@ function eyePrompt() {
   const L = [];
   L.push('오운완 눈바디 평가를 부탁해요. 내 기록과 사진을 보고 이어서 평가해 주세요.', '');
   L.push(`[사진] 이번 ${cur} (${pos(cur)})${prev ? ` / 지난번 ${prev} (${pos(prev)})` : ''} — 첨부 순서: 이번 사진들${prev ? ', 그다음 지난번 사진들' : ''}`);
+  L.push('상체만 찍었어요(정면·후면). 하체는 평가에서 빼 주세요.');
   L.push(`[나] ${pf.sex === 'f' ? '여' : pf.sex === 'm' ? '남' : '성별 미입력'}${pf.birth ? ` · ${pf.birth}년생` : ''}${pf.height ? ` · ${pf.height}cm` : ''} · 목표: ${GOALS[goalKey()] ? GOALS[goalKey()].l : '미설정'}${backSafe() ? ' · 허리가 안 좋아 바벨 스쿼트·데드리프트·바벨 로우는 안 함' : ''}`);
   if (li) { const p0 = ib.filter(x => x.date <= since).pop(); L.push(`[인바디] ${li.date}: 체중 ${li.weight ?? '-'}kg, 골격근 ${li.muscle ?? '-'}kg, 체지방률 ${li.fatPct ?? '-'}%${p0 && p0 !== li ? ` (${p0.date} 대비 체중 ${r1(li.weight - p0.weight)}, 골격근 ${r1(li.muscle - p0.muscle)}, 체지방률 ${r1(li.fatPct - p0.fatPct)})` : ''}`); }
   L.push(`[부위별 주간 세트(직접, 최근 2주)] ${STRENGTH_MUSCLES.map(m => `${mName(m)} ${wk(m)}`).join(', ')}${heads ? ` / 세부: ${heads}` : ''}`);
@@ -4647,7 +4648,7 @@ function eyePrompt() {
   if (flat.length) L.push(`[정체·하락 종목] ${flat.join(', ')}`);
   if (used.length) L.push(`[${lastEv ? '지난 평가 이후' : '최근 4주'} 많이 한 기구] ${used.join(', ')}`);
   if (lastEv) L.push('', `[지난 평가 ${lastEv.date}]`, lastEv.text.trim());
-  L.push('', '[요청]', '1. 체지방률 추정 범위와 그렇게 본 이유', '2. 좋은 부위', '3. 부족한 부위', lastEv ? '4. 지난 평가 이후 달라진 점과, 지난번 추천을 내 기록상 실제로 했는지' : '4. 전체 균형(상하체·좌우·앞뒤)', '5. 추천 운동 2–3개: 내가 쓰는 기구 안에서, 이유와 근거(실제 연구만, 저자·연도)', '6. 다음 촬영 때 맞출 조건', '사진 조건(조명·각도·펌핑) 때문에 판단이 어려운 건 범위나 "판단 보류"로 말해 주세요. 한국어로, 짧게.');
+  L.push('', '[요청]', '1. 체지방률 추정 범위와 그렇게 본 이유', '2. 좋은 부위', '3. 부족한 부위', lastEv ? '4. 지난 평가 이후 달라진 점과, 지난번 추천을 내 기록상 실제로 했는지' : '4. 전체 균형(좌우·앞뒤)', '5. 추천 운동 2–3개: 내가 쓰는 기구 안에서, 이유와 근거(실제 연구만, 저자·연도)', '6. 다음 촬영 때 맞출 조건', '사진 조건(조명·각도·펌핑) 때문에 판단이 어려운 건 범위나 "판단 보류"로 말해 주세요. 한국어로, 짧게.');
   return L.join('\n');
 }
 function eyeAskHtml() {
@@ -4818,7 +4819,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.2 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
