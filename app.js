@@ -286,11 +286,93 @@ const isNative = !!(Cap && typeof Cap.isNativePlatform === 'function' && Cap.isN
 const P = {};
 // No bundler: create plugin proxies explicitly (capacitor.js provides registerPlugin)
 if (isNative && typeof Cap.registerPlugin === 'function') {
-  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics']) {
+  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics', 'Health']) {
     try { if (!Cap.isPluginAvailable || Cap.isPluginAvailable(n)) P[n] = Cap.registerPlugin(n); } catch (e) {}
   }
 }
 let notifPermAsked = false;
+
+/* ---------- Galaxy Watch through Samsung Health → Health Connect (Android app only) ----------
+   watch → Samsung Health on the phone → Health Connect → this app. Read-only: heart rate during a
+   session, active calories, last night's sleep, resting heart rate, steps, weight. */
+const HC_READ = ['heartRate', 'calories', 'sleep', 'restingHeartRate', 'steps', 'weight', 'workouts'];
+const HC = { cache: {} };
+const hcOn = () => !!(P.Health && DB.settings.hc && DB.settings.hc.on);
+async function hcConnect() {
+  if (!P.Health) { toast('안드로이드 앱에서만 연결돼요'); return false; }
+  try {
+    const a = await P.Health.isAvailable();
+    if (!a || !a.available) { toast('Health Connect가 없어요. 플레이 스토어에서 Health Connect를 설치해 주세요'); return false; }
+    const r = await P.Health.requestAuthorization({ read: HC_READ, write: [] });
+    const ok = (r && r.readAuthorized) || [];
+    DB.settings.hc = { on: ok.length > 0, ok, at: Date.now() }; save();
+    toast(ok.length ? `연결했어요 · ${ok.length}가지 읽기 허용` : '허용된 항목이 없어요. 삼성 헬스 → 설정 → Health Connect에서 켜 주세요');
+    HC.cache = {}; render(); return ok.length > 0;
+  } catch (e) { toast('연결하지 못했어요'); return false; }
+}
+async function hcRead(type, from, to, limit = 1000) {
+  if (!hcOn()) return [];
+  const key = `${type}|${from}|${to}`; if (HC.cache[key]) return HC.cache[key];
+  try { const r = await P.Health.readSamples({ dataType: type, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit, ascending: true }); return (HC.cache[key] = (r && r.samples) || []); }
+  catch (e) { return []; }
+}
+/* the workout window: first set − 5 min to last set + 5 min (gaps over 20 min split it; the longest part counts) */
+function sessionWindow(k) {
+  const ts = (dayRO(k).sets || []).map(s => s.t).filter(Boolean).sort((a, b) => a - b); if (ts.length < 2) return null;
+  let best = [ts[0], ts[0]], cur = [ts[0], ts[0]];
+  for (let i = 1; i < ts.length; i++) { if (ts[i] - ts[i - 1] > 20 * 60000) cur = [ts[i], ts[i]]; else cur[1] = ts[i]; if (cur[1] - cur[0] > best[1] - best[0]) best = cur.slice(); }
+  return [best[0] - 5 * 60000, best[1] + 5 * 60000];
+}
+async function hcSession(k) {
+  const d = dayRO(k); if (d.watch) return d.watch;
+  const w = sessionWindow(k); if (!w || !hcOn()) return null;
+  const [hr, cal] = await Promise.all([hcRead('heartRate', w[0], w[1], 5000), hcRead('calories', w[0], w[1], 2000)]);
+  const bpm = hr.map(x => +x.value).filter(v => v > 30 && v < 230);
+  if (!bpm.length && !cal.length) return null;
+  const out = { avgHr: bpm.length ? Math.round(bpm.reduce((a, b) => a + b, 0) / bpm.length) : null, maxHr: bpm.length ? Math.max(...bpm) : null, kcal: cal.length ? Math.round(cal.reduce((a, x) => a + (+x.value || 0), 0)) : null, n: bpm.length };
+  if (k !== today()) { day(k).watch = out; save(); } // a finished day doesn't change: keep it
+  return out;
+}
+/* last night: sleep between 6pm yesterday and noon today; resting heart rate today vs the 2 weeks before */
+async function hcMorning(k) {
+  if (!hcOn()) return null;
+  const from = Date.parse(addDays(k, -1) + 'T18:00:00'), to = Date.parse(k + 'T12:00:00');
+  const [sl, rh, rh14] = await Promise.all([hcRead('sleep', from, to, 500), hcRead('restingHeartRate', Date.parse(k + 'T00:00:00'), Date.parse(k + 'T23:59:59'), 10), hcRead('restingHeartRate', Date.parse(addDays(k, -14) + 'T00:00:00'), Date.parse(k + 'T00:00:00'), 60)]);
+  const asleep = sl.filter(x => !x.sleepState || !/awake|outOfBed|inBed/i.test(x.sleepState));
+  const mins = asleep.reduce((a, x) => a + (Date.parse(x.endDate) - Date.parse(x.startDate)) / 60000, 0);
+  const rest = rh.length ? Math.round(+rh[rh.length - 1].value) : null, base = rh14.length >= 5 ? Math.round(rh14.reduce((a, x) => a + (+x.value), 0) / rh14.length) : null;
+  if (!mins && rest == null) return null;
+  return { sleepMin: Math.round(mins) || null, rest, base };
+}
+function morningLine(m) {
+  if (!m) return '';
+  const parts = [], low = m.sleepMin && m.sleepMin < 330, up = m.rest != null && m.base != null && m.rest - m.base >= 5;
+  if (m.sleepMin) parts.push(`잠 ${Math.floor(m.sleepMin / 60)}시간 ${m.sleepMin % 60}분`);
+  if (m.rest != null) parts.push(`안정 심박 ${m.rest}${m.base != null ? ` (평소 ${m.base})` : ''}`);
+  return `<div class="watchline ${low || up ? 'warn' : ''}">워치 · ${parts.join(', ')}${low || up ? '. 회복이 덜 됐을 수 있어요, 무게 욕심은 내지 마세요' : ''}</div>`;
+}
+async function fillWatch() {
+  if (!hcOn()) return;
+  const k = state.date;
+  const box = document.getElementById('watch-morning');
+  if (box && k === today()) { const m = await hcMorning(k); if (document.getElementById('watch-morning')) document.getElementById('watch-morning').innerHTML = morningLine(m); }
+  const fb = document.getElementById('watch-session');
+  if (fb) { const w = await hcSession(fb.dataset.k); const el = document.getElementById('watch-session'); if (el) el.innerHTML = w ? `<div class="watchcard"><div><span>평균 심박</span><b>${w.avgHr ?? '–'}</b></div><div><span>최고 심박</span><b>${w.maxHr ?? '–'}</b></div><div><span>워치 칼로리</span><b>${w.kcal ?? '–'}</b></div></div><div class="small muted" style="margin-top:4px">갤럭시 워치 기록 · 운동한 시간대만</div>` : `<div class="small muted">이 시간대 워치 기록이 없어요. 운동할 때 워치를 차고 있었는지, 삼성 헬스 동기화가 끝났는지 확인해 주세요.</div>`; }
+  if (k === today() && DB.settings.hc && DB.settings.hc.ok && DB.settings.hc.ok.includes('weight')) {
+    const d = dayRO(k), ws = await hcRead('weight', Date.parse(k + 'T00:00:00'), Date.now(), 5);
+    if (ws.length && !(d.check || {}).bw) { const c = (day(k).check = day(k).check || {}); c.bw = r1(+ws[ws.length - 1].value); save(); }
+  }
+}
+function watchSettingsHtml() {
+  const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
+  const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록' };
+  if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
+    <a class="btn block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>`;
+  return `${on ? `<div class="small">연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
+    <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
+    ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
+}
+
 
 async function scheduleRestNotif(sec) {
   if (!isNative || !P.LocalNotifications || !DB.settings.notify) return;
@@ -497,6 +579,7 @@ function render() {
   decorateHeads(main);
   if (state.tab === 'workout') renderEqList();
   if (state.tab === 'body') eyeHydrate();
+  if (state.tab === 'workout' && hcOn()) fillWatch();
   renderTimer();
   syncHistory();
 }
@@ -812,6 +895,7 @@ function finishHtml(k) {
   const tiles = R.str.length ? [[R.mins ? `${R.minsEst ? '약 ' : ''}${R.mins}분` : '–', '운동 시간'], [`${R.str.length}`, '세트'], [R.vol ? fmtInt(R.vol) : '–', '볼륨 kg'], [fmtInt(R.ex.total), 'kcal 소모']]
     : [[`${trimNum(carMin)}분`, '유산소'], [`${R.car.length}`, '종목'], [fmtInt(R.ex.carK), 'kcal 소모'], [fmtInt(R.ex.total), '총 소모']];
   return `<div class="tiles fin-tiles">${tiles.map(([v, l]) => `<div class="tile"><div class="k">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
+    ${R.str.length && hcOn() ? `<div id="watch-session" data-k="${k}" style="margin-top:10px"><div class="small muted">워치 기록 불러오는 중…</div></div>` : ''}
     ${R.str.length ? kcalLineHtml(k) : ''}
     ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
     ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 쓴 부위</h2><span class="aside">진할수록 많이</span></div>
@@ -888,7 +972,7 @@ function shareImage(k, story) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('이미지를 저장했어요');
 }
-function openFinish(k) { state.sheet = { kind: 'finish', k }; openSheet(k === today() ? '오늘 운동 마무리' : dateLabel(k), '수고했어요', finishHtml(k), state.sheet); }
+function openFinish(k) { state.sheet = { kind: 'finish', k }; openSheet(k === today() ? '오늘 운동 마무리' : dateLabel(k), '수고했어요', finishHtml(k), state.sheet); fillWatch(); }
 function viewWorkout() {
   const k = state.date, d = dayRO(k), S = DB.settings;
   const c = d.check || {};
@@ -902,6 +986,7 @@ function viewWorkout() {
   const nextDay = P0 && P0.days[progDay(P0, DB.prog.next)];
 
   let h = installHint();
+  if (k === today() && hcOn()) h += '<div id="watch-morning"></div>';
 
   // 1) today's workout + the main action
   if (k === today() && !d.fin && fxList().length) h += `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
@@ -4630,6 +4715,8 @@ function openSettings(focus) {
     <button class="btn block" data-act="gym-open">헬스장 머신 등록·수정</button>
     <div class="sec-h"><h2 style="font-size: 15px">기능 설명</h2><span class="aside">누르면 펼쳐져요</span></div>
     ${guideHtml()}
+    <div class="sec-h"><h2 style="font-size: 15px">갤럭시 워치 · 삼성 헬스</h2></div>
+    <section class="card">${watchSettingsHtml()}</section>
     <div class="sec-h"><h2 style="font-size: 15px">데이터</h2></div>
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
@@ -4638,7 +4725,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.5.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.6.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4831,6 +4918,9 @@ const ACT = {
   'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
   'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
+  'hc-connect': async () => { await hcConnect(); if (state.sheet && state.sheet.kind === 'settings') openSettings(); },
+  'hc-settings': async () => { try { await P.Health.openHealthConnectSettings(); } catch (e) { toast('설정을 열 수 없어요'); } },
+  'hc-off': () => { DB.settings.hc = { on: false, ok: [] }; save(); HC.cache = {}; if (state.sheet && state.sheet.kind === 'settings') openSettings(); render(); toast('연결을 끊었어요. 권한은 Health Connect 설정에서 지울 수 있어요'); },
   'new-ok': () => closeSheet(),
   'new-tour': () => { closeSheet(); setTimeout(() => openTutorial(0), 250); },
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },

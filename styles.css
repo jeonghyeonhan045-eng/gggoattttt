@@ -1305,3 +1305,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .timercard.slim .presets { margin-top: 10px; }
 .group .gh .sl { font-size: 13px; color: var(--ink3); margin-top: 1px; }
 .group:not(.compact) .gh .t { font-size: 17px; font-weight: 800; }
+
+/* Galaxy Watch data */
+.watchline { font-size: 13px; color: var(--ink2); background: var(--card); border-radius: 12px; padding: 9px 12px; margin: 4px 0 8px; }
+.watchline.warn { background: var(--mark-soft); color: var(--ink); }
+.watchcard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.watchcard > div { background: var(--bg2); border-radius: 12px; padding: 10px; text-align: center; }
+.watchcard span { display: block; font-size: 12px; color: var(--ink3); }
+.watchcard b { font-size: 20px; font-weight: 800; }

@@ -1,0 +1,53 @@
+name: android-apk
+on:
+  push:
+    branches: [main]
+    paths: ['app.js', 'data.js', 'anatomy.js', 'styles.css', 'index.html', 'native/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Install Capacitor
+        working-directory: native
+        run: npm install --no-audit --no-fund
+      - name: Copy web app
+        run: node native/prep.mjs
+      - name: Create Android project
+        working-directory: native
+        run: |
+          npx cap add android
+          sed -i -E 's/minSdkVersion = [0-9]+/minSdkVersion = 26/' android/variables.gradle
+          VER=$(grep -oE "오운완 [0-9]+\.[0-9]+\.[0-9]+" ../app.js | head -1 | cut -d' ' -f2)
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]+\"/versionName \"${VER}\"/" android/app/build.gradle
+          npx cap sync android
+          echo "VER=${VER}" >> $GITHUB_ENV
+      - name: Build APK
+        working-directory: native/android
+        run: |
+          mkdir -p ~/.android && cp ../debug.keystore ~/.android/debug.keystore
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../../ounwan.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: 오운완 ${{ env.VER }} (안드로이드)
+          body: 폰에서 ounwan.apk를 받아 설치하세요. 이전 버전 위에 그대로 덮어써지고 기록은 유지돼요.
+          files: ounwan.apk
+          make_latest: true

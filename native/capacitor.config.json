@@ -1,0 +1,6 @@
+{
+  "appId": "app.ounwan.log",
+  "appName": "오운완",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
