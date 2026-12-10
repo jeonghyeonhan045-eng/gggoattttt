@@ -365,7 +365,7 @@ async function fillWatch() {
 }
 /* ---------- the 오운완 watch app: workout mode mirrored on the wrist ----------
    phone → watch: current exercise, set, weight/reps, rest end (Data Layer). watch → phone: 완료 / +15초 / 휴식 끝. */
-let wearLast = '';
+let wearLast = '', wearSentAt = 0;
 function wearState() {
   const F = state.fx, open = !!(state.sheet && state.sheet.kind === 'focus' && F);
   if (!open) return { active: false };
@@ -384,7 +384,9 @@ function wearState() {
 }
 function wearPush() {
   if (!P.WearBridge) return;
-  const s = JSON.stringify(wearState()); if (s === wearLast) return; wearLast = s;
+  const s = JSON.stringify(wearState());
+  // resend unchanged state every few seconds too: a notification posted before permission was granted (or swiped away) comes back
+  if (s === wearLast && Date.now() - wearSentAt < 5000) return; wearLast = s; wearSentAt = Date.now();
   P.WearBridge.sendState({ json: s }).catch(() => {});
   // the same state as a phone notification: Galaxy Watch mirrors it with its buttons, so no watch app is needed
   if (DB.settings.wearNotif !== false && P.WearBridge.workoutNotif) P.WearBridge.workoutNotif({ json: s }).catch(() => {});
@@ -425,6 +427,7 @@ function watchSettingsHtml() {
   const nOn = DB.settings.wearNotif !== false;
   return `<div class="row between" style="gap:8px"><div><b class="small">워치 알림으로 기록</b><div class="small muted">운동 모드를 켜면 알림이 떠요. 워치에서 알림의 <b>세트 완료</b>를 누르면 기록되고, 휴식이 끝나면 워치가 진동해요. 워치에 설치할 건 없어요.</div></div><button class="btn sm ${nOn ? 'primary' : ''}" style="flex:0 0 auto;white-space:nowrap" data-act="wear-notif">${nOn ? '켜짐' : '꺼짐'}</button></div>
     <div class="small muted" style="margin:4px 0 10px">워치에 안 뜨면: 갤럭시 웨어러블 앱 → 워치 설정 → 알림 → 오운완 켜기. 폰 화면이 켜져 있으면 워치엔 안 뜰 수 있어요.</div>
+    <button class="btn sm block" style="margin-bottom:10px" data-act="wear-test">알림 시험 보내기</button>
     <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
@@ -4828,7 +4831,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5035,6 +5038,14 @@ const ACT = {
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
   'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
+  'wear-test': async () => {
+    if (!P.WearBridge || !P.WearBridge.workoutNotif) { toast('이 버전에선 안 돼요 — 새 APK를 받아 주세요'); return; }
+    let g = { granted: true }; try { g = await P.WearBridge.notifPermission(); } catch (e) {}
+    if (g && g.granted === false) { toast('알림 허용 창에서 허용을 누른 뒤 다시 눌러 주세요'); return; }
+    await P.WearBridge.workoutNotif({ json: JSON.stringify({ active: true, id: 'test', name: '알림 시험', set: 0, target: 3, w: 60, r: 10, u: 'kg', step: 2.5 }) }).catch(() => {});
+    toast('폰 알림창에 "알림 시험"이 떴는지 보세요. 화면을 끄면 워치에도 떠요');
+    setTimeout(() => { wearLast = ''; wearPush(); }, 20000); // put the real state back (or clear it) after 20 s
+  },
   'wear-notif': el => { DB.settings.wearNotif = DB.settings.wearNotif === false; save(); wearLast = ''; if (DB.settings.wearNotif) { DB.settings.notifAsked = 1; P.WearBridge && P.WearBridge.notifPermission && P.WearBridge.notifPermission().catch(() => {}); } else P.WearBridge && P.WearBridge.workoutNotif && P.WearBridge.workoutNotif({ json: '{"active":false}' }).catch(() => {}); wearPush(); const on = DB.settings.wearNotif !== false; el.classList.toggle('primary', on); el.textContent = on ? '켜짐' : '꺼짐'; toast(on ? '운동 모드에서 워치 알림을 띄워요' : '워치 알림을 껐어요'); },
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },

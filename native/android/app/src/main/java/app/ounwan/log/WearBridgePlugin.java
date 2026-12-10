@@ -147,7 +147,7 @@ public class WearBridgePlugin extends Plugin {
             String text = fin ? "폰에서 운동 끝내기를 누르세요" : resting ? "휴식 중 · 다음 " + load : load;
             String next = s.optString("nextLine", "");
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_WORK)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_ounwan)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : "\n다음: " + next)))
                 .setOnlyAlertOnce(true).setSilent(false).setOngoing(false).setAutoCancel(false)
@@ -181,7 +181,7 @@ public class WearBridgePlugin extends Plugin {
             restAt = 0;
             if (!canNotify(c)) return;
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_REST)
-                .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("휴식 끝").setContentText(line)
+                .setSmallIcon(R.drawable.ic_stat_ounwan).setContentTitle("휴식 끝").setContentText(line)
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVibrate(new long[]{0, 400, 200, 400}).setAutoCancel(true).setTimeoutAfter(90000)
                 .setContentIntent(openApp(c));
