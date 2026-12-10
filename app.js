@@ -378,6 +378,7 @@ function wearState() {
     active: true, finished: allDone, id, name: e.name || '', set: done, target: tgt, w: +F.w || 0, r: +F.r || 10, u,
     step: (DB.eqStep || {})[id + u] || (u === 'lb' ? 5 : /덤벨/.test(e.name || '') ? 2 : 2.5),
     rest: restFor(id), noRestAfter: !!(g && g[0] === id), ss: g ? (eqById(g.find(x => x !== id)) || {}).name || '' : '',
+    start: Math.min(...[(dayRO(state.date).hr || [])[0], [((dayRO(state.date).sets || [])[0] || {}).t]].filter(x => x && x[0]).map(x => x[0]).concat([Date.now()])), kcal: (hs => hs ? hs.kcal : 0)(hrStats(state.date)),
     restEnd: DB.timer.endAt || 0, restCleared: !DB.timer.endAt, nextLine: nxId === id ? `${done + 2}/${tgt}세트` : ne ? ne.name : ''
   };
 }
@@ -389,6 +390,7 @@ function wearPush() {
 function wearAction(json) {
   let a; try { a = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
   if (!a || !a.a) return;
+  if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
   if (!(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); openFocus(); }
   const F = state.fx; if (!F) return;
   if (a.a === 'done') {
@@ -870,7 +872,8 @@ function sessionReport(k) {
   const span = activeSpan(ts);
   // typed in → that; sets entered all at once (minutes apart they can't be) → ~2.5 min a set, marked as a guess
   const minsEst = !(d.mins > 0) && str.length >= 3 && (span == null || span < str.length * 1.2);
-  const mins = d.mins > 0 ? +d.mins : minsEst ? Math.round(str.length * 2.5) : span;
+  const HSm = hrStats(k), mins0 = d.mins > 0 ? +d.mins : minsEst ? Math.round(str.length * 2.5) : span;
+  const mins = !(d.mins > 0) && HSm && HSm.mins > (mins0 || 0) ? HSm.mins : mins0; // the watch saw the whole session
   const vol = str.reduce((a, s) => a + setKg(s) * (+s.r || 0), 0);
   const reg = {};
   for (const s of str) { const e = eqById(s.eq) || s; for (const [r, v] of Object.entries(regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip))) reg[r] = (reg[r] || 0) + v; }
@@ -945,7 +948,8 @@ function finishHtml(k) {
   const tiles = R.str.length ? [[R.mins ? `${R.minsEst ? '약 ' : ''}${R.mins}분` : '–', '운동 시간'], [`${R.str.length}`, '세트'], [R.vol ? fmtInt(R.vol) : '–', '볼륨 kg'], [fmtInt(R.ex.total), 'kcal 소모']]
     : [[`${trimNum(carMin)}분`, '유산소'], [`${R.car.length}`, '종목'], [fmtInt(R.ex.carK), 'kcal 소모'], [fmtInt(R.ex.total), '총 소모']];
   return `<div class="tiles fin-tiles">${tiles.map(([v, l]) => `<div class="tile"><div class="k">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
-    ${R.str.length && hcOn() ? `<div id="watch-session" data-k="${k}" style="margin-top:10px"><div class="small muted">워치 기록 불러오는 중…</div></div>` : ''}
+    ${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>심박 기준 칼로리</span><b>${hs.kcal}</b></div></div><div class="small muted" style="margin-top:4px">오운완 워치 앱 · ${hs.mins}분 측정. 심박으로 계산한 대략값이에요.</div>` : '')(hrStats(k))}
+    ${R.str.length && hcOn() && !hrStats(k) ? `<div id="watch-session" data-k="${k}" style="margin-top:10px"><div class="small muted">워치 기록 불러오는 중…</div></div>` : ''}
     ${R.str.length ? kcalLineHtml(k) : ''}
     ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
     ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 쓴 부위</h2><span class="aside">진할수록 많이</span></div>
@@ -2236,7 +2240,7 @@ function viewRecords() {
 /* the day's estimated burn, from the InBody when there is one */
 function kcalLineHtml(k) {
   const E = bodyEnergy(), x = dayExercise(k, E.bw); if (!x.total) return '';
-  const how = E.src === 'inbody' ? `인바디 제지방 ${r1(E.ffm)}kg 기준` : E.realBw ? `체중 ${trimNum(E.bw)}kg 기준 · 인바디를 넣으면 더 정확해요` : '평균 체중 기준 · 체중이나 인바디를 넣으면 정확해져요';
+  const HSk = hrStats(k), how = HSk && HSk.mins >= 10 ? `워치 심박 기준 · ${HSk.mins}분 측정` : E.src === 'inbody' ? `인바디 제지방 ${r1(E.ffm)}kg 기준` : E.realBw ? `체중 ${trimNum(E.bw)}kg 기준 · 인바디를 넣으면 더 정확해요` : '평균 체중 기준 · 체중이나 인바디를 넣으면 정확해져요';
   return `<div class="kcalline"><span>운동으로 쓴 칼로리</span><b>약 ${fmtInt(x.total)} kcal</b><div class="small muted">${how}${x.carK ? ` · 근력 ${fmtInt(x.strK)} + 유산소 ${fmtInt(x.carK)}` : ''}</div></div>`;
 }
 /* a day logged afterwards: the set times are typing times, so let them say how long it really took */
@@ -4325,6 +4329,21 @@ function cardioMet(s) {
   }
   return CARDIO_MET[s.type] || 6.0;
 }
+/* heart rate logged by the 오운완 watch app (day.hr = [[ms, bpm], ...]): average, peak, minutes covered and calories.
+   Calories from heart rate with Keytel et al. 2005 (sex, age, weight); a gap over 2 min between samples isn't counted.
+   It was fitted on steady exercise, so for lifting it is a rough figure — still closer than a flat per-minute guess. */
+function hrStats(k, bw) {
+  const L = (dayRO(k).hr || []).slice().sort((a, b) => a[0] - b[0]); if (L.length < 6) return null;
+  const pf = DB.settings.profile || {}, age = pf.birth ? new Date().getFullYear() - pf.birth : 30, W = bw || bodyEnergy().bw || 70, f = pf.sex === 'f';
+  let kcal = 0, mins = 0, sum = 0, mx = 0;
+  for (let i = 0; i < L.length; i++) {
+    const v = L[i][1]; sum += v; mx = Math.max(mx, v);
+    if (i) { const dt = (L[i][0] - L[i - 1][0]) / 60000; if (dt > 0 && dt <= 2) { const hr = (v + L[i - 1][1]) / 2;
+      const perMin = f ? (-20.4022 + 0.4472 * hr - 0.1263 * W + 0.074 * age) / 4.184 : (-55.0969 + 0.6309 * hr + 0.1988 * W + 0.2017 * age) / 4.184;
+      kcal += Math.max(1, perMin) * dt; mins += dt; } }
+  }
+  return { avgHr: Math.round(sum / L.length), maxHr: mx, kcal: Math.round(kcal), mins: Math.round(mins) };
+}
 function dayExercise(k, bw) {
   const d0 = dayRO(k), sets = d0.sets || [];
   const str = sets.filter(s => !isCardioSet(s)), car = sets.filter(isCardioSet);
@@ -4335,10 +4354,11 @@ function dayExercise(k, bw) {
     // logged live → use the real time span; logged all at once → assume ~2.5 min per set incl. rest
     strMin = span >= str.length * 1.2 ? Math.min(span, 150) : str.length * 2.5;
   }
+  { const H0 = hrStats(k); if (H0 && H0.mins > strMin && !(d0.mins > 0)) strMin = H0.mins; }
   if (d0.mins > 0) strMin = Math.max(0, d0.mins - car.reduce((a, s) => a + (+s.mins || 0), 0)); // typed in for a day logged afterwards
   // with an InBody, scale by their own resting burn (fat-free mass) instead of the textbook 1 kcal/kg/h
   const E = bodyEnergy(), perKgH = E.src === 'inbody' ? E.rmr / 24 / bw : 1;
-  const strK = 5.0 * bw * perKgH * strMin / 60;
+  const HS = hrStats(k, bw), strK = HS && HS.mins >= 10 ? HS.kcal : 5.0 * bw * perKgH * strMin / 60; // watch heart rate wins when there is enough of it
   let carK = 0, carMin = 0;
   for (const s of car) { const m = +s.mins || 0; carMin += m; carK += s.kcal > 0 ? +s.kcal : cardioMet(s) * bw * m / 60; }
   return { perKgH, strMin: Math.round(strMin), strK: Math.round(strK), carMin: Math.round(carMin), carK: Math.round(carK), total: Math.round(strK + carK) };
@@ -4775,7 +4795,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.7.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }

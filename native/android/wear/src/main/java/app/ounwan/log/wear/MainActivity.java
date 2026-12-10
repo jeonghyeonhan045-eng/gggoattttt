@@ -5,6 +5,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -29,13 +34,14 @@ import com.google.android.gms.wearable.Node;
 import com.google.android.gms.wearable.Wearable;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * 오운완 on the watch: the current exercise from the phone's workout mode, weight and reps to adjust
  * (bezel turns the weight), 완료 logs the set on the phone, then the rest countdown runs here and buzzes at zero.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements SensorEventListener {
     static final int BLUE = 0xFF3182F6, INK2 = 0xFFB0B8C1, CARD = 0xFF1E2025;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -47,7 +53,14 @@ public class MainActivity extends Activity {
     private boolean buzzed = true;
 
     private LinearLayout work, rest, idle;
-    private TextView tvTop, tvName, tvW, tvR, tvRest, tvNext, tvIdle;
+    private TextView tvTop, tvName, tvW, tvR, tvRest, tvNext, tvIdle, tvHr, tvHr2;
+
+    // live heart rate: shown here, sent to the phone every 30 s in a small batch
+    static final int RED = 0xFFFF5A66;
+    private SensorManager sm;
+    private int bpm = 0;
+    private long lastSample = 0, lastSend = 0;
+    private JSONArray hrBuf = new JSONArray();
 
     private final BroadcastReceiver rx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { apply(i.getStringExtra("json")); }
@@ -70,6 +83,8 @@ public class MainActivity extends Activity {
         tvTop = text(12, INK2, false);
         tvName = text(16, Color.WHITE, true);
         tvName.setMaxLines(2);
+        tvHr = text(13, RED, true);
+        work.addView(tvHr);
         work.addView(tvTop);
         work.addView(tvName);
         tvW = text(30, Color.WHITE, true);
@@ -90,6 +105,8 @@ public class MainActivity extends Activity {
         tvRest.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         tvNext = text(12, INK2, false);
         tvNext.setMaxLines(2);
+        tvHr2 = text(13, RED, true);
+        rest.addView(tvHr2);
         rest.addView(rl);
         rest.addView(tvRest);
         rest.addView(tvNext);
@@ -137,6 +154,7 @@ public class MainActivity extends Activity {
             buf.release();
         });
         h.post(tick);
+        startHr();
     }
 
     @Override
@@ -144,6 +162,59 @@ public class MainActivity extends Activity {
         super.onPause();
         try { unregisterReceiver(rx); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
+        if (sm != null) sm.unregisterListener(this);
+        flushHr();
+    }
+
+    private String hrPerm() { return Build.VERSION.SDK_INT >= 36 ? "android.permission.health.READ_HEART_RATE" : "android.permission.BODY_SENSORS"; }
+
+    private void startHr() {
+        if (checkSelfPermission(hrPerm()) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{hrPerm()}, 7); return; }
+        sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+        Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_HEART_RATE);
+        if (s != null) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 7 && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startHr();
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        if (e.sensor.getType() != Sensor.TYPE_HEART_RATE || e.values.length == 0) return;
+        int v = Math.round(e.values[0]);
+        if (v < 35 || v > 230) return;
+        bpm = v;
+        long now = System.currentTimeMillis();
+        if (now - lastSample >= 5000) { // one sample per 5 s is plenty
+            lastSample = now;
+            try { hrBuf.put(new JSONArray().put(now).put(v)); } catch (Exception ignored) {}
+        }
+        if (now - lastSend >= 30000) flushHr();
+        drawHr();
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor s, int a) {}
+
+    private void flushHr() {
+        if (hrBuf.length() == 0) return;
+        lastSend = System.currentTimeMillis();
+        try { JSONObject a = new JSONObject(); a.put("a", "hr"); a.put("s", hrBuf); send(a.toString()); } catch (Exception ignored) {}
+        hrBuf = new JSONArray();
+    }
+
+    private void drawHr() {
+        StringBuilder b = new StringBuilder();
+        if (bpm > 0) b.append("♥ ").append(bpm);
+        long start = st.optLong("start", 0);
+        if (start > 0) { long m = (System.currentTimeMillis() - start) / 60000; if (b.length() > 0) b.append("  "); b.append(m).append("분"); }
+        int kcal = st.optInt("kcal", 0);
+        if (kcal > 0) b.append("  ").append(kcal).append("kcal");
+        if (tvHr != null) tvHr.setText(b.toString());
+        if (tvHr2 != null) tvHr2.setText(b.toString());
     }
 
     // bezel / crown turns the weight
@@ -196,6 +267,7 @@ public class MainActivity extends Activity {
     }
 
     private void drawRest() {
+        drawHr();
         long left = restEnd - System.currentTimeMillis();
         if (restEnd > 0 && left <= 0 && !buzzed) {
             buzzed = true;
