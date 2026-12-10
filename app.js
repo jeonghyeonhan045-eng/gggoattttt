@@ -4848,7 +4848,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.3 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.4 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5071,6 +5071,10 @@ const ACT = {
     if (!P.WearBridge || !P.WearBridge.workoutNotif) { toast('이 버전에선 안 돼요 — 새 APK를 받아 주세요'); return; }
     let g = { granted: true }; try { g = await P.WearBridge.notifPermission(); } catch (e) {}
     if (g && g.granted === false) { toast('알림 허용 창에서 허용을 누른 뒤 다시 눌러 주세요'); return; }
+    // the watch only gets notifications while the phone screen is off: give 6 s to lock it
+    toast('6초 뒤에 보내요 — 지금 폰 화면을 끄고 워치를 보세요');
+    await new Promise(r => setTimeout(r, 6000));
+    await P.WearBridge.workoutNotif({ json: '{"active":false}' }).catch(() => {});
     let res = {}; try { res = await P.WearBridge.workoutNotif({ json: JSON.stringify({ active: true, id: 'test', name: '알림 시험', set: 0, target: 3, w: 60, r: 10, u: 'kg', step: 2.5 }) }) || {}; } catch (e) { res = { status: 'err: ' + (e && e.message) }; }
     const st = res.status || '';
     if (st === 'ok') toast('보냈어요 — 폰 알림창에 "알림 시험"이 있는지 보세요. 화면을 끄면 워치에도 떠요');

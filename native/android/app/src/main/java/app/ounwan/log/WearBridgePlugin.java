@@ -146,14 +146,14 @@ public class WearBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
-    String lastJson = "{}";
+    String lastJson = "{}", lastSig = "";
 
     String post(Context c, String json) {
         lastJson = json;
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         try {
             JSONObject s = new JSONObject(json);
-            if (!s.optBoolean("active") || !canNotify(c)) { nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return !canNotify(c) ? "noperm" : "inactive"; }
+            if (!s.optBoolean("active") || !canNotify(c)) { lastSig = ""; nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return !canNotify(c) ? "noperm" : "inactive"; }
             channels(c);
             String id = s.optString("id"), u = s.optString("u", "kg");
             double w = s.optDouble("w", 0), step = s.optDouble("step", 2.5);
@@ -168,7 +168,9 @@ public class WearBridgePlugin extends Plugin {
                 .setSmallIcon(R.drawable.ic_stat_ounwan)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : "\n다음: " + next)))
-                .setOnlyAlertOnce(true).setSilent(false).setOngoing(false).setAutoCancel(false)
+                // a changed card alerts again (Galaxy Watch forwards alerting notifications, not quiet updates);
+                // the channel has no sound or vibration, so the phone itself stays quiet
+                .setOnlyAlertOnce(false).setSilent(false).setOngoing(false).setAutoCancel(false)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(openApp(c));
             if (resting) b.setWhen(restEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
@@ -183,7 +185,8 @@ public class WearBridgePlugin extends Plugin {
                     b.addAction(0, "−" + num(step) + u, act(c, 5, new JSONObject().put("a", "wAdj").put("d", -step).toString()));
                 }
             }
-            nm.notify(ID_WORK, b.build());
+            String sig = title + "|" + text + "|" + resting;
+            if (!sig.equals(lastSig)) { nm.notify(ID_WORK, b.build()); lastSig = sig; }
             // rest end: a separate high-priority notification so phone and watch vibrate
             String restLine = fin ? "" : s.optString("name") + " · " + load;
             if (resting && (restEnd != restAt || !restLine.equals(lastRestLine))) { schedRest(c, restEnd, restLine); nm.cancel(ID_REST); }
