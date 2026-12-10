@@ -1,7 +1,21 @@
 package app.ounwan.log;
 
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import org.json.JSONObject;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -57,6 +71,124 @@ public class WearBridgePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("actions", q);
         call.resolve(r);
+    }
+
+    /* ---- workout notification: Galaxy Watch mirrors phone notifications and their buttons,
+       so the watch can log a set and buzz at rest end with nothing installed on it ---- */
+    static final String CH_WORK = "workout", CH_REST = "rest_end";
+    static final int ID_WORK = 7101, ID_REST = 7102;
+    final Handler main = new Handler(Looper.getMainLooper());
+    Runnable restAlarm;
+    long restAt = 0;
+    String lastRestLine = "";
+
+    void channels(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CH_WORK) == null) {
+            NotificationChannel w = new NotificationChannel(CH_WORK, "운동 모드", NotificationManager.IMPORTANCE_DEFAULT);
+            w.setDescription("지금 할 세트와 완료 버튼. 워치에도 떠요.");
+            w.setSound(null, null); w.enableVibration(false);
+            nm.createNotificationChannel(w);
+        }
+        if (nm.getNotificationChannel(CH_REST) == null) {
+            NotificationChannel r = new NotificationChannel(CH_REST, "휴식 끝", NotificationManager.IMPORTANCE_HIGH);
+            r.setDescription("휴식이 끝나면 진동으로 알려줘요.");
+            r.enableVibration(true); r.setVibrationPattern(new long[]{0, 400, 200, 400});
+            nm.createNotificationChannel(r);
+        }
+    }
+
+    PendingIntent act(Context c, int code, String json) {
+        Intent i = new Intent(c, NotifAction.class).setAction("app.ounwan.log.ACT" + code).putExtra("json", json);
+        return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    PendingIntent openApp(Context c) {
+        Intent i = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(c, 7000, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    boolean canNotify(Context c) {
+        return Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @PluginMethod
+    public void notifPermission(PluginCall call) {
+        Context c = getContext();
+        if (!canNotify(c) && getActivity() != null) ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7001);
+        JSObject r = new JSObject(); r.put("granted", canNotify(c)); call.resolve(r);
+    }
+
+    static String num(double v) { return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v); }
+
+    @PluginMethod
+    public void workoutNotif(PluginCall call) {
+        post(getContext(), call.getString("json", "{}"));
+        call.resolve();
+    }
+
+    String lastJson = "{}";
+
+    void post(Context c, String json) {
+        lastJson = json;
+        NotificationManagerCompat nm = NotificationManagerCompat.from(c);
+        try {
+            JSONObject s = new JSONObject(json);
+            if (!s.optBoolean("active") || !canNotify(c)) { nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return; }
+            channels(c);
+            String id = s.optString("id"), u = s.optString("u", "kg");
+            double w = s.optDouble("w", 0), step = s.optDouble("step", 2.5);
+            int r = s.optInt("r", 10), set = s.optInt("set", 0), tgt = s.optInt("target", 3);
+            long restEnd = s.optLong("restEnd", 0), now = System.currentTimeMillis();
+            boolean resting = restEnd > now, fin = s.optBoolean("finished");
+            String load = (w > 0 ? num(w) + u + " × " : "") + r + "회";
+            String title = fin ? "오늘 계획 끝" : s.optString("name") + " · " + Math.min(set + 1, Math.max(tgt, set + 1)) + "/" + tgt + "세트";
+            String text = fin ? "폰에서 운동 끝내기를 누르세요" : resting ? "휴식 중 · 다음 " + load : load;
+            String next = s.optString("nextLine", "");
+            NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_WORK)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title).setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : "\n다음: " + next)))
+                .setOnlyAlertOnce(true).setSilent(false).setOngoing(false).setAutoCancel(false)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(openApp(c));
+            if (resting) b.setWhen(restEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
+            if (!fin) {
+                String done = new JSONObject().put("a", "done").put("id", id).put("w", w).put("r", r).toString();
+                b.addAction(0, "세트 완료", act(c, 1, done));
+                if (resting) {
+                    b.addAction(0, "+15초", act(c, 2, "{\"a\":\"rest15\"}"));
+                    b.addAction(0, "휴식 끝", act(c, 3, "{\"a\":\"restStop\"}"));
+                } else {
+                    b.addAction(0, "+" + num(step) + u, act(c, 4, new JSONObject().put("a", "wAdj").put("d", step).toString()));
+                    b.addAction(0, "−" + num(step) + u, act(c, 5, new JSONObject().put("a", "wAdj").put("d", -step).toString()));
+                }
+            }
+            nm.notify(ID_WORK, b.build());
+            // rest end: a separate high-priority notification so phone and watch vibrate
+            String restLine = fin ? "" : s.optString("name") + " · " + load;
+            if (resting && (restEnd != restAt || !restLine.equals(lastRestLine))) { schedRest(c, restEnd, restLine); nm.cancel(ID_REST); }
+            else if (!resting && restAt > now) cancelRest();
+        } catch (Exception e) { /* a bad state must never break the workout screen */ }
+    }
+
+    void cancelRest() { if (restAlarm != null) main.removeCallbacks(restAlarm); restAlarm = null; restAt = 0; }
+
+    void schedRest(Context c, long at, String line) {
+        cancelRest(); restAt = at; lastRestLine = line;
+        restAlarm = () -> {
+            restAt = 0;
+            if (!canNotify(c)) return;
+            NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_REST)
+                .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("휴식 끝").setContentText(line)
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVibrate(new long[]{0, 400, 200, 400}).setAutoCancel(true).setTimeoutAfter(90000)
+                .setContentIntent(openApp(c));
+            try { NotificationManagerCompat.from(c).notify(ID_REST, b.build()); } catch (SecurityException e) {}
+            post(c, lastJson); // the workout card drops its rest buttons now
+        };
+        main.postDelayed(restAlarm, Math.max(0, at - System.currentTimeMillis()));
     }
 
     void emit(String json) {

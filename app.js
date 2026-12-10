@@ -379,13 +379,15 @@ function wearState() {
     step: (DB.eqStep || {})[id + u] || (u === 'lb' ? 5 : /덤벨/.test(e.name || '') ? 2 : 2.5),
     rest: restFor(id), noRestAfter: !!(g && g[0] === id), ss: g ? (eqById(g.find(x => x !== id)) || {}).name || '' : '',
     start: Math.min(...[(dayRO(state.date).hr || [])[0], [((dayRO(state.date).sets || [])[0] || {}).t]].filter(x => x && x[0]).map(x => x[0]).concat([Date.now()])), kcal: (hs => hs ? hs.kcal : 0)(hrStats(state.date)),
-    restEnd: DB.timer.endAt || 0, restCleared: !DB.timer.endAt, nextLine: nxId === id ? `${done + 2}/${tgt}세트` : ne ? ne.name : ''
+    restEnd: DB.timer.endAt > Date.now() ? DB.timer.endAt : 0, restCleared: !(DB.timer.endAt > Date.now()), nextLine: nxId === id ? `${done + 2}/${tgt}세트` : ne ? ne.name : ''
   };
 }
 function wearPush() {
   if (!P.WearBridge) return;
   const s = JSON.stringify(wearState()); if (s === wearLast) return; wearLast = s;
   P.WearBridge.sendState({ json: s }).catch(() => {});
+  // the same state as a phone notification: Galaxy Watch mirrors it with its buttons, so no watch app is needed
+  if (DB.settings.wearNotif !== false && P.WearBridge.workoutNotif) P.WearBridge.workoutNotif({ json: s }).catch(() => {});
 }
 function wearAction(json) {
   let a; try { a = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
@@ -399,6 +401,7 @@ function wearAction(json) {
     state.lastSetAt = 0; ACT['fx-done']();
   } else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
   else if (a.a === 'restStop') timerStop();
+  else if (a.a === 'wAdj') { F.w = Math.max(0, r1((+F.w || 0) + (+a.d || 0))); fxRender(); }
   wearPush();
 }
 if (P.WearBridge) {
@@ -411,7 +414,7 @@ if (P.WearBridge) {
 function wearStatusFill() {
   const el = document.getElementById('wear-status'); if (!el) return;
   if (!P.WearBridge) { el.textContent = ''; return; }
-  P.WearBridge.status().then(r => { const x = document.getElementById('wear-status'); if (x) x.innerHTML = r.nodes ? `워치 연결됨 · ${esc(r.name || '갤럭시 워치')}. 폰에서 운동 모드를 열면 워치 오운완 앱에 나와요.` : '워치가 연결돼 있지 않아요. 워치에 오운완 워치 앱을 설치했는지, 블루투스가 켜져 있는지 확인해 주세요.'; }).catch(() => {});
+  P.WearBridge.status().then(r => { const x = document.getElementById('wear-status'); if (x) x.innerHTML = r.nodes ? `워치 연결됨 · ${esc(r.name || '갤럭시 워치')}` : '워치가 연결돼 있지 않아요. 블루투스와 갤럭시 웨어러블 연결을 확인해 주세요.'; }).catch(() => {});
 }
 function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
@@ -419,7 +422,10 @@ function watchSettingsHtml() {
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
     <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>
     <div class="small muted" style="margin-top:6px">깃허브 페이지가 열리면 아래 Assets에서 <b>ounwan.apk</b>를 누르세요. 하얀 화면만 나오면 오른쪽 위 ⋮ → <b>Chrome에서 열기</b>로 열면 받아져요. 다 받으면 알림을 눌러 설치하고, "출처를 알 수 없는 앱"은 허용하면 돼요.</div>`;
-  return `<div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
+  const nOn = DB.settings.wearNotif !== false;
+  return `<div class="row between" style="gap:8px"><div><b class="small">워치 알림으로 기록</b><div class="small muted">운동 모드를 켜면 알림이 떠요. 워치에서 알림의 <b>세트 완료</b>를 누르면 기록되고, 휴식이 끝나면 워치가 진동해요. 워치에 설치할 건 없어요.</div></div><button class="btn sm ${nOn ? 'primary' : ''}" style="flex:0 0 auto;white-space:nowrap" data-act="wear-notif">${nOn ? '켜짐' : '꺼짐'}</button></div>
+    <div class="small muted" style="margin:4px 0 10px">워치에 안 뜨면: 갤럭시 웨어러블 앱 → 워치 설정 → 알림 → 오운완 켜기. 폰 화면이 켜져 있으면 워치엔 안 뜰 수 있어요.</div>
+    <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
 }
@@ -427,6 +433,7 @@ function watchSettingsHtml() {
 
 async function scheduleRestNotif(sec) {
   if (!isNative || !P.LocalNotifications || !DB.settings.notify) return;
+  if (P.WearBridge && DB.settings.wearNotif !== false && state.sheet && state.sheet.kind === 'focus') return; // the workout notification already buzzes phone and watch
   try {
     if (!notifPermAsked) { notifPermAsked = true; await P.LocalNotifications.requestPermissions(); }
     await P.LocalNotifications.cancel({ notifications: [{ id: 101 }] });
@@ -1218,6 +1225,7 @@ function openFocus() {
   let i = L.findIndex(id => todays.filter(s => s.eq === id).length < fxTarget(id).n); if (i < 0) i = L.length - 1;
   state.fx = { i }; fxPrefill();
   openSheet('운동 모드', '지금 할 운동', focusHtml(), { kind: 'focus' });
+  if (P.WearBridge && P.WearBridge.notifPermission && DB.settings.wearNotif !== false && !DB.settings.notifAsked) { DB.settings.notifAsked = 1; save(); P.WearBridge.notifPermission().catch(() => {}); }
   wakeOn();
 }
 function focusHtml() {
@@ -4820,7 +4828,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.4 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5027,6 +5035,7 @@ const ACT = {
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
   'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
+  'wear-notif': el => { DB.settings.wearNotif = DB.settings.wearNotif === false; save(); wearLast = ''; if (DB.settings.wearNotif) { DB.settings.notifAsked = 1; P.WearBridge && P.WearBridge.notifPermission && P.WearBridge.notifPermission().catch(() => {}); } else P.WearBridge && P.WearBridge.workoutNotif && P.WearBridge.workoutNotif({ json: '{"active":false}' }).catch(() => {}); wearPush(); const on = DB.settings.wearNotif !== false; el.classList.toggle('primary', on); el.textContent = on ? '켜짐' : '꺼짐'; toast(on ? '운동 모드에서 워치 알림을 띄워요' : '워치 알림을 껐어요'); },
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
   'eye-cam': () => openEyeCam(),
