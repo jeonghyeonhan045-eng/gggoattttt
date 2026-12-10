@@ -44,6 +44,7 @@ jobs:
           set -o pipefail
           ./gradlew :app:assembleDebug :wear:assembleDebug --no-daemon 2>&1 | tee ../../build.log
           cp app/build/outputs/apk/debug/app-debug.apk ../../ounwan.apk
+          keytool -printcert -jarfile ../../ounwan.apk | grep SHA256 || true
           cp wear/build/outputs/apk/debug/wear-debug.apk ../../ounwan-watch.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
