@@ -548,6 +548,7 @@ function setSheetBody(html, keepScroll) {
 function closeSheet() {
   if (!state.sheet) return;
   if (state.sheet.kind === 'eyecam') eyeCamStop();
+  if (state.sheet.kind === 'focus') wakeOff();
   state.sheet = null;
   const sc = $('#scrim'), sh = $('#sheet');
   sc.classList.remove('on'); sh.classList.remove('on');
@@ -1048,12 +1049,36 @@ function fxPrefill() {
   const src = last || (sg ? { w: sg.w, r: sg.r, u } : prev ? prev.sets[0] : null);
   F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : 0; F.r = src ? +src.r || 10 : 10; F.sg = sg;
 }
+/* keep the screen on while workout mode is open (Android Chrome; silently skipped elsewhere) */
+let wakeL = null;
+async function wakeOn() { try { if ('wakeLock' in navigator && !wakeL) { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); } } catch (e) { wakeL = null; } }
+function wakeOff() { try { if (wakeL) wakeL.release(); } catch (e) {} wakeL = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.sheet && state.sheet.kind === 'focus') wakeOn(); });
+/* every set as a spreadsheet row (opens in Excel / Google Sheets; BOM so Korean shows right) */
+function setsCsv() {
+  const q = v => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const rows = [['날짜', '부위', '종목', '기구', '무게', '단위', 'kg 환산', '횟수', 'RIR', '시간(분)', '거리(km)']];
+  for (const x of allSets()) rows.push([x.date, mName(x.m), x.name, x.brand || '', isCardioSet(x) ? '' : x.w, isCardioSet(x) ? '' : x.u, isCardioSet(x) ? '' : r1(setKg(x)), isCardioSet(x) ? '' : x.r, x.rir ?? '', x.mins || '', x.km || '']);
+  return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\n');
+}
+/* a day's plan as a calendar event (.ics): opens in Google / Samsung calendar */
+function planIcs(k) {
+  const p = dayRO(k).plan; if (!p) return null;
+  const names = p.eqs.map(id => (eqById(id) || eqOrRecord(id) || {}).name).filter(Boolean), d = k.replace(/-/g, '');
+  const esc2 = t => String(t).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ounwan//KO', 'BEGIN:VEVENT', `UID:${d}-${uid()}@ounwan`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${addDays(k, 1).replace(/-/g, '')}`, `SUMMARY:${esc2(`운동 · ${p.label || names.slice(0, 2).join(', ')}`)}`, `DESCRIPTION:${esc2(names.map((n, i) => `${i + 1}. ${n}${p.tg && p.tg[p.eqs[i]] ? ` ${p.tg[p.eqs[i]]}` : ''}`).join('\n'))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+function saveBlob(text, type, name) {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return true; } catch (e) { return false; }
+}
 function openFocus() {
   const L = fxList(); if (!L.length) { toast('먼저 운동을 추가하세요'); return; }
   const todays = dayRO(state.date).sets || [];
   let i = L.findIndex(id => todays.filter(s => s.eq === id).length < fxTarget(id).n); if (i < 0) i = L.length - 1;
   state.fx = { i }; fxPrefill();
   openSheet('운동 모드', '지금 할 운동', focusHtml(), { kind: 'focus' });
+  wakeOn();
 }
 function focusHtml() {
   const F = state.fx, L = fxList(), id = L[F.i]; if (!id) return '<div class="empty">운동이 없어요</div>';
@@ -1785,6 +1810,7 @@ function refreshSetSheet() {
 const navIcon = t => { const b = document.querySelector(`nav button[data-tab="${t}"] svg`); return b ? b.outerHTML : ''; };
 /* detailed help, shown in settings (the tutorial is the short version) */
 const GUIDE = [
+  ['새로 생긴 것', ['내일 목표: 운동 끝나고 추천 카드에서 "내일 계획에 넣기" → 지난번 기록을 보고 종목마다 목표를 하나씩 골라요. 다음 날 운동 모드 맨 위에 그 목표가 먼저 보이고, 넘기면 달성 표시가 떠요.', '오늘만 바꾸기·슈퍼세트: 오늘 계획의 종목 옆 ⋯ → 다른 기구로 바꾸기(오늘만), 다음 종목과 슈퍼세트로 묶기, 계획에서 빼기.', '슈퍼세트는 운동 모드에서 A 끝나면 쉬지 않고 B로, B 끝나면 휴식 후 A로 돌아와요.', '몇 개 더?: 한 종목의 마지막 세트를 끝내면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 다음 목표와 분석이 정확해져요.', '종목 기록: 세트 기록의 "기록" 버튼, 분석 탭의 종목 줄을 누르면 그 종목의 무게 그래프와 지난 기록이 나와요.', '눈바디: 바디 탭에서 정면·측면·후면 사진을 날짜별로 저장. 가이드 촬영은 지난 사진을 반투명하게 겹쳐 같은 자세로 찍게 해줘요. "Claude에게 평가받기"로 기록이 담긴 질문을 복사해 Claude에 붙여넣고, 받은 평가를 저장하면 다음에 이어서 봐줘요.', '운동 모드를 켜두면 화면이 꺼지지 않아요(안드로이드 크롬).', '설정 → 백업에서 엑셀로 내보내기, 내일 계획 카드에서 캘린더에 넣기.']],
   ['운동 기록', ['운동 탭 + 운동 추가 → 부위·이름으로 기구 찾기. 자주·최근에 쓴 기구와 직접 추가한 기구가 맨 위에 와요.', '세트 표: 세트 수(3–6)를 고르고, 한 세트 끝날 때마다 ✓. 무게·횟수는 앞 세트 값이 자동으로 채워지고, 다르게 했으면 숫자만 고쳐서 ✓.', '✓를 누르면 휴식 타이머가 돌아요(화면 오른쪽 위 시계). 마지막 세트를 체크하면 다음 운동 고르기 화면으로 넘어가요.', '지난번 기록과 "오늘 추천"(무게를 올릴 때인지)이 같이 보여요. kg/lb는 기구에 적힌 대로 고르면 분석은 kg로 환산돼요.', '등 운동·벤치·컬은 세트 표 위에서 그립(와이드·클로즈·V바·언더핸드 등)을 고를 수 있어요. 기구마다 마지막 그립을 기억하고, 그립에 따라 해부도·부위별 세트에 쓰는 부위가 다르게 들어가요.', '목록에 없는 기구는 "직접 추가" — 이름·브랜드를 보고 어느 부위를 쓰는지 앱이 판단해서 그림으로 보여주고 분석에 넣어요.', '운동이 끝나면 위쪽 "운동 마무리하기" — 오늘 쓴 부위를 해부도로 보여주고, 지난번 대비 기록·이번 주 볼륨·목표에 맞춘 피드백을 줘요. 더 하려면 "이어서 하기"로 취소하면 돼요.', '뒤로가기는 지금 열린 화면만 닫아요. 앱을 끄려면 첫 화면에서 두 번 누르세요.']],
   ['루틴', ['루틴: 맨 위 "추천"은 성별·목표에 맞춘 프로그램이에요. 아래에서 다른 프로그램도 전부 볼 수 있어요.', '프로그램을 시작하면 오늘 할 종목·세트가 계획으로 깔리고, 다음 날은 순서대로 다음 날짜 루틴이 나와요.', '"부위로 고르기"는 여러 프로그램에서 그 부위를 주로 하는 날만 모아서 보여줘요(예: 엉덩이).', '각 프로그램에 목표, 지킬 점, 참고 영상(유튜브 검색) 링크가 있어요. 오늘 한 운동은 이름을 붙여 내 루틴으로 저장할 수 있어요.']],
   ['기록을 넣으면 생기는 것 (분석 탭)', ['운동한 부위: 해부도에 이번 주(또는 4주) 많이 한 부위일수록 빨갛게. 주로 쓴 근육은 1세트, 같이 쓴 근육은 0.25–0.5세트로 계산해요.', '부위별 주간 세트: 최근 2주 평균. 연구가 효과적이라고 보는 근육당 주 10–20세트와 비교해요. 막대를 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요(세부는 참고용).', '목표에 맞춘 운동: 고른 목표(살 빼기·증량 등)에 따라 볼륨·무게 유지·유산소에 대한 조언이 달라져요.', '종목 구성 참고: 4주 기록에서 빠진 각도(인클라인, 레그 컬 등)를 짚어줘요. 강요가 아니라 참고예요.', '디로딩 판단: 8주 볼륨·컨디션 흐름을 보고 쉬어갈 때인지 알려줘요. 점진적 과부하: 기구별 추정 최대 무게가 오르는지 봐요.', '칼로리 소모: 운동 시간과 종류로 계산해요. 인바디가 있으면 제지방 기준, 없으면 키·나이·체중, 그것도 없으면 평균값을 써요.']],
@@ -1806,6 +1832,8 @@ function tutSteps() {
       ${(state.tutCk || 0) >= 3 ? `<div class="tut-ok">✓ 잘했어요! 실제로는 이 순간 다음 운동 고르기 화면이 열려요.</div>` : (state.tutCk || 0) ? `<div class="tut-ok soft">✓를 누르면 휴식 타이머가 돌아요(화면 위 시계). 다음 세트도 눌러보세요.</div>` : ''}
       <ul class="tut-ol"><li>무게·횟수는 앞 세트나 지난번 기록에서 미리 채워져요. 실제로 한 횟수가 다르면 숫자만 고치고 ✓.</li><li>운동 중에 바로 눌러도 되고, 끝나고 몰아서 기록해도 돼요.</li><li>무게를 올릴 때가 되면 "오늘 추천"으로 알려줘요.</li><li>다 끝나면 운동 탭 위쪽 <b>"✓ 오늘 운동 마무리하기"</b> — 오늘 쓴 부위 그림과 피드백이 나와요. 더 하고 싶으면 "이어서 하기".</li></ul>` },
     { at: 'main button[data-act="routines-open"]', tap: 1, t: '루틴', b: `<p><b>"루틴"을 눌러보세요.</b></p><ul class="tut-ol"><li>뭘 할지 모르겠으면 여기. 맨 위 <b>추천</b>은 성별·목표에 맞춘 프로그램이에요.</li><li>프로그램을 시작하면 오늘 할 종목·세트가 한 번에 깔리고, 다음엔 순서대로 다음 날 루틴이 나와요.</li><li><b>집에서</b> 탭엔 기구 없이 하는 맨몸 루틴이 있어요.</li></ul>` },
+    { at: 'main .reccard', t: '오늘 추천', b: `<ul class="tut-ol"><li>내 순서와 쉰 날을 보고 오늘 할 부위를 골라줘요. 버튼 하나로 지난번 그 부위 운동이 그대로 계획에 들어가요.</li><li>운동이 끝나면 여기가 <b>내일 추천</b>으로 바뀌어요. "내일 계획에 넣기"를 누르면 지난번 기록을 보고 <b>종목마다 목표</b>를 하나씩 골라요.</li><li>"왜?"를 누르면 이유가 나와요.</li></ul>` },
+    { t: '운동 모드', b: `<ul class="tut-ol"><li>계획이 있는 날엔 <b>▶ 운동 모드</b>로 한 종목씩 크게 보며 해요. 맨 위에 전날 잡은 <b>내 목표</b>가 나오고, 무게·횟수가 미리 채워져요.</li><li>계획의 종목 옆 <b>⋯</b>: 기구가 차 있으면 <b>오늘만 바꾸기</b>, 두 종목을 <b>슈퍼세트</b>로 묶기.</li><li>한 종목이 끝나면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 눌러두면 다음 목표가 정확해져요.</li><li>운동 모드를 켜두면 화면이 꺼지지 않아요.</li></ul>` },
     { at: 'header .datenav', t: '날짜 옮기기', b: `<ul class="tut-ol"><li>‹ › 로 날짜를 옮기면 그날 기록을 보거나, 깜빡한 운동을 나중에 넣을 수 있어요.</li><li>날짜를 누르면 오늘로 돌아와요.</li></ul>` },
     { at: 'nav button[data-tab="records"]', tap: 'records', t: '기록 탭', b: `<p><b>아래 "기록" 탭을 눌러보세요.</b></p>` },
     { at: 'main section.card', t: '기록 탭', b: `<ul class="tut-ol"><li>운동한 날이 달력에 표시돼요. 날짜를 누르면 그날 한 운동을 보고 고칠 수 있어요.</li><li>운동 안 한 날도 한눈에 보여서 꾸준함을 확인하기 좋아요. 지난 날짜를 눌러 그날 운동을 나중에 넣어도 돼요.</li></ul>` },
@@ -1813,6 +1841,7 @@ function tutSteps() {
     { at: 'main .bodymaps', t: '분석 탭 — 기록하면 생기는 것', b: `${document.querySelector('main .bodymaps') ? '' : musclePeekHtml('바벨 힙 쓰러스트', '힙 쓰러스트', '다리', true)}<ul class="tut-ol"><li><b>해부도</b>: 이번 주 많이 한 부위일수록 빨갛게. 기구마다 주로 쓰는 부위(1세트)·같이 쓰는 부위(0.25–0.5세트)를 따로 계산해요.</li><li><b>부위별 주간 세트</b>: 근육당 주 10–20세트(연구 기준)와 비교. 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요.</li><li><b>목표에 맞춘 조언</b>, 빠진 종목, 쉬어야 할 때(디로딩), 무게가 오르는지, 운동으로 쓴 칼로리, 종목별 최고 기록(PR).</li><li>기록이 2–3주 쌓일수록 정확해져요.</li></ul>` },
     { at: 'nav button[data-tab="body"]', tap: 'body', t: '바디 탭', b: `<p><b>"바디" 탭을 눌러보세요.</b> 인바디와 체중을 관리하는 곳이에요.</p>` },
     { at: 'main .photo-pick', t: '바디 탭 — 인바디', b: `<ul class="tut-ol"><li><b>결과지 사진</b>을 올리면 숫자를 읽어서 칸에 채워줘요. 잘못 읽힌 칸만 고치면 돼요. 사진은 휴대폰 안에서만 처리돼요.</li><li>체지방률·내장지방·근육량·좌우 균형 등을 논문 기준과 비교해서 쉬운 말로 풀어줘요.</li><li>위의 <b>목표</b>(살 빼기, 증량 등)를 고르면 하루 칼로리와 탄수화물·단백질·지방 양을 계산하고, 체중이 맞는 속도로 변하는지 봐줘요.</li><li>인바디가 없으면 체중만 가끔 넣어도 돼요.</li></ul>` },
+    { at: 'main .eye-row', t: '바디 탭 — 눈바디', b: `<ul class="tut-ol"><li>정면·측면·후면 사진을 날짜별로 저장해요. <b>가이드 촬영</b>은 지난 사진을 반투명하게 겹쳐서 같은 거리·자세로 찍게 해줘요.</li><li><b>지난번과 비교</b>: 두 날짜 사진을 슬라이더로 겹쳐 봐요.</li><li><b>Claude에게 평가받기</b>: 인바디·운동 기록·지난 평가가 담긴 질문을 복사해서 Claude에 사진과 같이 보내요. 받은 평가를 붙여넣으면 저장되고 다음 평가에 이어져요.</li><li>사진은 이 폰 안에만 있어요.</li></ul>` },
     { at: 'header [data-act="settings"]', t: '설정', b: `<ul class="tut-ol"><li>kg/lb 기본 단위, 휴식 타이머, 다크 모드를 바꿔요.</li><li><b>기능 설명</b>에 이 안내보다 자세한 설명이 있고, 사용법을 다시 볼 수 있어요.</li><li>분석에 쓴 논문 목록도 여기 있어요.</li></ul>` },
     { t: '마지막으로, 나에 맞추기', b: `<p class="small muted" style="margin-top:0">인바디 분석(성별·나이 기준이 달라요), 칼로리 계산, 루틴 추천(경력·횟수·목표에 맞춰서)에 쓰여요. 바디 탭에서 언제든 바꿀 수 있어요.</p>
       <div class="field"><label>성별</label><div class="seg">${[['f', '여성'], ['m', '남성']].map(([v, l]) => `<button class="${pf.sex === v ? 'on' : ''}" data-act="tut-sex" data-v="${v}">${l}</button>`).join('')}</div></div>
@@ -2337,7 +2366,7 @@ function restPeekHtml(T) {
 function recCardHtml(k) {
   const hasSets = (dayRO(k).sets || []).length > 0;
   const T = hasSets ? addDays(k, 1) : k;
-  if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span>${(g => `<button class="btn sm block ${g ? '' : 'primary'}" style="margin-top:8px" data-act="goal-open" data-t="${T}">${g ? `목표 ${Object.keys(g).length}개 잡음 · 고치기` : '지난번 보고 목표 잡기'}</button>`)(dayRO(T).plan.goal)}</section>`;
+  if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span>${(g => `<button class="btn sm block ${g ? '' : 'primary'}" style="margin-top:8px" data-act="goal-open" data-t="${T}">${g ? `목표 ${Object.keys(g).length}개 잡음 · 고치기` : '지난번 보고 목표 잡기'}</button>`)(dayRO(T).plan.goal)}<button class="linkbtn small" style="margin-top:6px" data-act="plan-ics" data-t="${T}">캘린더에 넣기</button></section>`;
   if (DB.prog && !hasSets) return ''; // the program card already says what's next
   const R = recommendNext(T); if (!R) return '';
   const when = T === k ? '오늘' : '내일';
@@ -4416,7 +4445,7 @@ async function eyeShoot() {
   const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; const g = cv.getContext('2d');
   if ((state.eyeFace || 'user') === 'user') { g.translate(cv.width, 0); g.scale(-1, 1); }
   g.drawImage(v, 0, 0); await eyeAdd(cv.toDataURL('image/jpeg', 0.9), state.eyePose, today());
-  const i = EYE_POSES.findIndex(x => x[0] === state.eyePose), nx = EYE_POSES[i + 1];
+  const i = EYE_POSES.findIndex(x => x[0] === state.eyePose), nx = EYE_POSES.slice(i + 1).find(([p]) => !eyeOf(today(), p).length); // skip poses already taken today
   toast(`${poseName(state.eyePose)} 저장${nx ? ` · 다음은 ${nx[1]}` : ' · 3장 다 찍었어요'}`);
   if (nx) { state.eyePose = nx[0]; setSheetBody(eyeCamHtml(), true); const vv = $('#eye-video'); if (vv && state.eyeStream) { vv.srcObject = state.eyeStream; vv.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); } eyeHydrate(); }
   else { eyeCamStop(); closeSheet(); render(); }
@@ -4446,18 +4475,19 @@ function eyePrompt() {
   const pf = DB.settings.profile || {}, ib = (DB.inbody || []).slice().sort((x, y) => x.date < y.date ? -1 : 1), li = ib[ib.length - 1];
   const ev = (DB.eyeEval || []).slice().sort((a, b) => a.date < b.date ? -1 : 1), lastEv = ev[ev.length - 1];
   const since = lastEv ? lastEv.date : addDays(today(), -27);
-  const mv = muscleVolume(setsBetween(addDays(today(), -27), today())), wk = m => r1((mv.vol[m] || 0) / 4);
-  const RW = regionWeekly(), heads = ['deltF', 'deltS', 'deltR', 'biceps', 'triceps'].filter(k => RW[k]).map(k => `${REGIONS[k]} ${r1(RW[k])}`).join(', ');
+  // same numbers as the analysis tab: last 2 weeks per week, delt/arm heads included
+  const BR = buildReport(), wk = m => r1(BR.mv14.dW[m] || 0);
+  const RW = regionWeekly(BR.mv14.ratio), heads = ['deltF', 'deltS', 'deltR', 'biceps', 'triceps'].filter(k => RW[k]).map(k => `${REGIONS[k]} ${r1(RW[k])}`).join(', ');
   const P = progression(), up = P.filter(r => r.status === 'up').slice(0, 6).map(r => r.name), flat = P.filter(r => r.status === 'flat' || r.status === 'down').slice(0, 6).map(r => r.name);
-  const top = {}; for (const x of setsBetween(since, today())) if (!isCardioSet(x)) top[x.eq] = (top[x.eq] || 0) + 1;
-  const used = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id]) => { const e = eqOrRecord(id) || {}; return [/^(내 기구|프리웨이트|맨몸|케이블)$/.test(e.brand || '') ? '' : e.brand, e.name].filter(Boolean).join(' '); });
+  const top = {}; for (const x of setsBetween(since, today())) if (!isCardioSet(x) && x.m !== '코어') top[x.eq] = (top[x.eq] || 0) + 1;
+  const used = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([id]) => { const e = eqOrRecord(id) || {}; return [/^(내 기구|프리웨이트|맨몸|케이블)$/.test(e.brand || '') ? '' : e.brand, e.name].filter(Boolean).join(' '); });
   const pos = d => eyeOf(d).map(x => poseName(x.pose)).join('·');
   const L = [];
   L.push('오운완 눈바디 평가를 부탁해요. 내 기록과 사진을 보고 이어서 평가해 주세요.', '');
   L.push(`[사진] 이번 ${cur} (${pos(cur)})${prev ? ` / 지난번 ${prev} (${pos(prev)})` : ''} — 첨부 순서: 이번 사진들${prev ? ', 그다음 지난번 사진들' : ''}`);
   L.push(`[나] ${pf.sex === 'f' ? '여' : pf.sex === 'm' ? '남' : '성별 미입력'}${pf.birth ? ` · ${pf.birth}년생` : ''}${pf.height ? ` · ${pf.height}cm` : ''} · 목표: ${GOALS[goalKey()] ? GOALS[goalKey()].l : '미설정'}${backSafe() ? ' · 허리가 안 좋아 바벨 스쿼트·데드리프트·바벨 로우는 안 함' : ''}`);
   if (li) { const p0 = ib.filter(x => x.date <= since).pop(); L.push(`[인바디] ${li.date}: 체중 ${li.weight ?? '-'}kg, 골격근 ${li.muscle ?? '-'}kg, 체지방률 ${li.fatPct ?? '-'}%${p0 && p0 !== li ? ` (${p0.date} 대비 체중 ${r1(li.weight - p0.weight)}, 골격근 ${r1(li.muscle - p0.muscle)}, 체지방률 ${r1(li.fatPct - p0.fatPct)})` : ''}`); }
-  L.push(`[최근 4주 부위별 주간 세트] ${STRENGTH_MUSCLES.map(m => `${mName(m)} ${wk(m)}`).join(', ')}${heads ? ` / 세부: ${heads}` : ''}`);
+  L.push(`[부위별 주간 세트(직접, 최근 2주)] ${STRENGTH_MUSCLES.map(m => `${mName(m)} ${wk(m)}`).join(', ')}${heads ? ` / 세부: ${heads}` : ''}`);
   if (up.length) L.push(`[무게 느는 종목] ${up.join(', ')}`);
   if (flat.length) L.push(`[정체·하락 종목] ${flat.join(', ')}`);
   if (used.length) L.push(`[${lastEv ? '지난 평가 이후' : '최근 4주'} 많이 한 기구] ${used.join(', ')}`);
@@ -4608,7 +4638,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.4.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.5.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
@@ -4631,7 +4661,8 @@ async function exportData() {
   openSheet('백업 내보내기', '백업 파일', `<div class="small muted">파일로 저장해서 보관하거나 카톡 '나에게 보내기'로 보내두세요. 나중에 '백업 가져오기'에서 그 파일을 고르면 복원돼요.</div>
     <button class="btn primary block" style="margin-top:12px" data-act="bk-file">파일로 저장 · 전체 (${mb(data.length)})</button>
     ${Object.keys(PHOTOS || {}).length ? `<button class="btn block" style="margin-top:8px" data-act="bk-file" data-lite="1">사진 빼고 저장 (${mb(lite.length)})</button><div class="small muted" style="margin-top:4px">인바디 사진이 용량 대부분이에요. 기록만 필요하면 사진 빼고 저장하세요.</div>` : ''}
-    <button class="btn block" style="margin-top:8px" data-act="bk-copy">코드로 복사 (사진 빼고)</button>`, { kind: 'backup' });
+    <button class="btn block" style="margin-top:8px" data-act="bk-copy">코드로 복사 (사진 빼고)</button>
+    <button class="btn block" style="margin-top:8px" data-act="bk-csv">엑셀로 내보내기 (세트 전체 .csv)</button><div class="small muted" style="margin-top:4px">엑셀·구글 시트에서 열려요. 되돌려 넣을 땐 위의 백업 파일을 쓰세요.</div>`, { kind: 'backup' });
 }
 function importData(file) {
   const rd = new FileReader();
@@ -4800,6 +4831,10 @@ const ACT = {
   'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
   'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
+  'new-ok': () => closeSheet(),
+  'new-tour': () => { closeSheet(); setTimeout(() => openTutorial(0), 250); },
+  'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
+  'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
   'eye-add': el => openEyeAdd(el.dataset.pose),
   'eye-pose': el => { state.eyePose = el.dataset.v; const d = ($('#eye-date') || {}).value || today(); setSheetBody(eyeAddHtml(state.eyePose, d), true); },
@@ -5253,6 +5288,12 @@ state._lastToday = today();
 render();
 timerLoop();
 if (DB.settings.tutV !== 2) setTimeout(() => openTutorial(0), 400);
+else if (DB.settings.newSeen !== '7.5') setTimeout(() => {
+  if (state.sheet) return;
+  openSheet('새로 생긴 것', '오운완 7.5', `<ul class="tut-ol">${GUIDE[0][1].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="grid2" style="margin-top:12px"><button class="btn" data-act="new-tour">화면에서 보기</button><button class="btn primary" data-act="new-ok">확인</button></div>`, { kind: 'new' });
+  DB.settings.newSeen = '7.5'; save();
+}, 600);
 if (isNative && P.App) {
   try {
     P.App.addListener('backButton', () => {
