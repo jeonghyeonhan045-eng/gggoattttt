@@ -417,9 +417,8 @@ function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
   const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록' };
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
-    <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" download="ounwan.apk">안드로이드 앱 받기 (APK · 15MB)</a>
-    <div class="small muted" style="margin-top:6px">누르면 화면은 그대로이고 위쪽 알림에 다운로드가 떠요. 다 받으면 알림을 눌러 설치하세요. "출처를 알 수 없는 앱" 허용을 물으면 허용하면 돼요.</div>
-    <a class="linkbtn small" style="margin-top:4px;display:inline-block" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">아무것도 안 뜨면 다운로드 페이지 열기 (ounwan.apk 누르기)</a>`;
+    <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>
+    <div class="small muted" style="margin-top:6px">깃허브 페이지가 열리면 아래 Assets에서 <b>ounwan.apk</b>를 누르세요. 하얀 화면만 나오면 오른쪽 위 ⋮ → <b>Chrome에서 열기</b>로 열면 받아져요. 다 받으면 알림을 눌러 설치하고, "출처를 알 수 없는 앱"은 허용하면 돼요.</div>`;
   return `<div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
     ${on ? '<button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
@@ -4821,7 +4820,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.3 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.8.4 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
