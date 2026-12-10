@@ -1738,7 +1738,10 @@ function buildRows(e, n) {
   const rows = [];
   for (let i = done; i < Math.max(want, done); i++) {
     const p = T.prev && T.prev.sets[Math.min(i, T.prev.sets.length - 1)];
-    const base = todays.length ? rowFrom(todays[todays.length - 1], S.u) : rowFrom(p, S.u);
+    // follow last session set by set (warm-up 20 → work sets 40) while today matches it so far; once today differs, carry today's last weight
+    const last = todays[todays.length - 1], pLast = T.prev && T.prev.sets[Math.min(todays.length - 1, T.prev.sets.length - 1)];
+    const sameSoFar = last && pLast && Math.abs(setKg(last) - setKg(pLast)) < 0.6;
+    const base = todays.length && !(sameSoFar && p) ? rowFrom(last, S.u) : rowFrom(p, S.u);
     if (!base.r && T.reps) base.r = T.reps;
     rows.push(base);
   }
@@ -4848,7 +4851,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.4 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.9.5 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -4922,7 +4925,7 @@ function addStrengthSet(e, w, u, r, rir) {
   const rest = DB.settings.autoRest && state.date === today() && !batch;
   const rs = restFor(e.id);
   if (rest) timerStart(rs); else if (batch && DB.timer.endAt) timerStop();
-  toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : ''}`);
+  toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && state.date === today() ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
   if (isPR) haptic(120);
   return set;
 }

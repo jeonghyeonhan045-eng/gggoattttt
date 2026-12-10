@@ -83,7 +83,7 @@ public class WearBridgePlugin extends Plugin {
 
     /* ---- workout notification: Galaxy Watch mirrors phone notifications and their buttons,
        so the watch can log a set and buzz at rest end with nothing installed on it ---- */
-    static final String CH_WORK = "workout", CH_REST = "rest_end";
+    static final String CH_WORK = "workout2", CH_REST = "rest_end";
     static final int ID_WORK = 7101, ID_REST = 7102;
     final Handler main = new Handler(Looper.getMainLooper());
     Runnable restAlarm;
@@ -93,10 +93,11 @@ public class WearBridgePlugin extends Plugin {
     void channels(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel("workout") != null) nm.deleteNotificationChannel("workout"); // 7.9.0–7.9.4: silent, so the watch never buzzed
         if (nm.getNotificationChannel(CH_WORK) == null) {
             NotificationChannel w = new NotificationChannel(CH_WORK, "운동 모드", NotificationManager.IMPORTANCE_DEFAULT);
-            w.setDescription("지금 할 세트와 완료 버튼. 워치에도 떠요.");
-            w.setSound(null, null); w.enableVibration(false);
+            w.setDescription("지금 할 세트와 완료 버튼. 세트를 끝내면 워치가 짧게 진동해요.");
+            w.setSound(null, null); w.enableVibration(true); w.setVibrationPattern(new long[]{0, 180});
             nm.createNotificationChannel(w);
         }
         if (nm.getNotificationChannel(CH_REST) == null) {
@@ -146,14 +147,14 @@ public class WearBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
-    String lastJson = "{}", lastSig = "";
+    String lastJson = "{}", lastSig = "", lastAlertSig = "";
 
     String post(Context c, String json) {
         lastJson = json;
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         try {
             JSONObject s = new JSONObject(json);
-            if (!s.optBoolean("active") || !canNotify(c)) { lastSig = ""; nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return !canNotify(c) ? "noperm" : "inactive"; }
+            if (!s.optBoolean("active") || !canNotify(c)) { lastSig = ""; lastAlertSig = ""; nm.cancel(ID_WORK); nm.cancel(ID_REST); cancelRest(); return !canNotify(c) ? "noperm" : "inactive"; }
             channels(c);
             String id = s.optString("id"), u = s.optString("u", "kg");
             double w = s.optDouble("w", 0), step = s.optDouble("step", 2.5);
@@ -170,7 +171,7 @@ public class WearBridgePlugin extends Plugin {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (next.isEmpty() || fin ? "" : "\n다음: " + next)))
                 // a changed card alerts again (Galaxy Watch forwards alerting notifications, not quiet updates);
                 // the channel has no sound or vibration, so the phone itself stays quiet
-                .setOnlyAlertOnce(false).setSilent(false).setOngoing(false).setAutoCancel(false)
+                .setOngoing(false).setAutoCancel(false).setVibrate(new long[]{0, 180})
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(openApp(c));
             if (resting) b.setWhen(restEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
@@ -185,8 +186,12 @@ public class WearBridgePlugin extends Plugin {
                     b.addAction(0, "−" + num(step) + u, act(c, 5, new JSONObject().put("a", "wAdj").put("d", -step).toString()));
                 }
             }
-            String sig = title + "|" + text + "|" + resting;
-            if (!sig.equals(lastSig)) { nm.notify(ID_WORK, b.build()); lastSig = sig; }
+            // buzz only when the set or the rest state changes; a weight tweak updates the card quietly
+            String sig = title + "|" + text + "|" + resting, alertSig = title + "|" + resting;
+            if (!sig.equals(lastSig)) {
+                b.setOnlyAlertOnce(alertSig.equals(lastAlertSig));
+                nm.notify(ID_WORK, b.build()); lastSig = sig; lastAlertSig = alertSig;
+            }
             // rest end: a separate high-priority notification so phone and watch vibrate
             String restLine = fin ? "" : s.optString("name") + " · " + load;
             if (resting && (restEnd != restAt || !restLine.equals(lastRestLine))) { schedRest(c, restEnd, restLine); nm.cancel(ID_REST); }
