@@ -139,18 +139,51 @@ function migrateV1() {
       if (e.photo) PHOTOS[id] = e.photo;
       return { id, date: e.date, weight: e.weight, muscle: e.muscle, fatKg: e.fatKg, fatPct: e.fatPct, hasPhoto: !!e.photo };
     });
-    lsSet(PHOTO_KEY, JSON.stringify(PHOTOS));
+    savePhotos();
   }
 }
 
 let _cache = {};
 function bump() { _cache = {}; }
 function memo(key, fn) { if (!(key in _cache)) _cache[key] = fn(); return _cache[key]; }
+let SAVE_FAIL = false;
 function save() {
   bump();
-  if (!lsSet(KEY, JSON.stringify(DB))) toast('저장 공간이 부족해요. 설정에서 백업 후 오래된 사진을 지워주세요.');
+  const ok = lsSet(KEY, JSON.stringify(DB));
+  // a failed save stays on screen until one works: the record exists only in memory and closing the app loses it
+  if (ok !== !SAVE_FAIL) { SAVE_FAIL = !ok; const b = document.getElementById('savefail'); if (b) b.classList.toggle('hidden', ok); }
+  if (!ok) toast('저장이 안 됐어요 — 화면 위 안내를 봐 주세요');
+  return ok;
 }
-function savePhotos() { return lsSet(PHOTO_KEY, JSON.stringify(PHOTOS)); }
+/* InBody result photos: kept in memory for drawing, stored in IndexedDB (key 'ib:<id>'); localStorage's ~5 MB filled up with a few photos */
+let photoSync = Promise.resolve(), photosReady = null;
+function savePhotos() {
+  // runs after the startup load of stored photos, so a full sync can never wipe photos not yet read into memory
+  photoSync = photoSync.then(() => photosReady).then(async () => {
+    const snap = Object.assign({}, PHOTOS);
+    const keys = (await eyeTx('readonly', st => st.getAllKeys())) || [];
+    for (const k of keys) if (String(k).startsWith('ib:') && !(String(k).slice(3) in snap)) await eyeTx('readwrite', st => st.delete(k));
+    for (const [id, u] of Object.entries(snap)) await eyeTx('readwrite', st => st.put(u, 'ib:' + id));
+  }).catch(() => toast('인바디 사진을 저장하지 못했어요'));
+  return true;
+}
+async function photosBoot() {
+  try {
+    // old localStorage photos move to IndexedDB; the original is removed only after every photo reads back intact
+    // (a failure or the app closing midway leaves it in place, and the next start tries again)
+    if (lsGet(PHOTO_KEY) && Object.keys(PHOTOS).length) {
+      const ids = Object.keys(PHOTOS);
+      for (const id of ids) await eyeTx('readwrite', st => st.put(PHOTOS[id], 'ib:' + id));
+      let ok = true;
+      for (const id of ids) { const back = await eyeTx('readonly', st => st.get('ib:' + id)); if (back !== PHOTOS[id]) { ok = false; break; } }
+      if (ok) try { localStorage.removeItem(PHOTO_KEY); } catch (e) {}
+    }
+    const keys = (await eyeTx('readonly', st => st.getAllKeys())) || [];
+    let n = 0;
+    for (const k of keys) if (String(k).startsWith('ib:')) { const id = String(k).slice(3); if (!PHOTOS[id]) { PHOTOS[id] = await eyeTx('readonly', st => st.get(k)); n++; } }
+    if (n && state.tab === 'body') render();
+  } catch (e) {}
+}
 
 const EMPTY_DAY = Object.freeze({ sets: [], meals: [], done: [], check: {} });
 function dayRO(k) { return DB.days[k] || EMPTY_DAY; }
@@ -459,7 +492,9 @@ const REL_API = 'https://api.github.com/repos/jeonghyeonhan045-eng/gggoattttt/re
 async function checkUpdate(manual) {
   if (!P.WearBridge || !P.WearBridge.selfUpdate) return;
   try {
-    const [v, r] = await Promise.all([P.WearBridge.appVersion(), fetch(REL_API, { cache: 'no-store' }).then(x => x.json())]);
+    const v0 = await P.WearBridge.appVersion();
+    if (v0 && /vending/.test(v0.installer || '')) { if (manual) toast('플레이스토어에서 설치한 앱은 스토어에서 업데이트돼요'); return; }
+    const [v, r] = [v0, await fetch(REL_API, { cache: 'no-store' }).then(x => x.json())];
     const n = +String(r.tag_name || '').replace(/\D/g, ''), a = (r.assets || []).find(x => x.name === 'ounwan.apk');
     if (n > (+v.code || 0) && a) { state.upd = { n, name: String(r.name || '').replace(/^오운완\s*/, '').replace(/\s*\(.*$/, ''), url: a.browser_download_url }; render(); if (manual) toast('새 버전이 있어요 — 오늘 화면 위에서 업데이트'); }
     else { if (state.upd) { state.upd = null; render(); } if (manual) toast(`최신 버전이에요 (${v.name || ''})`); }
@@ -707,7 +742,7 @@ function render() {
   $('#datelabel').innerHTML = state.date === t ? '오늘' : `${esc(dateLabel(state.date))}<small>오늘로</small>`;
   const main = $('#main');
   const views = { workout: viewWorkout, diet: viewDiet, records: viewRecords, analysis: viewAnalysis, body: viewBody };
-  main.innerHTML = views[state.tab]();
+  main.innerHTML = (SAVE_FAIL ? `<section class="card savefail" id="savefail"><b>기록이 저장되지 않고 있어요</b><div class="small">폰 저장 공간이 부족하거나 브라우저가 저장을 막고 있어요. 앱을 닫기 전에 백업을 내보내세요.</div><button class="btn sm primary" style="margin-top:8px" data-act="export">백업 내보내기</button></section>` : '') + views[state.tab]();
   decorateHeads(main);
   if (state.tab === 'workout') renderEqList();
   if (state.tab === 'body') eyeHydrate();
@@ -1340,7 +1375,7 @@ function startPlan(list, label, from) {
   const eqs = [], tg = {};
   let swapped = 0;
   let backN = 0; const inDay = new Set(list.map(([x]) => gymSwap(x)));
-  for (const [id00, t] of list) { const id0 = backSwap(id00, new Set([...inDay, ...eqs])); if (id0 !== id00) inDay.add(gymSwap(id0)); if (id0 !== id00) backN++; const id = gymSwap(id0); if (id !== id0) swapped++; if (!eqById(id)) continue; if (!eqs.includes(id)) { eqs.push(id); tg[id] = t; } else tg[id] += ` + ${t}`; }
+  for (const [id00, t] of list) { const id0 = backSwap(id00, new Set([...inDay, ...eqs])); if (id0 !== id00) inDay.add(gymSwap(id0)); if (id0 !== id00) backN++; const id = gymSwap(id0); if (id !== id0) swapped++; if (!eqById(id)) continue; if (!eqs.includes(id)) { eqs.push(id); tg[id] = t; } else if (id0 === id00) tg[id] += ` + ${t}`; } // a swap landing on an exercise already in the day is dropped, not merged into its target
   day(state.date).plan = { from: from || state.date, eqs, tg, label };
   if (backN || swapped) setTimeout(() => toast([backN ? `허리 부담 운동 ${backN}개를 허리 부담이 적은 운동으로(자극 부위는 조금 달라요)` : '', swapped ? `헬스장에 없는 기구 ${swapped}개를 같은 운동으로` : ''].filter(Boolean).join(', ') + ' 바꿨어요'), 1600);
   state.planOpen = false; state.openEq = null;
@@ -2435,7 +2470,10 @@ function ownOrder(T) {
   }
   // only a real habit counts: most part-to-part steps must follow that order (a random mix has no order to follow)
   let fol = 0, stp = 0; for (let i = 1; i < days.length; i++) if (days[i].sig !== days[i - 1].sig) { stp++; if (order[(order.indexOf(days[i - 1].sig) + 1) % order.length] === days[i].sig) fol++; }
-  if (stp >= 4 && fol / stp < 0.45) return null;
+  // measured against chance: with 3 parts a random pick lands on 'the next one' half the time, so 45% proved nothing;
+  // require 40% of the way from chance to a perfect rotation (3 parts → 70%, 4 → 60%, 5 → 55%)
+  const chance = 1 / Math.max(1, P.length - 1);
+  if (stp >= 4 && fol / stp < chance + (1 - chance) * 0.4) return null;
   // this round so far: the latest days, back to where a part repeats (at most one short of a full round)
   // a break of two or more days also ends the round (they start fresh after time off)
   // a day that did two of their parts (chest and legs together) covers both of them
@@ -2695,7 +2733,7 @@ function progression() {
     let status = 'none', pct = null;
     if (rec > 0 && prior && recIdx.length === 2 && priorIdx.length >= 2) {
       pct = (rec - prior) / prior;
-      status = pct >= 0.01 ? 'up' : pct <= -0.03 ? 'down' : 'flat';
+      status = pct >= 0.02 ? 'up' : pct <= -0.03 ? 'down' : 'flat';
     } else if (rec <= 0) status = 'idle';
     // a sharp fall this week (two or more sessions, 5%+ under the best of the 3 weeks before) shows before the 2-week window catches it
     if (status !== 'down' && wk[weeks - 1] != null) {
@@ -2992,7 +3030,7 @@ function buildReport() {
       } else if (v > hi) {
         high.push(`${m} ${r1(v)}`);
       }
-      if (mv14.direct[m] * 7 / span14 >= 8 && mv14.days[m].size <= Math.ceil(span14 / 7)) once.push(`${m} ${Math.round(mv14.direct[m] * 7 / span14)}`);
+      if (span14 >= 10 && mv14.direct[m] * 7 / span14 >= 8 && mv14.days[m].size <= Math.ceil(span14 / 7)) once.push(`${m} ${Math.round(mv14.direct[m] * 7 / span14)}`);
     }
     if (high.length) add('info', 2, `고볼륨 · ${high.join(' · ')}세트/주`, '20세트를 넘겨도 근성장은 조금씩 더 늘 수 있어요(주 30–45세트 그룹이 더 컸던 연구도 있어요). 다만 세트당 효율은 떨어지고 회복 부담이 커지는 구간이고, 이 구간 연구는 아직 적어요.', '근육통·컨디션이 괜찮고 무게가 늘고 있으면 유지해도 돼요. 정체되거나 피곤하면 이 부위부터 줄이세요.', 'Schoenfeld 2019 · Pelland 2024');
     // 4-week habits that hide progress: one movement spread over many machines, and sets that all end on the same rep
@@ -3510,7 +3548,7 @@ function balanceHtml() {
     <table class="baltbl"><tr><th>종목</th><th>추정 최대</th><th>체중 대비</th><th>수준</th></tr>${rows}</table>
     ${B.has.length < 2 ? '<div class="small muted" style="margin-top:6px">바벨(또는 스미스·덤벨로 환산되는 운동) 2종목 이상이면 비율도 비교해요.</div>' : wk.length ? `<div class="sec-sub" style="margin-top:12px"><b>보완할 곳</b></div><ul class="ballist">${advice}</ul>` : `<div class="small" style="margin-top:10px">큰 운동끼리 비율이 맞아요.</div>`}
     <div class="note">성장 속도는 기구마다 자기 기록끼리만 비교해서 머신도 정확해요. 비율 비교의 ≈ 표시는 대략적인 환산이에요(스미스는 바벨보다 약 10% 더 들리고, 덤벨 두 개는 바벨의 약 80%, 덤벨 무게는 한 손 기준). 수준은 ${B.sexSet ? (B.sex === 'f' ? '여성' : '남성') : '남성'} 기준 대략값이에요.${B.bw ? ` 체중 ${trimNum(B.bw)}kg.` : ''}</div></section>`;
-  const asideTxt = [lag.length ? `뒤처짐 ${lag.map(r => r.g).join('·')}` : '', wk.length ? `약점 ${wk.map(id => B.lifts.find(l => l.id === id).l).join('·')}` : '', G.vol.length ? '세트 불균형' : ''].filter(Boolean).join(' · ') || '고르게 맞아요';
+  const asideTxt = [lag.length ? `뒤처짐 ${lag.map(r => r.g).join('·')}` : '', wk.length ? `상대적으로 낮음 ${wk.map(id => B.lifts.find(l => l.id === id).l).join('·')}` : '', G.vol.length ? '세트 불균형' : ''].filter(Boolean).join(' · ') || '고르게 맞아요';
   return fold('balance', '힘 밸런스', asideTxt, body, !!(wk.length || lag.length || G.vol.length));
 }
 function viewAnalysis() {
@@ -4907,7 +4945,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.10.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.11.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5415,7 +5453,7 @@ const ACT = {
     const e = { id, date: $('#ib-date').value || today(), weight: w, muscle: m, fatKg: fk, fatPct: fp, hasPhoto: !!state.ibPhoto };
     for (const [k] of IB_EXTRA.concat(IB_SEG)) { const v = num('#ib-x-' + k); if (v != null) e[k] = v; }
     let msg = '저장했어요';
-    if (state.ibPhoto) { PHOTOS[id] = state.ibPhoto; if (!savePhotos()) { delete PHOTOS[id]; e.hasPhoto = false; msg = '저장 공간이 부족해 사진 없이 저장했어요'; } }
+    if (state.ibPhoto) { PHOTOS[id] = state.ibPhoto; savePhotos(); }
     DB.inbody.push(e); state.ibPhoto = null; save(); render(); toast(msg);
   },
   'ib-del': el => askConfirm('이 측정 기록을 삭제할까요?', '삭제', () => {
@@ -5594,6 +5632,7 @@ function reclassifyCustom() {
 }
 
 load();
+photosReady = photosBoot();
 protectStorage();
 if (LOAD_BROKEN) setTimeout(() => openSheet('저장된 기록을 못 읽었어요', '복구', `<div class="small">기록 파일이 손상돼서 열 수 없었어요. 원본은 지우지 않고 따로 보관해 뒀어요.</div><div class="small muted" style="margin-top:8px">백업 파일이 있으면 설정 → 백업 가져오기로 되돌리세요. 없으면 원본을 파일로 받아 두세요(개발자에게 보내면 살릴 수 있어요).</div><button class="btn primary block" style="margin-top:12px" data-act="import">백업 가져오기</button><button class="btn block" style="margin-top:8px" data-act="broken-save">손상된 원본 파일로 받기</button>`, { kind: 'broken' }), 500);
 reclassifyCustom();

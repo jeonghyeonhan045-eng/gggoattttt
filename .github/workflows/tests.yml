@@ -1,0 +1,17 @@
+name: tests
+# data-safety and recommendation regression tests on every push (synthetic data only)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/test_storage.py
+      - run: python tests/test_logic.py

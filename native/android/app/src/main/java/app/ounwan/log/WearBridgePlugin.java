@@ -238,6 +238,13 @@ public class WearBridgePlugin extends Plugin {
             android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
             r.put("code", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
             r.put("name", pi.versionName);
+            // who installed us: a Play Store install must update through the store, never through selfUpdate (Play policy)
+            String inst = null;
+            try {
+                if (Build.VERSION.SDK_INT >= 30) inst = getContext().getPackageManager().getInstallSourceInfo(getContext().getPackageName()).getInstallingPackageName();
+                else inst = getContext().getPackageManager().getInstallerPackageName(getContext().getPackageName());
+            } catch (Exception ignored) {}
+            r.put("installer", inst == null ? "" : inst);
         } catch (Exception e) { r.put("code", 0); }
         call.resolve(r);
     }
@@ -245,6 +252,10 @@ public class WearBridgePlugin extends Plugin {
     @PluginMethod
     public void selfUpdate(PluginCall call) {
         Context c = getContext();
+        try {
+            String inst = Build.VERSION.SDK_INT >= 30 ? c.getPackageManager().getInstallSourceInfo(c.getPackageName()).getInstallingPackageName() : c.getPackageManager().getInstallerPackageName(c.getPackageName());
+            if ("com.android.vending".equals(inst)) { JSObject r = new JSObject(); r.put("state", "store"); call.resolve(r); return; }
+        } catch (Exception ignored) {}
         String url = call.getString("url", "");
         if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
             // one-time switch: "allow installs from this app"
