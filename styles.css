@@ -1449,3 +1449,21 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .fin-maps-top { margin-top: 14px; }
 .fin-maps.fin-maps-top { max-width: 230px; }
 .fin-maps-top + .fin-rank { justify-content: center; }
+/* 7.17.1 기록 tab: smaller type */
+.act-card { padding: 14px 16px; border-radius: 22px; }
+.ac-h { font-size: 13px; margin-bottom: 6px; }
+.ac-row { margin-top: 6px; }
+.ac-row b { font-size: 19px; letter-spacing: -.4px; }
+.ac-row small { font-size: 12px; }
+.aci { width: 22px; height: 22px; margin-right: 4px; } .aci svg { width: 13px; height: 13px; }
+.ac-ring { width: 88px; height: 88px; }
+.ac-big { font-size: 30px; letter-spacing: -1px; }
+.ac-sub { font-size: 13px; margin-top: 4px; }
+.ac-bars { height: 84px; grid-template-columns: repeat(7, 18px); gap: 5px; }
+.ac-bars i { width: 10px; }
+.ac-bars span { font-size: 11px; }
+.calhead h2 { font-size: 17px; }
+.sec-h h2 { font-size: 18px; }
+.ctiles b { font-size: 21px; }
+.ctiles span { font-size: 12px; }
+.card .calhead h2 { font-size: 17px; }

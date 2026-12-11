@@ -1,5 +1,5 @@
 /* 오운완 service worker: always tries the network first so updates show up right away; falls back to the saved copy offline */
-const CACHE = 'ounwan-v7.17.0';
+const CACHE = 'ounwan-v7.17.1';
 const SHELL = ['./', 'index.html', 'styles.css', 'data.js', 'anatomy.js', 'js/core.js', 'js/native.js', 'js/ui.js', 'js/view-workout.js', 'js/view-records.js', 'js/analysis.js', 'js/view-analysis.js', 'js/view-body.js', 'js/settings.js', 'js/actions.js', 'js/init.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'capacitor.js'];
 
