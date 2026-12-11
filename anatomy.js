@@ -291,7 +291,7 @@ const REG_RANGE = {
 };
 function regionTotals(from, to) {
   const vals = {};
-  for (const s of setsBetween(from, to)) {
+  for (const s of (typeof workSets === 'function' ? workSets : x => x)(setsBetween(from, to))) {
     if (isCardioSet(s)) continue;
     const e = eqById(s.eq) || s;
     for (const [k, v] of Object.entries(regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip))) vals[k] = (vals[k] || 0) + v;
