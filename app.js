@@ -56,6 +56,7 @@ const DEFAULTS = () => ({
 });
 let DB;
 let PHOTOS = {};
+let LOAD_BROKEN = null;
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
@@ -71,7 +72,10 @@ function load() {
       DB.settings = Object.assign(defSettings, d.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (d.settings || {}).goals || {});
       DB.timer = Object.assign(defTimer, d.timer || {});
-    } catch (e) { DB = DEFAULTS(); }
+    } catch (e) {
+      // unreadable store: keep the original under its own key before anything can save over it
+      LOAD_BROKEN = 'ironlog_v2_broken_' + Date.now(); lsSet(LOAD_BROKEN, raw); DB = DEFAULTS();
+    }
   } else {
     DB = DEFAULTS();
     migrateV1();
@@ -1338,7 +1342,7 @@ function startPlan(list, label, from) {
   let backN = 0; const inDay = new Set(list.map(([x]) => gymSwap(x)));
   for (const [id00, t] of list) { const id0 = backSwap(id00, new Set([...inDay, ...eqs])); if (id0 !== id00) inDay.add(gymSwap(id0)); if (id0 !== id00) backN++; const id = gymSwap(id0); if (id !== id0) swapped++; if (!eqById(id)) continue; if (!eqs.includes(id)) { eqs.push(id); tg[id] = t; } else tg[id] += ` + ${t}`; }
   day(state.date).plan = { from: from || state.date, eqs, tg, label };
-  if (backN || swapped) setTimeout(() => toast([backN ? `허리 부담 운동 ${backN}개를 머신으로` : '', swapped ? `헬스장에 없는 기구 ${swapped}개를 같은 운동으로` : ''].filter(Boolean).join(', ') + ' 바꿨어요'), 1600);
+  if (backN || swapped) setTimeout(() => toast([backN ? `허리 부담 운동 ${backN}개를 허리 부담이 적은 운동으로(자극 부위는 조금 달라요)` : '', swapped ? `헬스장에 없는 기구 ${swapped}개를 같은 운동으로` : ''].filter(Boolean).join(', ') + ' 바꿨어요'), 1600);
   state.planOpen = false; state.openEq = null;
   save(); closeSheet(); render(); window.scrollTo(0, 0);
   toast(`${label} · ${eqs.length}종목 · 종목을 눌러 기록하세요`);
@@ -2921,14 +2925,15 @@ function habitChecks(b) {
   let n = 0, flat = 0, rirN = 0;
   for (const arr of Object.values(g)) {
     if (arr.length < 3 || !(setKg(arr[0]) > 0) || arr.some(x => Math.abs(setKg(x) - setKg(arr[0])) > 0.01)) continue;
-    n++; const r = arr.map(x => +x.r); if (r[r.length - 1] >= r[0]) flat++; // last set as good as the first
+    n++; const r = arr.map(x => +x.r), lr = arr[arr.length - 1].rir;
+    if (r[r.length - 1] >= r[0] && !(lr != null && +lr <= 2)) flat++; // last set as good as the first, unless they logged it as close to failure
   }
   for (const x of ss) if (x.rir != null) rirN++;
   const ten = ss.filter(x => +x.r === 10).length;
   if (n >= 10 && flat / n >= 0.5) out.flat = {
     t: `마지막 세트까지 횟수가 안 줄어요 · ${Math.round(flat / n * 100)}%`,
     d: `같은 무게로 3세트 이상 한 ${n}번 중 ${flat}번은 마지막 세트 횟수가 첫 세트와 같거나 더 많았어요${ten / ss.length >= 0.35 ? ` (전체 세트의 ${Math.round(ten / ss.length * 100)}%가 딱 10회)` : ''}. 한계 가까이 하면 마지막 세트는 보통 1–3회 덜 나와요. 끝까지 안 줄거나 오히려 늘면 정해둔 횟수에서 멈췄고 여유가 3회 이상 남았을 수 있어요. 근성장은 한계에 가까울수록 커지고, 2–3회 남기는 정도면 충분해요.`,
-    act: `마지막 세트는 할 수 있는 만큼 해보세요. 목표보다 2회 이상 더 되면 다음엔 한 단계 올리면 돼요.${rirN / ss.length < 0.2 ? ' 세트에 "몇 회 더 가능했는지(RIR)"를 남기면 더 정확히 봐드려요.' : ''}` };
+    act: `세트 끝에 "몇 회 더 할 수 있었는지(RIR)"를 남겨 보세요. 3회 이상 남았다면 다음엔 한 단계 올려도 돼요. 휴식을 길게 가져가 횟수가 유지된 거라면 괜찮아요.${rirN / ss.length < 0.2 ? ' RIR이 쌓이면 횟수 대신 그걸로 판단해요.' : ''}` };
   return out;
 }
 function buildReport() {
@@ -4902,13 +4907,13 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.10.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.10.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
+const markBackup = () => { DB.settings.lastBackup = today(); save(); };
 async function exportData() {
-  DB.settings.lastBackup = today(); save();
   let eye = {}; try { eye = await eyeAll(); } catch (e) {}
   const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), db: DB, photos: PHOTOS, eye });
   const name = `ounwan-backup-${today()}.json`;
@@ -4916,7 +4921,7 @@ async function exportData() {
     try {
       const r = await P.Filesystem.writeFile({ path: name, data, directory: 'CACHE', encoding: 'utf8' });
       await P.Share.share({ title: '오운완 백업', text: name, url: r.uri, dialogTitle: '백업 파일 저장/보내기' });
-      return;
+      markBackup(); return;
     } catch (e) { if (String(e && e.message || e).includes('cancel')) return; }
   }
   // no giant text box: inbody photos make the backup several MB, and putting that in a textarea froze phones
@@ -4938,16 +4943,20 @@ function importText(text) {
   let j, db;
   try { j = JSON.parse(text); db = j.db || j; if (!db || !db.days || typeof db.days !== 'object') throw new Error('형식'); }
   catch (e) { toast('백업 내용을 읽을 수 없어요'); return; }
-  askConfirm('현재 기록을 백업 내용으로 바꿀까요? 되돌릴 수 없어요.', '바꾸기', () => {
+  const bad = ['customEq', 'inbody'].find(k => db[k] != null && !Array.isArray(db[k])) || (db.settings != null && typeof db.settings !== 'object' ? 'settings' : '');
+  if (bad) { toast(`백업 파일이 손상됐어요 (${bad}) — 다른 파일로 해 주세요`); return; }
+  askConfirm('현재 기록을 백업 내용으로 바꿀까요? 지금 기록은 앱 안에 한 벌 남겨둬요.', '바꾸기', async () => {
     try {
+      lsSet('ironlog_v2_before_import', JSON.stringify(DB)); // one level of undo if the file turns out wrong
       const def = DEFAULTS(), defSettings = def.settings;
       DB = Object.assign(def, db); DB.settings = Object.assign(defSettings, db.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (db.settings || {}).goals || {});
       DB.timer = { endAt: null, dur: DB.settings.rest, paused: null };
       PHOTOS = j.photos || {}; savePhotos();
-      if (j.eye) for (const [id, u] of Object.entries(j.eye)) eyePut(id, u).catch(() => {});
+      let eyeFail = 0;
+      if (j.eye) await Promise.all(Object.entries(j.eye).map(([id, u]) => eyePut(id, u).catch(() => { eyeFail++; })));
       save(); applyTheme(); closeSheet(); render();
-      toast('백업을 불러왔어요');
+      toast(eyeFail ? `백업을 불러왔어요 · 눈바디 사진 ${eyeFail}장은 못 넣었어요` : '백업을 불러왔어요');
     } catch (e) { toast('백업을 적용하지 못했어요'); }
   });
 }
@@ -5100,7 +5109,6 @@ const ACT = {
   'ss-on': el => { const p = day(state.date).plan, id = el.dataset.eq, nx = p.eqs[p.eqs.indexOf(id) + 1]; if (!nx) return; p.ss = (p.ss || []).concat([[id, nx]]); save(); closeSheet(); render(); toast('슈퍼세트로 묶었어요 · 운동 모드에서 번갈아 나와요'); },
   'ss-off': el => { const p = day(state.date).plan; p.ss = (p.ss || []).filter(g => !g.includes(el.dataset.eq)); if (!p.ss.length) delete p.ss; save(); closeSheet(); render(); toast('슈퍼세트를 풀었어요'); },
   'eq-hist': el => openEqHist(el.dataset.eq),
-  'wear-test': () => { wearLast = ''; wearPush(); toast('워치로 보냈어요'); },
   'hc-connect': async () => { await hcConnect(); if (state.sheet && state.sheet.kind === 'settings') openSettings(); },
   'hc-settings': async () => { try { await P.Health.openHealthConnectSettings(); } catch (e) { toast('설정을 열 수 없어요'); } },
   'hc-off': () => { DB.settings.hc = { on: false, ok: [] }; save(); HC.cache = {}; if (state.sheet && state.sheet.kind === 'settings') openSettings(); render(); toast('연결을 끊었어요. 권한은 Health Connect 설정에서 지울 수 있어요'); },
@@ -5440,7 +5448,7 @@ const ACT = {
     save(); closeSheet(); render(); toast('목표를 저장했어요');
   },
   'export': () => exportData(),
-  'bk-file': el => { try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
+  'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
   'import': () => openSheet('백업 가져오기', '복원', `<button class="btn block" data-act="import-file">백업 파일 선택</button>
     <div class="small muted" style="margin:12px 0 6px">또는 복사해 둔 백업 코드를 붙여넣기</div>
     <textarea id="bk-in" rows="6" style="font-family:var(--mono);font-size: 12px" placeholder='{"app":"ironlog", ...}'></textarea>
@@ -5449,8 +5457,9 @@ const ACT = {
   'import-text': () => importText($('#bk-in').value.trim()),
   'bk-copy': () => {
     const fallback = () => toast('복사가 안 돼요 — 파일로 저장을 써주세요');
-    try { navigator.clipboard.writeText(state.bkLite || '').then(() => toast('복사했어요 — 카톡 나에게 보내기에 붙여넣으세요'), fallback); } catch (e) { fallback(); }
+    try { navigator.clipboard.writeText(state.bkLite || '').then(() => { markBackup(); toast('복사했어요 — 카톡 나에게 보내기에 붙여넣으세요'); }, fallback); } catch (e) { fallback(); }
   },
+  'broken-save': () => { const raw = lsGet(LOAD_BROKEN || '') || ''; if (P.Filesystem && P.Share) P.Filesystem.writeFile({ path: 'ounwan-broken.json', data: raw, directory: 'CACHE', encoding: 'utf8' }).then(r => P.Share.share({ url: r.uri, title: '오운완 손상된 기록' })).catch(() => {}); else saveBlob(raw, 'application/json', 'ounwan-broken.json'); },
   'reset': () => askConfirm('모든 운동·식단·인바디 기록을 지울까요? 되돌릴 수 없어요. 먼저 백업을 권해요.', '전부 초기화', () => {
     DB = DEFAULTS(); PHOTOS = {}; save(); savePhotos(); closeSheet(); render(); toast('초기화했어요');
   }),
@@ -5586,6 +5595,7 @@ function reclassifyCustom() {
 
 load();
 protectStorage();
+if (LOAD_BROKEN) setTimeout(() => openSheet('저장된 기록을 못 읽었어요', '복구', `<div class="small">기록 파일이 손상돼서 열 수 없었어요. 원본은 지우지 않고 따로 보관해 뒀어요.</div><div class="small muted" style="margin-top:8px">백업 파일이 있으면 설정 → 백업 가져오기로 되돌리세요. 없으면 원본을 파일로 받아 두세요(개발자에게 보내면 살릴 수 있어요).</div><button class="btn primary block" style="margin-top:12px" data-act="import">백업 가져오기</button><button class="btn block" style="margin-top:8px" data-act="broken-save">손상된 원본 파일로 받기</button>`, { kind: 'broken' }), 500);
 reclassifyCustom();
 if (DB.timer.endAt && Date.now() - DB.timer.endAt > 10 * 60 * 1000) { DB.timer.endAt = null; save(); }
 applyTheme();
