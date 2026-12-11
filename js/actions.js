@@ -187,6 +187,7 @@ const ACT = {
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
   'hc-export': () => hcExport(),
   'hc-runs': () => hcSyncRuns(true),
+  'hc-diag': () => hcDiag(),
   'app-update': async () => {
     if (!state.upd || state.updBusy) return;
     if (P.WearBridge.selfUpdate == null) return;

@@ -275,6 +275,28 @@ if (P.WearBridge) {
   try { P.WearBridge.addListener('updProgress', d => { state.updBusy = `받는 중 ${d.pct}%`; const b = document.querySelector('[data-act="app-update"]'); if (b) b.textContent = state.updBusy; }); } catch (e) {}
 }
 /* raw Health Connect data for the last 7 days, to see what the watch actually sends before building imports on it */
+/* what Health Connect actually hands us, in plain words: so "0 steps" can be told apart as
+   no permission / Samsung not writing to Health Connect / something on our side */
+async function hcDiag() {
+  const el = document.getElementById('hc-diag'); if (!el) return;
+  if (!hcOn()) { el.innerHTML = '건강 데이터가 연결돼 있지 않아요. 위의 연결하기를 먼저 눌러 주세요.'; return; }
+  el.innerHTML = '확인하는 중…';
+  const L = [], now = Date.now(), mid = fromKey(today()).getTime(), iso = t => new Date(t).toISOString();
+  try { const a = await P.Health.checkAuthorization({ read: ['steps', 'workouts', 'heartRate'] }); const yes = (a && a.readAuthorized) || [];
+    L.push(`권한: 걸음 ${yes.includes('steps') ? '허용' : '<b>없음</b>'} · 운동 ${yes.includes('workouts') ? '허용' : '<b>없음</b>'} · 심박 ${yes.includes('heartRate') ? '허용' : '<b>없음</b>'}`);
+    if (DB.settings.hc) { const ok = new Set(DB.settings.hc.ok || []); ['steps', 'workouts', 'heartRate'].forEach(t => yes.includes(t) ? ok.add(t) : ok.delete(t)); DB.settings.hc.ok = [...ok]; save(); }
+  } catch (e) { L.push(`권한 확인 실패: ${esc(String(e && e.message || e))}`); }
+  try { const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), bucket: 'day', aggregation: 'sum' }); const v = ((r && r.samples) || []).reduce((x, y) => x + (+((y.values || {}).sum ?? y.value) || 0), 0); L.push(`오늘 걸음 합계(Health Connect): <b>${fmtInt(Math.round(v))}</b>`); }
+  catch (e) { L.push(`오늘 걸음 합계: 실패 (${esc(String(e && e.message || e))})`); }
+  try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: iso(now - 7 * 864e5), endDate: iso(now), limit: 20000, ascending: true }); const S = (r && r.samples) || [], by = {};
+    for (const x of S) { const k = x.sourceName || x.sourceId || '알 수 없음'; by[k] = (by[k] || 0) + 1; }
+    L.push(`최근 7일 걸음 기록: ${S.length}개${S.length ? ` — ${Object.entries(by).map(([k, n]) => `${esc(k)} ${n}개`).join(', ')}` : ''}`);
+    if (S.length) L.push(`마지막 기록: ${esc(new Date(Date.parse(S[S.length - 1].endDate || S[S.length - 1].startDate)).toLocaleString('ko-KR'))}`);
+  } catch (e) { L.push(`걸음 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
+  try { const w = await P.Health.queryWorkouts({ startDate: iso(now - 30 * 864e5), endDate: iso(now), limit: 200 }); const W = (w && w.workouts) || []; L.push(`최근 30일 운동 기록: ${W.length}개${W.length ? ` (${[...new Set(W.map(x => x.workoutType))].slice(0, 5).join(', ')})` : ''}`); }
+  catch (e) { L.push(`운동 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
+  el.innerHTML = L.map(x => `<div>${x}</div>`).join('') + '<div class="muted" style="margin-top:6px">기록이 0개면 삼성 헬스가 Health Connect에 안 넘기는 거예요: 삼성 헬스 → ⋮ → 설정 → Health Connect에서 걸음 수·운동을 켜 주세요.</div>';
+}
 async function hcExport() {
   if (!hcOn()) { toast('먼저 연결하기로 건강 데이터를 연결해 주세요'); return; }
   toast('최근 7일 건강 데이터를 모으는 중…');
@@ -304,7 +326,7 @@ function watchSettingsHtml() {
     <div class="grid2" style="margin-bottom:10px"><button class="btn sm" data-act="wear-test">알림 시험 보내기</button><button class="btn sm" data-act="upd-check">앱 업데이트 확인</button></div>
     <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
-    ${on ? '<button class="btn sm block" style="margin-top:8px" data-act="hc-runs">삼성 헬스 운동 지금 불러오기</button><div class="small muted" style="margin-top:4px">삼성 헬스로 기록한 러닝·자전거·등산(워치든 폰이든)과 워치로 잰 걷기가 달력에 자동으로 들어가요 (앱을 열 때). 안 들어오면 삼성 헬스 → 설정 → Health Connect에서 운동 동기화를 켜 주세요.</div><button class="btn sm block" style="margin-top:8px" data-act="hc-export">건강 데이터 내보내기 (최근 7일, 확인용)</button><button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
+    ${on ? '<button class="btn sm block" style="margin-top:8px" data-act="hc-diag">걸음·운동이 안 들어올 때: 연결 상태 확인</button><div id="hc-diag" class="small" style="margin-top:6px;line-height:1.6"></div><button class="btn sm block" style="margin-top:8px" data-act="hc-runs">삼성 헬스 운동 지금 불러오기</button><div class="small muted" style="margin-top:4px">삼성 헬스로 기록한 러닝·자전거·등산(워치든 폰이든)과 워치로 잰 걷기가 달력에 자동으로 들어가요 (앱을 열 때). 안 들어오면 삼성 헬스 → 설정 → Health Connect에서 운동 동기화를 켜 주세요.</div><button class="btn sm block" style="margin-top:8px" data-act="hc-export">건강 데이터 내보내기 (최근 7일, 확인용)</button><button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
 }
 
 
