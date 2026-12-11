@@ -160,26 +160,31 @@ async function hcSyncSteps(from, to) {
       for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3), hi = Math.min(t1, (h + 1) * 3600e3); if (hi <= lo) continue; const o = hr[h] || (hr[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); }
     }
     by[k] = Object.values(hr).reduce((sum, o) => sum + Math.max(...Object.values(o)), 0);
+    // walked minutes that day: minutes with 40+ steps, from records short enough to say which minute
+    const per = {};
+    for (const x of S) {
+      const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 60000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = `${x.sourceId || ''}|${x.deviceType || ''}|${x.sourceName || ''}`;
+      const m0 = Math.floor(t0 / 60000), m1 = Math.max(m0 + 1, Math.ceil(t1 / 60000)); if (m1 - m0 > 10) continue;
+      for (let m = m0; m < m1; m++) { const o = per[m] || (per[m] = {}); o[dev] = (o[dev] || 0) + n / (m1 - m0); }
+    }
+    const am = Object.values(per).filter(o => Math.max(...Object.values(o)) >= 40).length;
+    if (am > 0) day(k).amin = am; else if (DB.days[k]) delete DB.days[k].amin;
+    // distance that day, merged the same way as steps (phone and watch both log it)
+    if (ok.includes('distance')) try {
+      const r = await P.Health.readSamples({ dataType: 'distance', startDate: new Date(a).toISOString(), endDate: new Date(b).toISOString(), limit: 20000, ascending: true }); let D = (r && r.samples) || [];
+      const ds = D.filter(x => /shealth|samsung/i.test(`${x.sourceId || ''} ${x.sourceName || ''}`)); if (ds.length) D = ds;
+      const dh = {};
+      for (const x of D) { const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = `${x.sourceId || ''}|${x.deviceType || ''}|${x.sourceName || ''}`;
+        for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3), hi = Math.min(t1, (h + 1) * 3600e3); if (hi <= lo) continue; const o = dh[h] || (dh[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); } }
+      const m = Object.values(dh).reduce((sum, o) => sum + Math.max(...Object.values(o)), 0); // metres
+      if (m >= 50) day(k).dkm = Math.round(m / 10) / 100; else if (DB.days[k]) delete DB.days[k].dkm;
+    } catch (e) {}
   }
   if (!got) try { // couldn't read the records: Health Connect's total is the next best
     const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
     for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); }
   } catch (e) { return; }
   for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
-  // active minutes, estimated: Samsung Health's 활동 시간 isn't in Health Connect, so count the minutes today
-  // in which you took 40+ steps (walking pace), from the raw step records
-  try {
-    const t0 = fromKey(today()).getTime(), r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(t0).toISOString(), endDate: new Date(to).toISOString(), limit: 20000, ascending: true });
-    const per = {}; // minute -> source -> steps
-    for (const x of (r && r.samples) || []) {
-      const a = Date.parse(x.startDate), b = Math.max(a + 60000, Date.parse(x.endDate) || a), n = +x.value || 0, src = (x.sourceId || '') + '|' + (x.deviceType || '');
-      const m0 = Math.floor(a / 60000), m1 = Math.max(m0 + 1, Math.ceil(b / 60000)), each = n / (m1 - m0);
-      if (m1 - m0 > 10) continue; // a 1-hour total can't say which minutes you walked
-      for (let m = m0; m < m1; m++) { const o = per[m] || (per[m] = {}); o[src] = (o[src] || 0) + each; }
-    }
-    const mins = Object.values(per).filter(o => Math.max(...Object.values(o)) >= 40).length;
-    const d = day(today()); if (mins > 0) d.amin = mins; else delete d.amin;
-  } catch (e) {}
   // active calories per day, as Samsung Health counts them (walking included): the number its 활동 칼로리 shows
   if (ok.includes('calories')) try {
     const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });

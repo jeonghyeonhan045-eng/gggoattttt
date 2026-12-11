@@ -230,7 +230,14 @@ function openDaySheet(k, keep) {
       <button class="btn block" style="margin-top:8px" data-act="fin-open-k" data-k="${k}">이날 피드백 보기</button>`;
   }
   { const car = sets.filter(isCardioSet), km = car.reduce((a, s) => a + (+s.km || 0), 0), mn = car.reduce((a, s) => a + (+s.mins || 0), 0);
-    if (car.length || d.steps) h += `<div class="infobox" style="margin-top:10px"><div class="k">유산소${d.steps ? ' · 걸음' : ''}</div>${[car.length ? `${trimNum(mn)}분${km ? ` · ${trimNum(r1(km))}km` : ''}` : '', d.steps ? `${fmtInt(d.steps)}걸음` : ''].filter(Boolean).join(' · ')}</div>`; }
+    // that day's activity, the way a health app shows it: steps, active time, active calories, distance
+    const strMin = (() => { try { return dayExercise(k, bodyEnergy().bw).strMin; } catch (e) { return 0; } })();
+    const actMin = Math.round(strMin + Math.max(mn, d.amin || 0)), kc = Math.max(d.akcal || 0, (() => { try { return dayExercise(k, bodyEnergy().bw).total; } catch (e) { return 0; } })());
+    if (d.steps || d.amin || d.akcal || car.length) h += `<div class="dayact"><div class="da-h">이날 활동</div>
+      <div class="da-tiles"><div class="st"><span>걸음 수</span><b class="num">${d.steps ? fmtInt(d.steps) : '–'}</b></div><div class="mn"><span>활동 시간</span><b class="num">${actMin || '–'}<small>${actMin ? '분' : ''}</small></b></div><div class="kc"><span>활동 칼로리</span><b class="num">${kc ? fmtInt(kc) : '–'}<small>${kc ? 'kcal' : ''}</small></b></div></div>
+      ${d.dkm || km ? `<div class="da-row"><span>이동한 거리</span><b class="num">${trimNum(Math.max(d.dkm || 0, r1(km)))} km</b></div>` : ''}
+      ${car.length ? `<div class="da-row"><span>유산소 기록</span><b>${trimNum(mn)}분${km ? ` · ${trimNum(r1(km))}km` : ''}</b></div>` : ''}
+      ${d.steps ? '<div class="da-note">걸음·칼로리는 삼성 헬스에서 · 활동 시간은 근력 운동 + 걸은 시간(분당 40걸음 이상)</div>' : ''}</div>`; }
   if (c.cond || c.sleep || c.sore) h += `<div class="infobox" style="margin-top:10px"><div class="k">컨디션</div>${[c.cond ? `컨디션 ${c.cond}/5` : '', c.sore ? `근육통 ${c.sore}/5` : '', c.sleep ? `수면 ${trimNum(c.sleep)}시간` : ''].filter(Boolean).join(' · ')}</div>`;
   if (order.length) {
     h += `<div class="sec-h"><h2 style="font-size: 15px">운동</h2><span class="aside">${sets.filter(s => !isCardioSet(s)).length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}</span></div>`;
