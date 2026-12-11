@@ -293,9 +293,21 @@ async function hcDiag() {
     L.push(`최근 7일 걸음 기록: ${S.length}개${S.length ? ` — ${Object.entries(by).map(([k, n]) => `${esc(k)} ${n}개`).join(', ')}` : ''}`);
     if (S.length) L.push(`마지막 기록: ${esc(new Date(Date.parse(S[S.length - 1].endDate || S[S.length - 1].startDate)).toLocaleString('ko-KR'))}`);
   } catch (e) { L.push(`걸음 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
-  try { const w = await P.Health.queryWorkouts({ startDate: iso(now - 30 * 864e5), endDate: iso(now), limit: 200 }); const W = (w && w.workouts) || []; L.push(`최근 30일 운동 기록: ${W.length}개${W.length ? ` (${[...new Set(W.map(x => x.workoutType))].slice(0, 5).join(', ')})` : ''}`); }
+  try { const r = await P.Health.readSamples({ dataType: 'heartRate', startDate: iso(now - 864e5), endDate: iso(now), limit: 5000 }); const H = (r && r.samples) || []; L.push(`최근 24시간 심박 기록: ${H.length}개${H.length ? ` (${esc([...new Set(H.map(x => x.sourceName || x.sourceId))].slice(0, 2).join(', '))})` : ''}`); } catch (e) { L.push('심박 읽기 실패'); }
+  try {
+    const w = await P.Health.queryWorkouts({ startDate: iso(now - 30 * 864e5), endDate: iso(now), limit: 200, ascending: false }); const W = (w && w.workouts) || [];
+    L.push(`최근 30일 운동 기록: ${W.length}개`);
+    const seen = new Set((DB.settings.hc || {}).seen || []), mine = new Set(allSets().map(x => x.hid).filter(Boolean));
+    // each session and what 오운완 does with it, newest first
+    for (const x of W.slice().sort((p, q) => Date.parse(q.startDate) - Date.parse(p.startDate)).slice(0, 10)) {
+      const a = Date.parse(x.startDate), b = Date.parse(x.endDate), mins = Math.round((x.duration > 0 ? x.duration : (b - a) / 1000) / 60), sp = HC_SPORT[x.workoutType], hid = x.platformId || `${x.workoutType}@${a}`;
+      const why = mine.has(hid) ? '<b style="color:var(--good)">달력에 있음</b>' : !sp ? '안 가져오는 종류' : seen.has(hid) ? '지웠거나 직접 적은 기록과 겹침' : (x.workoutType === 'walking' && mins < 10) || mins < 3 ? '너무 짧음' : x.workoutType === 'walking' ? '폰만 들고 걸은 걷기는 뺌 (워치로 쟀다면 불러오기를 눌러 보세요)' : '<b>아직 안 들어옴 — 불러오기를 눌러 보세요</b>';
+      const d = new Date(a);
+      L.push(`· ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${esc(sp ? sp[1] : x.workoutType)} ${mins}분${x.totalDistance > 0 ? ` ${trimNum(Math.round(x.totalDistance / 10) / 100)}km` : ''} <span class="muted">(${esc(x.sourceName || '?')})</span> → ${why}`);
+    }
+  }
   catch (e) { L.push(`운동 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
-  el.innerHTML = L.map(x => `<div>${x}</div>`).join('') + '<div class="muted" style="margin-top:6px">기록이 0개면 삼성 헬스가 Health Connect에 안 넘기는 거예요: 삼성 헬스 → ⋮ → 설정 → Health Connect에서 걸음 수·운동을 켜 주세요.</div>';
+  el.innerHTML = L.map(x => `<div>${x}</div>`).join('') + '<div class="muted" style="margin-top:6px">어느 항목이 0개면 삼성 헬스가 그걸 Health Connect에 안 넘기는 거예요: 삼성 헬스 → ⋮ → 설정 → Health Connect에서 걸음 수·운동·심박수를 켜 주세요.</div>';
 }
 async function hcExport() {
   if (!hcOn()) { toast('먼저 연결하기로 건강 데이터를 연결해 주세요'); return; }
