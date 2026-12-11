@@ -177,7 +177,11 @@ function finishHtml(k) {
   const sameAsToday = x => { const top = x.list.reduce((a, s) => setKg(s) > setKg(a) ? s : a, x.list[0]); return !x.next.next && Math.abs((+x.next.w || 0) - (+top.w || 0)) < 0.01 && +x.next.r === +top.r; };
   const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal' && !sameAsToday(x)).sort((a, b) => pri(a) - pri(b)).slice(0, 4);
   // one line under each target: today's reps and what moves the weight (the bold number already says what to do)
-  const nextWhy = x => { const e = eqById(x.eq) || x.list[0], reps = x.list.map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
+  const workOf = x => { const t = topOf(x.list); return x.list.filter(s => Math.abs(setKg(s) - t) < 0.01); };
+  const perSet = x => (x.next.kind === 'reps' || x.next.kind === 'hold') && !x.next.next && +x.next.r <= Math.max(...workOf(x).map(s => +s.r));
+  const nextTxt = x => `${sgTxt(x.next, x.u, eqById(x.eq) || x.list[0])}${perSet(x) ? '씩' : ''}`;
+  const nextWhy = x => { const e = eqById(x.eq) || x.list[0], wk = workOf(x), reps = (wk.length >= 2 ? wk : x.list).map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
+    if (perSet(x)) return `오늘 ${trimNum(r1(fromKg(topOf(x.list), x.u)))}${x.u} ${rr}회 · 모든 세트 ${x.next.r}회부터 맞추기, ${hi}회가 되면 무게 올림`;
     return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${x.next.r > hi ? hi + 2 : hi}회면 ${+x.next.w > 0 ? (isAssist(e) ? '보조를 줄여요' : '무게 올림') : '더 어렵게'}`; };
   const FK_ICON = { pr: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>', good: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', warn: '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
   const fkIcon = lv => `<svg class="fki ${lv}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${FK_ICON[lv] || FK_ICON.info}</svg>`;
@@ -191,8 +195,8 @@ function finishHtml(k) {
       <div class="fin-rank">${ranked.slice(0, 5).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]}</span>`).join('')}</div>` : ''}
     ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
     ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
-      <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(sgTxt(n0.next, n0.u, e0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
-      ${nRest.length ? `<div class="fin-next">${nRest.map(x => `<div class="fn"><span>${esc(x.name)}</span><b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b></div>`).join('')}</div>` : ''}` : ''}
+      <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(nextTxt(n0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
+      ${nRest.length ? `<div class="fin-next">${nRest.map(x => `<div class="fn"><span>${esc(x.name)}</span><b class="num">${esc(nextTxt(x))}</b></div>`).join('')}</div>` : ''}` : ''}
     ${R.str.length || carMin ? kcalLineHtml(k) : ''}
     ${R.str.length && hcOn() && !hsTop ? `<div id="watch-session" data-k="${k}" style="margin-top:6px"><div class="small muted">워치 심박 불러오는 중…</div></div>` : ''}`;
   const detail = `${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>측정</span><b>${hs.mins}분</b></div></div>` : '')(hrStats(k))}
@@ -1183,7 +1187,7 @@ function progressionHint(e, prev, u) {
   const asst = isAssist(e);
   const jump = isAssist(e) ? 0 : step / Math.max(wNow, 0.1);
   const wantUp = (minR >= hi && (rir == null || rir >= 1)) || (rir != null && rir >= 2.5 && minR >= lo);
-  if (wantUp && (jump <= 0.1 || minR >= hi + 2)) { // a big jump (light dumbbells: 8 → 10 kg is +25%) waits for two reps past the top
+  if (wantUp && (jump <= 0.15 || minR >= hi + 2)) { // a big jump (light dumbbells: 8 → 10 kg is +25%) waits for two reps past the top
     if (asst) return { kind: 'up', w: Math.max(0, r1(wNow - step)), r: lo, why: `모든 세트 ${minR}회 — 보조를 ${trimNum(step)}${u} 줄여서(더 어렵게) ${lo}회부터 다시 쌓으세요.` };
     return { kind: 'up', w: r1(wNow + step), r: lo, why: rir != null && rir >= 2.5 && minR < hi ? `지난번 평균 RIR ${r1(rir)} — 여유가 있었어요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` : `지난번 ${work.length}세트 모두 ${minR}회 — ${lo}–${hi}회 범위 꼭대기예요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` };
   }

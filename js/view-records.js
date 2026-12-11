@@ -168,9 +168,9 @@ function viewRecords() {
     h += `<div class="calday ${k === t ? 'today' : ''} ${k > t ? 'future' : ''} ${lv ? 'lv' + lv : ''}" data-act="day-open" data-k="${k}" aria-label="${m}월 ${dd}일${mus.length ? ` ${mus.join(', ')} ${n}세트` : ''}">
       <span class="dn">${dd}</span>${pr ? '<span class="prd">PR</span>' : ''}${SHOW_DIET && (d.meals || []).length ? '<span class="meal" title="식단 기록"></span>' : ''}
       ${mus.slice(0, 2).map(mtag).join('')}${mus.length > 2 ? `<span class="more">+${mus.length - 2}</span>` : ''}
-      ${n || car ? `<span class="cn num">${n ? n : carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</span>` : ''}</div>`;
+      ${n || car ? `<span class="cn num">${n ? `${car ? `<i class="ck">${carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</i>` : ''}${n}` : carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</span>` : ''}</div>`;
   }
-  h += `</div><div class="legend"><span class="lvkey">숫자 = 세트 · 적음 <i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 많음</span><span><b class="prd">PR</b> 최고 기록 나온 날</span>${SHOW_DIET ? '<span><span class="dot"></span>식단 기록 있음</span>' : ''}<span>근력 없는 날은 유산소 거리(k=km)나 분</span><span>날짜를 누르면 그날 요약</span></div></section>`;
+  h += `</div><div class="legend"><span class="lvkey">숫자 = 세트 · 적음 <i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 많음</span><span><b class="prd">PR</b> 최고 기록 나온 날</span>${SHOW_DIET ? '<span><span class="dot"></span>식단 기록 있음</span>' : ''}<span><i class="ck">5k</i> 유산소 거리(km)·분 — 근력 없는 날은 숫자 자리에</span><span>날짜를 누르면 그날 요약</span></div></section>`;
   // the month by muscle: direct sets, compared with the same days of last month
   {
     const a = mk(1), b = mk(days) < t ? mk(days) : t;
