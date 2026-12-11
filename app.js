@@ -365,6 +365,10 @@ async function hcSession(k) {
   const w = sessionWindow(k); if (!w || !hcOn()) return null;
   const [hr, cal] = await Promise.all([hcRead('heartRate', w[0], w[1], 5000), hcRead('calories', w[0], w[1], 2000)]);
   const bpm = hr.map(x => +x.value).filter(v => v > 30 && v < 230);
+  // Samsung's own calorie records cover whatever chunk it happened to write (36 kcal next to a 469 kcal estimate),
+  // so they aren't shown; the heart rate is folded into the day's log and the one heart-rate formula (hrStats) does the rest
+  const pts = hr.map(x => [Date.parse(x.startDate), +x.value]).filter(([t, v]) => t && v > 30 && v < 230);
+  if (pts.length >= 6) { const dd = day(k); dd.hr = dd.hr || []; const seen = new Set(dd.hr.map(x => x[0])); let add = 0; for (const x of pts) if (!seen.has(x[0])) { dd.hr.push(x); add++; } if (add) { save(); bump(); } }
   if (!bpm.length && !cal.length) return null;
   const out = { avgHr: bpm.length ? Math.round(bpm.reduce((a, b) => a + b, 0) / bpm.length) : null, maxHr: bpm.length ? Math.max(...bpm) : null, kcal: cal.length ? Math.round(cal.reduce((a, x) => a + (+x.value || 0), 0)) : null, n: bpm.length };
   if (k !== today()) { day(k).watch = out; save(); } // a finished day doesn't change: keep it
@@ -394,7 +398,9 @@ async function fillWatch() {
   const box = document.getElementById('watch-morning');
   if (box && k === today()) { const m = await hcMorning(k); if (document.getElementById('watch-morning')) document.getElementById('watch-morning').innerHTML = morningLine(m); }
   const fb = document.getElementById('watch-session');
-  if (fb) { const w = await hcSession(fb.dataset.k); const el = document.getElementById('watch-session'); if (el) el.innerHTML = w ? `<div class="watchcard"><div><span>평균 심박</span><b>${w.avgHr ?? '–'}</b></div><div><span>최고 심박</span><b>${w.maxHr ?? '–'}</b></div><div><span>워치 칼로리</span><b>${w.kcal ?? '–'}</b></div></div><div class="small muted" style="margin-top:4px">갤럭시 워치 기록 · 운동한 시간대만</div>` : `<div class="small muted">이 시간대 워치 기록이 없어요. 운동할 때 워치를 차고 있었는지, 삼성 헬스 동기화가 끝났는지 확인해 주세요.</div>`; }
+  if (fb) { const w = await hcSession(fb.dataset.k); const el = document.getElementById('watch-session'); if (!el) return;
+    if (hrStats(fb.dataset.k)) { if (state.sheet && state.sheet.kind === 'finish') setSheetBody(finishHtml(state.sheet.k), true); return; } // heart rate arrived: redraw with it
+    el.innerHTML = w && w.avgHr ? `<div class="small muted">워치 심박 평균 ${w.avgHr} · 최고 ${w.maxHr} (기록이 적어 칼로리 계산엔 안 썼어요)</div>` : `<div class="small muted">이 시간대 워치 심박 기록이 없어요. 칼로리는 운동 시간·체중으로 추정했어요.</div>`; }
   if (k === today() && DB.settings.hc && DB.settings.hc.ok && DB.settings.hc.ok.includes('weight')) {
     const d = dayRO(k), ws = await hcRead('weight', Date.parse(k + 'T00:00:00'), Date.now(), 5);
     if (ws.length && !(d.check || {}).bw) { const c = (day(k).check = day(k).check || {}); c.bw = r1(+ws[ws.length - 1].value); save(); }
@@ -407,7 +413,7 @@ function wearState() {
   const F = state.fx, open = !!(state.sheet && state.sheet.kind === 'focus' && F);
   // the set table (자세히 기록) drives the notification too: its first open row is the next set
   const S = state.sheet;
-  if (!open && S && S.kind === 'set' && state.date === today() && S.rows && S.rows.length) {
+  if (!open && S && S.kind === 'set' && isLive(state.date) && S.rows && S.rows.length) {
     const e = S.e || eqOrRecord(S.eq) || {}, done = (dayRO(state.date).sets || []).filter(s => s.eq === S.eq).length, row = S.rows[0];
     return { active: true, finished: false, id: S.eq, name: e.name || '', set: done, target: done + S.rows.length, w: +row.w || 0, r: +row.r || 10, u: S.u,
       step: (DB.eqStep || {})[S.eq + S.u] || (S.u === 'lb' ? 5 : /덤벨/.test(e.name || '') ? 2 : 2.5), rest: restFor(S.eq), noRestAfter: false, ss: '',
@@ -415,10 +421,10 @@ function wearState() {
       nextLine: S.rows[1] ? `${done + 2}/${done + S.rows.length}세트 ${trimNum(+S.rows[1].w || 0)}${S.u} × ${S.rows[1].r}` : '' };
   }
   // nothing open but a rest is running: keep the card (rest left, +15 / 휴식 끝, 세트 완료 repeats the last set)
-  if (!open && state.date === today() && DB.timer.endAt > Date.now()) {
-    const ls = (dayRO(today()).sets || []).filter(x => !isCardioSet(x)).pop();
+  if (!open && isLive(state.date) && DB.timer.endAt > Date.now()) {
+    const ls = (dayRO(state.date).sets || []).filter(x => !isCardioSet(x)).pop();
     if (ls) {
-      const n = dayRO(today()).sets.filter(x => x.eq === ls.eq).length, u = ls.u || 'kg';
+      const n = dayRO(state.date).sets.filter(x => x.eq === ls.eq).length, u = ls.u || 'kg';
       return { active: true, finished: false, id: ls.eq, name: ls.name || '', set: n, target: n + 1, w: +ls.w || 0, r: +ls.r || 10, u, step: u === 'lb' ? 5 : 2.5, rest: 0, noRestAfter: false, ss: '', start: Date.now(), kcal: 0, restEnd: DB.timer.endAt, restCleared: false, nextLine: '', loose: true };
     }
   }
@@ -450,6 +456,10 @@ function wearAction(json) {
   if (!a || !a.a) return;
   if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
   if (a.id === 'test') { toast('시험 알림이라 기록하지 않았어요 — 운동 모드에서 뜨는 알림으로 해 보세요'); return; }
+  if (a.ts && Date.now() - a.ts > 30 * 60e3) { toast('오래전에 누른 워치 버튼이라 기록하지 않았어요'); return; }
+  state.liveTap = true; try { wearAct(a); } finally { state.liveTap = false; }
+}
+function wearAct(a) {
   const S = state.sheet;
   if (S && S.kind === 'set' && S.rows && S.rows.length && (!a.id || a.id === S.eq)) {
     if (a.a === 'done') { if (a.w != null) S.rows[0].w = +a.w; if (a.r != null) S.rows[0].r = +a.r; state.lastSetAt = 0; ACT['row-check']({ dataset: { i: '0' } }); }
@@ -460,9 +470,9 @@ function wearAction(json) {
     wearPush(); return;
   }
   // no workout screen open: 세트 완료 logs the same set again on that exercise, rest buttons just work the timer
-  if (!(state.sheet && state.sheet.kind === 'focus') && !fxList().length) {
+  if (!(state.sheet && state.sheet.kind === 'focus')) {
     const e = a.id && eqOrRecord(a.id);
-    if (a.a === 'done' && e) { state.date = today(); state.lastSetAt = 0; addStrengthSet(e, +a.w || 0, unitFor(e.id), +a.r || 10, null); render(); }
+    if (a.a === 'done' && e) { state.date = liveDay(); state.lastSetAt = 0; addStrengthSet(e, +a.w || 0, unitFor(e.id), +a.r || 10, null); render(); }
     else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
     else if (a.a === 'restMore') timerStart(15);
     else if (a.a === 'restStop') timerStop();
@@ -471,9 +481,12 @@ function wearAction(json) {
   if (!(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); openFocus(); }
   const F = state.fx; if (!F) return;
   if (a.a === 'done') {
-    const L = fxList(), i = a.id ? L.indexOf(a.id) : F.i; if (i >= 0) F.i = i;
+    const L = fxList(), i = a.id ? L.indexOf(a.id) : F.i;
+    const ex = a.id && i < 0 && eqOrRecord(a.id);
+    if (ex) { state.lastSetAt = 0; addStrengthSet(ex, +a.w || 0, unitFor(ex.id), +a.r || 10, null); fxRender(); wearPush(); return; } // a tap from an older card: log it on its own exercise
+    if (i >= 0) F.i = i;
     if (a.w != null) F.w = +a.w; if (a.r != null) F.r = +a.r;
-    state.lastSetAt = 0; ACT['fx-done']();
+    state.lastSetAt = 0; ACT['fx-done'](null, { zeroOk: 1 });
   } else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
   else if (a.a === 'restMore') timerStart(15);
   else if (a.a === 'restStop') timerStop();
@@ -658,7 +671,7 @@ function renderTimer() {
    6. UI infrastructure
    ===================================================================== */
 const state = {
-  tab: 'workout', date: today(),
+  tab: 'workout', date: today(), zeroOk: {}, liveTap: false,
   eqView: 'move', eqM: '전체', eqQ: '',
   calM: today().slice(0, 7), statP: '28', checkOpen: false,
   sheet: null,
@@ -1030,7 +1043,7 @@ function finishHtml(k) {
     const kind = (() => { const has = m => R.groups.includes(m); const up = ['가슴', '어깨', '팔', '등'].filter(has).length;
       if (has('다리') && up >= 2) return '전신'; if (has('다리')) return '하체'; if (has('가슴') && !has('등')) return '밀기(가슴·어깨·삼두)'; if (has('등') && !has('가슴')) return '당기기(등·이두)'; return '상체'; })();
     const assist = ranked.filter(([r]) => ASSIST_REG.has(r)).map(([r]) => REGIONS[r]);
-    fb.push(['good', `오늘은 ${kind} 운동 · ${dirG}세트`, `가장 많이 쓴 곳은 ${jo(`${main.join(', ') || REGIONS[ranked[0][0]]}${also.length ? `, 같이 쓴 곳은 ${also.join(', ')}` : ''}`, '이에요', '예요')}.${assist.length ? ` ${assist.join('·')}도 협응근으로 같이 쓰였어요.` : ''} 위 그림에서 진할수록 많이 쓴 곳이에요.`]);
+    fb.push(['good', `오늘은 ${kind} 운동 · ${dirG}세트`, `가장 많이 쓴 곳은 ${jo(`${main.join(', ') || REGIONS[ranked[0][0]]}${also.length ? `, 같이 쓴 곳은 ${also.join(', ')}` : ''}`, '이에요', '예요')}.${assist.length ? ` ${assist.join('·')}도 협응근으로 같이 쓰였어요.` : ''}`]);
   }
   if (R.prs.length) fb.push(['good', `PR ${R.prs.length}개`, `${[...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 3).join(', ')}에서 최고 기록을 넘었어요.`]);
   const up = R.cmp.filter(x => x.st === 'up'), dn = R.cmp.filter(x => x.st === 'down'), same = R.cmp.filter(x => x.st === 'same'), nw = R.cmp.filter(x => x.st === 'new');
@@ -1038,7 +1051,7 @@ function finishHtml(k) {
     const lv = dn.length > up.length ? 'warn' : up.length ? 'good' : 'info';
     fb.push([lv, `지난번보다 ↑${up.length} · =${same.length} · ↓${dn.length}`, dn.length > up.length
       ? `${jo(dn.slice(0, 2).map(x => x.name).join(', '), '이', '가')} 지난번보다 낮았어요(추정 최대 기준). 하루 이틀은 흔한 일이에요. 2주 넘게 이어지면 잠·식사·볼륨을 점검하세요. 종목별 숫자는 아래에 있어요.`
-      : up.length ? `${jo(up.slice(0, 2).map(x => x.name).join(', '), '이', '가')} 지난번보다 올랐어요. 근육이 늘고 있다는 가장 확실한 신호예요. 종목별 숫자는 아래에 있어요.`
+      : up.length ? `${jo(up.slice(0, 2).map(x => x.name).join(', '), '이', '가')} 지난번보다 올랐어요(추정 최대 기준).`
       : '지난번과 비슷하게 했어요. 아래 종목별 "다음번"대로 한 칸씩 올려보세요.']);
   }
   if (nw.length) fb.push(['info', `처음 한 종목 ${nw.length}개`, `${nw.slice(0, 3).map(x => x.name).join(', ')} — 오늘 기록이 다음번 비교 기준이 돼요.`]);
@@ -1054,7 +1067,6 @@ function finishHtml(k) {
     const rr = Math.round(R.rest / 5) * 5, rs = rr >= 60 ? `${Math.floor(rr / 60)}분${rr % 60 ? ` ${rr % 60}초` : ''}` : `${rr}초`, big = R.str.some(s => ['스쿼트', '데드리프트', '벤치프레스', '레그 프레스', '로우', '숄더 프레스'].includes(s.type));
     if (R.rest < 75 && big && goalKey() !== 'health') fb.push(['info', `세트 사이 휴식 평균 ${rs}`, '휴식 길이 자체가 근육 성장에 주는 차이는 크지 않아요. 다만 스쿼트·벤치·로우처럼 무거운 종목은 짧게 쉬면 다음 세트 횟수가 떨어지니, 횟수가 많이 줄면 2분 정도 쉬어보세요.', 'ACSM 2026 · Singer 2024']);
     else if (R.rest > 240) fb.push(['info', `세트 사이 휴식 평균 ${rs}`, '충분히 쉬었어요. 시간이 부족한 날엔 보조 종목만 1–2분으로 줄여도 효과 차이는 작아요.', 'Singer 2024']);
-    else fb.push(['good', `세트 사이 휴식 평균 ${rs}`, '근성장에 무난한 범위예요(1분 이상이면 충분하고, 큰 운동은 2–3분).', 'Singer 2024']);
   }
   if (R.mins && R.mins > 100 && R.str.length) fb.push(['info', `운동 시간 ${R.mins}분`, '세트 사이 휴식이 길었거나 종목이 많았어요. 시간이 부족하면 보조 종목을 줄이고 메인 종목에 집중하세요.']);
   const gk = goalKey();
@@ -1062,24 +1074,47 @@ function finishHtml(k) {
   if ((gk === 'health' || goalBase(gk) === 'cut') && !R.car.length) fb.push(['info', '유산소 없음', '목표에 맞게 걷기·사이클을 20–30분 더하면 주 150분 권장량을 채우기 쉬워요.']);
   const carMin = R.car.reduce((a, s) => a + (+s.mins || 0), 0);
   if (carMin) { const wkCar = R.wkCar; fb.push([wkCar >= 150 ? 'good' : 'info', `유산소 ${trimNum(carMin)}분 · 최근 7일 ${trimNum(wkCar)}분`, wkCar >= 150 ? '건강 권장량(주 150–300분)을 채웠어요.' : `건강 권장량은 주 150–300분이에요. ${trimNum(150 - wkCar)}분 남았어요.`, 'WHO 2020']); }
-  const tiles = R.str.length ? [[R.mins ? `${R.minsEst ? '약 ' : ''}${R.mins}분` : '–', '운동 시간'], [`${R.str.length}`, '세트'], [R.vol ? fmtInt(R.vol) : '–', '볼륨 kg'], [fmtInt(R.ex.total), 'kcal 소모']]
-    : [[`${trimNum(carMin)}분`, '유산소'], [`${R.car.length}`, '종목'], [fmtInt(R.ex.carK), 'kcal 소모'], [fmtInt(R.ex.total), '총 소모']];
-  return `<div class="tiles fin-tiles">${tiles.map(([v, l]) => `<div class="tile"><div class="k">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
-    ${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>심박 기준 칼로리</span><b>${hs.kcal}</b></div></div><div class="small muted" style="margin-top:4px">오운완 워치 앱 · ${hs.mins}분 측정. 심박으로 계산한 대략값이에요.</div>` : '')(hrStats(k))}
-    ${R.str.length && hcOn() && !hrStats(k) ? `<div id="watch-session" data-k="${k}" style="margin-top:10px"><div class="small muted">워치 기록 불러오는 중…</div></div>` : ''}
-    ${R.str.length ? kcalLineHtml(k) : ''}
-    ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
+  // the top of the sheet answers three things only, and only when there's something to say:
+  // what stood out today, what to do next time, and one honest calorie number. The rest sits under 상세 분석.
+  const kindT = R.str.length ? (fb[0] ? fb[0][1].replace(/^오늘은 /, '').split(' · ')[0] : '운동') : '유산소';
+  const head = R.str.length ? `${R.str.length}세트${R.mins ? ` · ${R.minsEst ? '약 ' : ''}${R.mins}분` : ''}${R.prs.length ? ` · PR ${R.prs.length}개` : ''}` : `${trimNum(carMin)}분`;
+  const topOf = l => Math.max(...l.map(setKg));
+  const key = [];
+  for (const nm of [...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 2)) key.push(['good', `${nm} 최고 기록`]);
+  for (const x of R.cmp) { if (key.length >= 3) break; if (!x.prev || R.prs.some(s => s.eq === x.eq)) continue;
+    const a = topOf(x.prev.sets), b = topOf(x.list), u = x.u;
+    if (b > a + 0.01) key.push(['good', `${x.name} 무게 ${trimNum(r1(fromKg(a, u)))} → ${trimNum(r1(fromKg(b, u)))}${u}`]);
+    else if (x.st === 'down') key.push(['warn', `${x.name} 지난번보다 ${Math.abs(Math.round(x.pct * 100))}% 낮음`]); }
+  const lowV = R.groups.map(m => { const v = R.wk.vol[m], [lo] = volRange(m); return { m, v, lo }; }).filter(x => x.v < x.lo - 2);
+  if (key.length < 3 && lowV.length) key.push(['info', `이번 주 ${lowV.map(x => mName(x.m)).join('·')} ${r1(lowV[0].lo - lowV[0].v)}세트 더 하면 충분`]);
+  if (key.length < 3 && R.rest != null && R.str.length >= 6 && (R.rest > 240 || R.rest < 60)) key.push(['info', `세트 사이 평균 ${Math.round(R.rest / 60 * 10) / 10}분 쉬었어요 — 평소보다 ${R.rest > 240 ? '길어요' : '짧아요'}`]);
+  // next time: only exercises whose numbers change (up, or reps to aim for), weight first
+  const pri = x => x.next.kind === 'up' || x.next.next ? 0 : x.next.kind === 'hold' ? 1 : 2;
+  const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal').sort((a, b) => pri(a) - pri(b)).slice(0, 4);
+  // one line under each target: today's reps and what moves the weight (the bold number already says what to do)
+  const nextWhy = x => { const e = eqById(x.eq) || x.list[0], reps = x.list.map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
+    return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${hi}회면 무게 올림`; };
+  const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-sub">${esc(head)}</div></div>
+    ${key.length ? `<div class="fin-key">${key.map(([lv, t]) => `<div class="fk ${lv}">${esc(t)}</div>`).join('')}</div>` : `<div class="fin-key"><div class="fk info">지난번과 비슷하게 마무리했어요</div></div>`}
+    ${nexts.length ? `<div class="sec-h" style="margin-top:14px"><h2 style="font-size: 15px">다음 운동 목표</h2></div>
+      <div class="fin-next">${nexts.map(x => `<div class="fn"><b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b><span>${esc(x.name)}</span><div class="small muted">${esc(nextWhy(x))}</div></div>`).join('')}</div>` : ''}
+    ${R.str.length || carMin ? kcalLineHtml(k) : ''}
+    ${R.str.length && hcOn() && !hrStats(k) ? `<div id="watch-session" data-k="${k}" style="margin-top:6px"><div class="small muted">워치 심박 불러오는 중…</div></div>` : ''}`;
+  const detail = `${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>측정</span><b>${hs.mins}분</b></div></div>` : '')(hrStats(k))}
     ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 쓴 부위</h2><span class="aside">진할수록 많이</span></div>
       <div class="bodymaps fin-maps">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
       <div class="fin-rank">${ranked.slice(0, 6).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]} <i>${r1(v)}</i></span>`).join('')}</div>` : ''}
-    ${fb.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">피드백</h2></div>
-      ${fb.map(([lv, t, dd, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(dd)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}` : ''}
     ${R.cmp.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">종목별</h2><span class="aside">오늘 · 지난번 · 다음번</span></div>
       ${R.cmp.map(x => { const txt = l => { const w = l.map(s => fmtSetW(s)), same = w.every(v => v === w[0]); return same ? `${w[0]} × ${l.map(s => s.r).join('·')}` : l.map(s => fmtSetFull(s)).join(' / '); };
-        const tag = x.st === 'up' ? `<span class="status good">↑ +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
+        const tag = x.st === 'up' ? `<span class="status good">↑ 추정 최대 +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ 추정 최대 ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
         return `<div class="fin-ex"><div class="nm">${esc(x.name)} ${tag}</div>
           <div class="d">오늘 ${esc(txt(x.list))}${x.prev ? `<br><span class="muted">지난번 ${esc(txt(x.prev.sets))} · ${esc(shortDate(x.prev.date))}</span>` : ''}</div>
           ${x.next ? `<div class="nx">다음번 <b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b> — ${esc(x.next.why.replace(/^지난번/, '오늘').replace('(지난번 ', '(오늘 '))}</div>` : ''}</div>`; }).join('')}` : ''}
+    ${fb.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">분석</h2></div>
+      ${fb.map(([lv, t, dd, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(dd)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}` : ''}`;
+  return `${topHtml}
+    <details class="fold fin-more"${state.finOpen ? ' open' : ''}><summary>상세 분석 · 부위·종목별·볼륨</summary>${detail}</details>
+    ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
     <div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 컨디션</h2><span class="aside">디로딩 판단에 쓰여요 · 선택</span></div>
     <div class="scale">${[1, 2, 3, 4, 5].map(n => `<button class="${c.cond === n ? 'on' : ''}" data-act="fin-cond" data-v="${n}">${n}</button>`).join('')}</div>
     <div class="note" style="margin-top:4px">1 = 매우 힘듦 · 5 = 아주 좋음</div>
@@ -1303,8 +1338,9 @@ function fxPrefill() {
   const { prev } = fxTarget(id), last = todays[todays.length - 1], plan = dayRO(state.date).plan, dlx = plan && plan.dl && plan.dl[id];
   const gl = goalOf(state.date, id);
   const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
-  const src = last || (sg ? { w: sg.w, r: sg.r, u } : prev ? prev.sets[0] : null);
-  F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : 0; F.r = src ? +src.r || 10 : 10; F.sg = sg;
+  const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? prev.sets[0] : null);
+  const tgR = plan && plan.tg && plan.tg[id] ? +((String(plan.tg[id]).match(/[×x]\s*(\d+)/) || [])[1] || 0) : 0;
+  F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : 0; F.r = src ? +src.r || tgR || 10 : tgR || 10; F.sg = sg;
 }
 /* keep the screen on while workout mode is open (Android Chrome; silently skipped elsewhere) */
 let wakeL = null;
@@ -2040,15 +2076,28 @@ function progressionHint(e, prev, u) {
   const rir = rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null;
   const wNow = r1(fromKg(topKg, u)) === Math.round(fromKg(topKg, u)) ? Math.round(fromKg(topKg, u)) : r1(fromKg(topKg, u));
   const step = u === 'lb' ? 5 : (/덤벨/.test(e.name) ? 2 : 2.5);
-  if ((minR === maxR && minR >= 5 && (rir == null || rir >= 1)) || (rir != null && rir >= 2.5)) {
-    return { kind: 'up', w: r1(wNow + step), r: Math.max(minR - 2, 5), why: rir != null && rir >= 2.5 ? `지난번 평균 RIR ${r1(rir)} — 여유가 있었어요. 한 단계 올려보세요.` : `지난번 ${work.length}세트 모두 ${minR}회 성공 — 한 단계 올리고 횟수를 다시 쌓아가세요.` };
+  // double progression inside a rep range: add reps at the same weight up to the top, then add weight and drop to the bottom.
+  // (the old rule raised the weight whenever every set had the same reps and took 2 reps off each time: 10 → 8 → 6 → 5 → 5…)
+  const [lo, hi] = repRange(e, reps);
+  const jump = step / Math.max(wNow, 0.1);
+  const wantUp = (minR >= hi && (rir == null || rir >= 1)) || (rir != null && rir >= 2.5 && minR >= lo);
+  if (wantUp && (jump <= 0.1 || minR >= hi + 2)) { // a big jump (light dumbbells: 8 → 10 kg is +25%) waits for two reps past the top
+    return { kind: 'up', w: r1(wNow + step), r: lo, why: rir != null && rir >= 2.5 && minR < hi ? `지난번 평균 RIR ${r1(rir)} — 여유가 있었어요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` : `지난번 ${work.length}세트 모두 ${minR}회 — ${lo}–${hi}회 범위 꼭대기예요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` };
   }
+  if (wantUp) return { kind: 'reps', w: wNow, r: minR + 1, why: `다음 무게(+${trimNum(step)}${u})는 ${Math.round(jump * 100)}% 점프라 커요. 같은 무게로 ${hi + 2}회까지 쌓은 뒤 올리세요.` };
   if (maxR - minR >= 3 || (rir != null && rir < 0.5 && maxR > minR)) {
     // aim at the weak sets first: all sets to minR+2 (12·11·8·8 → 10 each), not straight to the best set's 12
     const tgt = Math.min(maxR, minR + 2);
     return { kind: 'hold', w: wNow, r: tgt, why: `지난번 세트별 ${reps.join('·')}회로 떨어졌어요. 같은 무게로 모든 세트 ${tgt}회 이상부터 맞추세요${tgt < maxR ? ` (그다음 ${maxR}회)` : ''}.` };
   }
-  return { kind: 'reps', w: wNow, r: Math.min(maxR + 1, minR + 2), why: `같은 무게로 세트당 1회씩 더해보세요 (지난번 ${reps.join('·')}회).` };
+  const tgt = Math.min(hi, minR + 1);
+  return { kind: 'reps', w: wNow, r: tgt, why: `같은 무게로 모든 세트 ${tgt}회를 노려보세요 (지난번 ${reps.join('·')}회 · ${hi}회가 되면 무게를 올려요).` };
+}
+/* rep range for double progression: compound lifts 8–12, single-joint 10–15; someone clearly training heavy (≤5 reps) keeps 3–5 */
+function repRange(e, reps) {
+  const t = typeOfEq(e) || e.type, info = TYPE_INFO[t] || {}, compound = info.sec && Object.keys(info.sec).length > 0;
+  if (compound && reps && Math.max(...reps) <= 5) return [3, 5];
+  return compound ? [8, 12] : [10, 15];
 }
 function cardioSheetHtml(e) {
   const todays = dayRO(state.date).sets.filter(s => s.eq === e.id);
@@ -2363,7 +2412,7 @@ function viewRecords() {
 function kcalLineHtml(k) {
   const E = bodyEnergy(), x = dayExercise(k, E.bw); if (!x.total) return '';
   const HSk = hrStats(k), how = HSk && HSk.mins >= 10 ? `워치 심박 기준 · ${HSk.mins}분 측정` : E.src === 'inbody' ? `인바디 제지방 ${r1(E.ffm)}kg 기준` : E.realBw ? `체중 ${trimNum(E.bw)}kg 기준 · 인바디를 넣으면 더 정확해요` : '평균 체중 기준 · 체중이나 인바디를 넣으면 정확해져요';
-  return `<div class="kcalline"><span>운동으로 쓴 칼로리</span><b>약 ${fmtInt(x.total)} kcal</b><div class="small muted">${how}${x.carK ? ` · 근력 ${fmtInt(x.strK)} + 유산소 ${fmtInt(x.carK)}` : ''}</div></div>`;
+  return `<div class="kcalline"><span>운동으로 쓴 칼로리${HSk && HSk.mins >= 10 ? '' : ' (추정)'}</span><b>약 ${fmtInt(x.total)} kcal</b><div class="small muted">${how}${x.carK ? ` · 근력 ${fmtInt(x.strK)} + 유산소 ${fmtInt(x.carK)}` : ''}</div></div>`;
 }
 /* a day logged afterwards: the set times are typing times, so let them say how long it really took */
 function manualTimeHtml(k) {
@@ -2961,17 +3010,23 @@ function habitChecks(b) {
   // b) all sets at one weight ending on the same rep (10·10·10·10): near failure, reps usually drop 1–3 by the last set
   const g = {}; for (const x of ss) { const k = x.date + '|' + x.eq; (g[k] = g[k] || []).push(x); }
   let n = 0, flat = 0, rirN = 0;
+  // following the app's own advice (2–3 reps in reserve, 90 s+ rest) gives 10·10·10, so one flat session means nothing;
+  // only the same weight with the same flat reps three sessions running (no progress, no fatigue) is a signal
+  const sig = arr => setKg(arr[0]) + '×' + arr.map(x => +x.r).join('·'), byEq = {};
+  for (const [k, arr] of Object.entries(g)) (byEq[arr[0].eq] = byEq[arr[0].eq] || []).push([k.split('|')[0], arr]);
+  const stuck = new Set();
+  for (const L of Object.values(byEq)) { L.sort((a, b) => a[0] < b[0] ? -1 : 1); for (let i = 2; i < L.length; i++) if (sig(L[i][1]) === sig(L[i - 1][1]) && sig(L[i][1]) === sig(L[i - 2][1])) stuck.add(L[i][1]); }
   for (const arr of Object.values(g)) {
     if (arr.length < 3 || !(setKg(arr[0]) > 0) || arr.some(x => Math.abs(setKg(x) - setKg(arr[0])) > 0.01)) continue;
     n++; const r = arr.map(x => +x.r), lr = arr[arr.length - 1].rir;
-    if (r[r.length - 1] >= r[0] && !(lr != null && +lr <= 2)) flat++; // last set as good as the first, unless they logged it as close to failure
+    if (r[r.length - 1] >= r[0] && !(lr != null && +lr <= 2) && stuck.has(arr)) flat++; // last set as good as the first, unless they logged it as close to failure
   }
   for (const x of ss) if (x.rir != null) rirN++;
   const ten = ss.filter(x => +x.r === 10).length;
-  if (n >= 10 && flat / n >= 0.5) out.flat = {
-    t: `마지막 세트까지 횟수가 안 줄어요 · ${Math.round(flat / n * 100)}%`,
-    d: `같은 무게로 3세트 이상 한 ${n}번 중 ${flat}번은 마지막 세트 횟수가 첫 세트와 같거나 더 많았어요${ten / ss.length >= 0.35 ? ` (전체 세트의 ${Math.round(ten / ss.length * 100)}%가 딱 10회)` : ''}. 한계 가까이 하면 마지막 세트는 보통 1–3회 덜 나와요. 끝까지 안 줄거나 오히려 늘면 정해둔 횟수에서 멈췄고 여유가 3회 이상 남았을 수 있어요. 근성장은 한계에 가까울수록 커지고, 2–3회 남기는 정도면 충분해요.`,
-    act: `세트 끝에 "몇 회 더 할 수 있었는지(RIR)"를 남겨 보세요. 3회 이상 남았다면 다음엔 한 단계 올려도 돼요. 휴식을 길게 가져가 횟수가 유지된 거라면 괜찮아요.${rirN / ss.length < 0.2 ? ' RIR이 쌓이면 횟수 대신 그걸로 판단해요.' : ''}` };
+  if (n >= 6 && flat >= 2) out.flat = {
+    t: `같은 무게·같은 횟수가 3번째 반복 · ${flat}번`,
+    d: `같은 종목을 같은 무게·같은 횟수로 3번 연달아 한 경우가 ${flat}번 있었어요. 진전도 없고 지친 기색도 없다면 여유가 남았을 수 있어요.`,
+    act: `여유가 3회 넘게 남았다면 한 단계 올려볼까요? 마지막 세트에 "몇 회 더 할 수 있었는지(RIR)"를 남기면 더 정확히 봐드려요.` };
   return out;
 }
 function buildReport() {
@@ -4484,7 +4539,7 @@ function dayExercise(k, bw) {
   if (d0.mins > 0) strMin = Math.max(0, d0.mins - car.reduce((a, s) => a + (+s.mins || 0), 0)); // typed in for a day logged afterwards
   // with an InBody, scale by their own resting burn (fat-free mass) instead of the textbook 1 kcal/kg/h
   const E = bodyEnergy(), perKgH = E.src === 'inbody' ? E.rmr / 24 / bw : 1;
-  const HS = hrStats(k, bw), strK = HS && HS.mins >= 10 ? HS.kcal : 5.0 * bw * perKgH * strMin / 60; // watch heart rate wins when there is enough of it
+  const HS = hrStats(k, bw), strK = HS && HS.mins >= 10 ? HS.kcal : 3.5 * bw * perKgH * strMin / 60; // watch heart rate wins when there is enough of it
   let carK = 0, carMin = 0;
   for (const s of car) { const m = +s.mins || 0; carMin += m; carK += s.kcal > 0 ? +s.kcal : cardioMet(s) * bw * m / 60; }
   return { perKgH, strMin: Math.round(strMin), strK: Math.round(strK), carMin: Math.round(carMin), carK: Math.round(carK), total: Math.round(strK + carK) };
@@ -4938,14 +4993,14 @@ function openSettings(focus) {
     <div class="sec-h"><h2 style="font-size: 15px">갤럭시 워치 · 삼성 헬스</h2></div>
     <section class="card">${watchSettingsHtml()}</section>
     <div class="sec-h"><h2 style="font-size: 15px">데이터</h2></div>
-    <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>
+    <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>${lsGet('ironlog_v2_before_import') ? `<button class="linkbtn small" style="margin-top:6px" data-act="import-undo">가져오기 전으로 되돌리기 (${shortDate(new Date(+lsGet('ironlog_v2_before_import_at') || Date.now()).toISOString().slice(0, 10))} 가져오기)</button>` : ''}
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
     <details class="more" style="margin-top:14px"><summary>추천 근거 (연구 ${REFS.length}편)</summary>
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.11.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.12.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -4985,12 +5040,13 @@ function importText(text) {
   if (bad) { toast(`백업 파일이 손상됐어요 (${bad}) — 다른 파일로 해 주세요`); return; }
   askConfirm('현재 기록을 백업 내용으로 바꿀까요? 지금 기록은 앱 안에 한 벌 남겨둬요.', '바꾸기', async () => {
     try {
-      lsSet('ironlog_v2_before_import', JSON.stringify(DB)); // one level of undo if the file turns out wrong
+      if (!lsSet('ironlog_v2_before_import', JSON.stringify(DB))) { toast('지금 기록을 따로 남길 공간이 없어요 — 먼저 백업을 내보내세요'); return; }
+      lsSet('ironlog_v2_before_import_at', String(Date.now())); // one level of undo: 설정 → 가져오기 전으로 되돌리기 (kept 7 days)
       const def = DEFAULTS(), defSettings = def.settings;
       DB = Object.assign(def, db); DB.settings = Object.assign(defSettings, db.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (db.settings || {}).goals || {});
       DB.timer = { endAt: null, dur: DB.settings.rest, paused: null };
-      PHOTOS = j.photos || {}; savePhotos();
+      if (j.photos && Object.keys(j.photos).length) { PHOTOS = j.photos; savePhotos(); } // a photo-less backup ('사진 빼고') keeps the photos already here
       let eyeFail = 0;
       if (j.eye) await Promise.all(Object.entries(j.eye).map(([id, u]) => eyePut(id, u).catch(() => { eyeFail++; })));
       save(); applyTheme(); closeSheet(); render();
@@ -5006,10 +5062,17 @@ function importText(text) {
 function eqOrRecord(eqId) {
   return eqById(eqId) || (() => { const s = allSets().find(x => x.eq === eqId); return s ? { id: eqId, name: s.name, brand: s.brand, m: s.m, type: s.type, kind: isCardioSet(s) ? 'cardio' : 'machine', gone: true } : null; })();
 }
+/* the day a workout belongs to: before 5 am, if yesterday's last set is under 3 hours old, it's still yesterday's session */
+function liveDay() {
+  const t = today(), h = new Date().getHours(); if (h >= 5) return t;
+  const y = addDays(t, -1), last = Math.max(0, ...(dayRO(y).sets || []).map(x => x.t || 0));
+  return last && Date.now() - last < 3 * 3600e3 ? y : t;
+}
+const isLive = k => k === today() || k === liveDay();
 function addStrengthSet(e, w, u, r, rir) {
   const wv = w > 0 ? w : 0;
   // a set added to a past day (fixing a log later) is timed right after that day's last set, not today
-  const past = state.date !== today(), lastT = past ? Math.max(0, ...(dayRO(state.date).sets || []).map(x => x.t || 0)) : 0;
+  const past = !isLive(state.date), lastT = past ? Math.max(0, ...(dayRO(state.date).sets || []).map(x => x.t || 0)) : 0;
   const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: past ? (lastT ? lastT + 150000 : Date.parse(state.date + 'T12:00:00')) : Date.now() };
   const gp = gripOf(e); if (gp) set.grip = gp;
   if (rir != null) set.rir = rir;
@@ -5019,11 +5082,12 @@ function addStrengthSet(e, w, u, r, rir) {
   const isPR = before && better(set, before) && better(set, todayBest);
   const n = day(state.date).sets.filter(s => s.eq === e.id).length;
   // sets entered seconds apart = logging after the workout, so no rest timer
-  const batch = Date.now() - (state.lastSetAt || 0) < 30000; state.lastSetAt = Date.now();
-  const rest = DB.settings.autoRest && state.date === today() && !batch;
+  // (workout mode and the watch are always live; supersets and drop sets come seconds apart, so the window is short and a running timer is left alone)
+  const batch = !state.liveTap && Date.now() - (state.lastSetAt || 0) < 8000; state.lastSetAt = Date.now();
+  const rest = DB.settings.autoRest && isLive(state.date) && !batch;
   const rs = restFor(e.id);
-  if (rest) timerStart(rs); else if (batch && DB.timer.endAt) timerStop();
-  toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && state.date === today() ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
+  if (rest) timerStart(rs);
+  toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && isLive(state.date) ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
   if (isPR) haptic(120);
   return set;
 }
@@ -5031,6 +5095,11 @@ function findSet(id) { return (dayRO(state.date).sets || []).find(s => s.id === 
 
 // typo guard: 1000kg / 2200lb is past any machine stack or world record
 const wTooBig = (w, u) => { const big = w > (u === 'lb' ? 2200 : 1000); if (big) toast('무게가 너무 커요 — 다시 확인해 주세요'); return big; };
+/* 0 kg is fine for bodyweight moves and for exercises they've logged at 0 before; otherwise it's usually a missed field */
+function zeroOk(e, w) {
+  if (+w > 0 || e.bw || isTimed(e) || (state.zeroOk || {})[e.id]) return true;
+  return allSets().some(x => x.eq === e.id && !(setKg(x) > 0) && +x.r > 0);
+}
 const ACT = {
   'tab': el => { state.tab = el.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); },
   'date-prev': () => { state.date = addDays(state.date, -1); state.openEq = null; state.planOpen = false; render(); },
@@ -5096,10 +5165,12 @@ const ACT = {
   'row-del': () => { state.sheet.rows.pop(); refreshSetSheet(); },
   'row-check': el => {
     const S = state.sheet, i = +el.dataset.i, row = S.rows[i], e = S.e || eqOrRecord(S.eq);
+    if (state.date > today() && !el.dataset.fut) { askConfirm(`${dateLabel(state.date)}는 아직 안 온 날이에요 — 오늘로 기록할까요?`, '오늘로 기록', () => { state.date = today(); render(); ACT['row-check']({ dataset: { i: String(i), fut: '1', zok: el.dataset.zok || '' } }); }); return; }
     const w = parseFloat(row.w), r = parseInt(row.r, 10);
     if (wTooBig(w, S.u)) return;
     if (r > 300) { toast('횟수가 너무 커요 — 다시 확인해 주세요'); return; }
     if (!(r > 0)) { toast('횟수를 넣어주세요'); const inp = $(`#sheet-body input[data-on="row-r"][data-i="${i}"]`); if (inp) inp.focus(); return; }
+    if (!(el.dataset.zok) && !zeroOk(e, w)) { askConfirm('무게를 안 넣었어요 — 맨몸(0kg)으로 기록할까요?', '맨몸으로 기록', () => { state.zeroOk[e.id] = 1; ACT['row-check']({ dataset: { i: String(i), zok: '1' } }); }); return; }
     S.rows.splice(i, 1);
     // a weight you changed carries to the next rows you haven't touched
     for (const nx of S.rows) { if (row.touched && !nx.touched) nx.w = w > 0 ? w : 0; if (!nx.rTouched && !(parseInt(nx.r, 10) > 0)) nx.r = r; }
@@ -5107,7 +5178,10 @@ const ACT = {
     if (!S.rows.length) {
       const n = dayRO(state.date).sets.filter(x => x.eq === e.id).length;
       render();
-      setTimeout(() => { if (state.sheet && state.sheet.kind === 'set' && state.sheet.eq === e.id && !state.sheet.rows.length) { openPicker(); toast(`✓ ${e.name} ${n}세트 완료 · 다음 운동을 골라요`); } }, 450);
+      // with a plan, the next unfinished exercise opens; the full picker only without one
+      const pl = dayRO(state.date).plan, nx = pl && pl.eqs.find(x => x !== e.id && dayRO(state.date).sets.filter(s => s.eq === x).length < fxTarget(x).n);
+      setTimeout(() => { if (state.sheet && state.sheet.kind === 'set' && state.sheet.eq === e.id && !state.sheet.rows.length) {
+        if (nx) { openSetSheet(nx); toast(`✓ ${e.name} ${n}세트 · 다음: ${(eqById(nx) || eqOrRecord(nx) || {}).name || ''}`); } else { openPicker(); toast(`✓ ${e.name} ${n}세트 완료 · 다음 운동을 골라요`); } } }, 450);
       refreshSetSheet(); return;
     }
     refreshSetSheet(); render();
@@ -5137,8 +5211,12 @@ const ACT = {
     if (!src || !src.eqs.length) return;
     if (deloadOn(T)) { deloadPlan(T, src.k, 'light'); toast('디로딩 주간이라 가볍게 넣었어요'); return; }
     const add = (el.dataset.add || '').split(',').filter(id => id && !src.eqs.includes(id)), tg = {}; for (const id of add) tg[id] = '3×12–15';
-    day(T).plan = { from: src.k, eqs: [...src.eqs, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : ' 그대로'}` }; save(); render();
-    if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${src.eqs.length}종목을 불러왔어요`); else openGoalSheet(T);
+    const yParts = new Set((dayRO(addDays(T, -1)).sets || []).filter(s => !isCardioSet(s)).map(s => (eqOrRecord(s.eq) || s).m));
+    const mOf = id => (eqById(id) || eqOrRecord(id) || {}).m, main = (dayLabelMs(src.k) || {}).main;
+    const drop = src.eqs.filter(id => yParts.has(mOf(id)) && mOf(id) !== main), keep = src.eqs.filter(id => !drop.includes(id));
+    day(T).plan = { from: src.k, eqs: [...keep, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : drop.length ? '' : ' 그대로'}` }; save(); render();
+    const dn = drop.length ? ` · ${[...new Set(drop.map(mOf))].join('·')}는 어제 해서 뺐어요` : '';
+    if (T === state.date) toast(`${dateLabel(src.k)} 운동 ${keep.length}종목을 불러왔어요${dn}`); else { openGoalSheet(T); if (dn) toast(dn.slice(3)); }
   },
   'fx-swap': el => { state.fxBack = true; ACT['plan-swap'](el); },
   'plan-ex': el => { const e = eqById(el.dataset.eq) || eqOrRecord(el.dataset.eq) || {}; openSheet('오늘 계획', e.name || '', planExHtml(state.date, el.dataset.eq), { kind: 'planex' }); },
@@ -5335,10 +5413,12 @@ const ACT = {
     if (el.dataset.v !== '') { const st = (day(state.date).sets || []).find(x => x.id === q.sid); if (st) { st.rir = +el.dataset.v; save(); } toast(el.dataset.v === '3' ? '여유가 많았네요 · 다음엔 한 단계 올려볼게요' : '기록했어요'); }
     F.rirAsk = null; fxRender();
   },
-  'fx-done': () => {
-    const F = state.fx, L = fxList(), id = L[F.i], e = eqById(id) || eqOrRecord(id); if (!e) return;
+  'fx-done': (el, opts) => {
+    const F = state.fx, L = fxList(), id = L[F.i], e = eqById(id) || eqOrRecord(id);
+    if (!e) { toast('이 날짜엔 운동 목록이 없어요 — 오늘 화면에서 다시 열어 주세요'); closeSheet(); render(); return; }
+    if (!(opts && opts.zeroOk) && !zeroOk(e, F.w)) { askConfirm('무게를 안 넣었어요 — 맨몸(0kg)으로 기록할까요?', '맨몸으로 기록', () => { state.zeroOk[id] = 1; ACT['fx-done'](el, { zeroOk: 1 }); }); return; }
     const metBefore = goalMet(state.date, id);
-    addStrengthSet(e, F.w, unitFor(id), F.r); bump(); render();
+    state.liveTap = true; try { addStrengthSet(e, F.w, unitFor(id), F.r); } finally { state.liveTap = false; } bump(); render();
     if (!metBefore && goalMet(state.date, id)) setTimeout(() => toast(`목표 달성 · ${goalTxt(goalOf(state.date, id))} ✓`), 300);
     const did = (dayRO(state.date).sets || []).filter(s => s.eq === id).length;
     // the last set of an exercise: ask once how many reps were left (makes the next goal and the effort read exact)
@@ -5497,6 +5577,9 @@ const ACT = {
     const fallback = () => toast('복사가 안 돼요 — 파일로 저장을 써주세요');
     try { navigator.clipboard.writeText(state.bkLite || '').then(() => { markBackup(); toast('복사했어요 — 카톡 나에게 보내기에 붙여넣으세요'); }, fallback); } catch (e) { fallback(); }
   },
+  'import-undo': () => askConfirm('가져오기 전 기록으로 되돌릴까요? 가져온 뒤에 쌓은 기록은 사라져요.', '되돌리기', () => {
+    try { const d = JSON.parse(lsGet('ironlog_v2_before_import')); if (!d || !d.days) throw 0; lsSet(KEY, JSON.stringify(d)); localStorage.removeItem('ironlog_v2_before_import'); localStorage.removeItem('ironlog_v2_before_import_at'); load(); bump(); closeSheet(); render(); toast('가져오기 전으로 되돌렸어요'); } catch (e) { toast('되돌릴 기록을 읽지 못했어요'); }
+  }),
   'broken-save': () => { const raw = lsGet(LOAD_BROKEN || '') || ''; if (P.Filesystem && P.Share) P.Filesystem.writeFile({ path: 'ounwan-broken.json', data: raw, directory: 'CACHE', encoding: 'utf8' }).then(r => P.Share.share({ url: r.uri, title: '오운완 손상된 기록' })).catch(() => {}); else saveBlob(raw, 'application/json', 'ounwan-broken.json'); },
   'reset': () => askConfirm('모든 운동·식단·인바디 기록을 지울까요? 되돌릴 수 없어요. 먼저 백업을 권해요.', '전부 초기화', () => {
     DB = DEFAULTS(); PHOTOS = {}; save(); savePhotos(); closeSheet(); render(); toast('초기화했어요');
@@ -5511,7 +5594,7 @@ const ON = {
   'mt-on': el => { const d = day(el.dataset.k); if (el.checked) d.logOnly = true; else { delete d.logOnly; delete d.mins; } save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'mt-min': (el, ev) => { if (ev.type !== 'change') return; const d = day(el.dataset.k), v = Math.round(+el.value); if (v > 0) d.mins = Math.min(300, v); else delete d.mins; save(); bump(); render(); openDaySheet(el.dataset.k, true); },
   'eq-note': el => { DB.eqNote = DB.eqNote || {}; const v = el.value.trim(); if (v) DB.eqNote[el.dataset.eq] = v; else delete DB.eqNote[el.dataset.eq]; save(); }, // no re-render: typing
-  'fx-wi': (el, ev) => { if (!state.fx) return; const v = parseFloat(el.value); if (v >= 0 && !wTooBig(v, state.fx.u)) state.fx.w = r1(v); }, // no re-render here: it fires on blur, mid-tap on another button
+  'fx-wi': (el, ev) => { if (!state.fx) return; const v = parseFloat(el.value); if (v >= 0 && !wTooBig(v, unitFor(fxList()[state.fx.i]))) state.fx.w = r1(v); }, // no re-render here: it fires on blur, mid-tap on another button
   'gym-q': (el, ev) => { if (ev.type !== 'input') return; state.gymQ = el.value; const b = $('#gym-list'); if (b) b.innerHTML = gymListHtml(); },
   'eq-q': (el, ev) => { if (ev.type !== 'input') return; state.eqQ = el.value; renderEqList(); },
   'row-w': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.w = el.value; r.touched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
@@ -5603,7 +5686,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && state.sheet && state.sheet.kind === 'set' && ev.target.dataset && ev.target.dataset.on === 'row-r') { ev.preventDefault(); const b = $(`#sheet-body button[data-act="row-check"][data-i="${ev.target.dataset.i}"]`); if (b) b.click(); }
 });
 $('#import-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) importData(f); ev.target.value = ''; });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (DB.timer.endAt && Date.now() >= DB.timer.endAt) { const late = Date.now() - DB.timer.endAt; DB.timer.endAt = null; save(); if (late < 10 * 60 * 1000) timerDone(); } timerLoop(); if (state.date !== today() && state._lastToday && state._lastToday !== today()) { state.date = today(); render(); } state._lastToday = today(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (DB.timer.endAt && Date.now() >= DB.timer.endAt) { const late = Date.now() - DB.timer.endAt; DB.timer.endAt = null; save(); if (late < 10 * 60 * 1000) timerDone(); } timerLoop(); if (state.date !== today() && state._lastToday && state._lastToday !== today() && state.date !== liveDay() && !(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); render(); } state._lastToday = today(); } });
 
 /* sheet: swipe down on the grab bar/header to close */
 (function swipeToClose() {
@@ -5632,6 +5715,7 @@ function reclassifyCustom() {
 }
 
 load();
+try { const at = +lsGet('ironlog_v2_before_import_at'); if (at && Date.now() - at > 7 * 864e5) { localStorage.removeItem('ironlog_v2_before_import'); localStorage.removeItem('ironlog_v2_before_import_at'); } } catch (e) {}
 photosReady = photosBoot();
 protectStorage();
 if (LOAD_BROKEN) setTimeout(() => openSheet('저장된 기록을 못 읽었어요', '복구', `<div class="small">기록 파일이 손상돼서 열 수 없었어요. 원본은 지우지 않고 따로 보관해 뒀어요.</div><div class="small muted" style="margin-top:8px">백업 파일이 있으면 설정 → 백업 가져오기로 되돌리세요. 없으면 원본을 파일로 받아 두세요(개발자에게 보내면 살릴 수 있어요).</div><button class="btn primary block" style="margin-top:12px" data-act="import">백업 가져오기</button><button class="btn block" style="margin-top:8px" data-act="broken-save">손상된 원본 파일로 받기</button>`, { kind: 'broken' }), 500);

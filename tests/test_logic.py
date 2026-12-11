@@ -2,7 +2,7 @@
 Recommendation / analysis regression tests for 오운완 (synthetic training logs only).
     python tests/test_logic.py
 """
-import sys, os
+import sys, os, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_storage import serve, check, fails  # same server and reporting
 from playwright.sync_api import sync_playwright
@@ -80,6 +80,32 @@ def main():
         pg, errs = page(ctx, url)
         m = pg.evaluate("()=>activeSpan([0, 120000, 240000, 240000 + 3*3600000, 240000 + 3*3600000 + 120000])")
         check('activeSpan: long gaps capped', m is not None and m < 20, m)
+        pg.close()
+        # 7. next-weight hint is double progression: reps climb to the top of the range, then weight goes up and reps reset
+        pg, errs = page(ctx, url)
+        seq = pg.evaluate("""()=>{ const e = allEq().find(x => typeOfEq(x) === '체스트 프레스'); let w = 50, r = 10, out = [];
+          for (let i = 0; i < 8; i++) { const h = progressionHint(e, { sets: [0,1,2].map(() => ({ eq: e.id, w, kg: w, u: 'kg', r })) }, 'kg'); out.push(h.w + 'x' + h.r); w = h.w; r = h.r; } return out }""")
+        reps = [int(x.split('x')[1]) for x in seq]
+        check('progressionHint: never drops below the range bottom', min(reps) >= 8, seq)
+        check('progressionHint: weight goes up after the top', any(float(x.split('x')[0]) > 50 for x in seq), seq)
+        pg.close()
+
+        # 8. a workout that runs past midnight stays on the day it started, with real times and a rest timer
+        pg = ctx.new_page(); pg.clock.install(time=datetime.datetime(2026, 12, 10, 23, 50, tzinfo=datetime.timezone(datetime.timedelta(hours=9))))
+        pg.goto(url); pg.evaluate("()=>localStorage.clear()"); pg.reload(); pg.wait_for_timeout(400)
+        pg.evaluate("()=>{ DB.settings.tutV=2; DB.settings.newSeen='7.9'; DB.settings.autoRest=true; const e=allEq().find(x=>typeOfEq(x)==='체스트 프레스'); state.date=today(); addStrengthSet(e,50,'kg',10,null) }")
+        pg.clock.run_for(16 * 60 * 1000)  # 00:06
+        r = pg.evaluate("()=>{ const e=allEq().find(x=>typeOfEq(x)==='체스트 프레스'); state.lastSetAt=0; const s=addStrengthSet(e,50,'kg',10,null); return { d: s.date || state.date, live: liveDay(), t: Math.abs(s.t - Date.now()) < 2000, rest: !!DB.timer.endAt } }")
+        check('midnight: still the day it started', r['live'] == '2026-12-10' and r['d'] == '2026-12-10', r)
+        check('midnight: real time and rest timer', r['t'] and r['rest'], r)
+        pg.close()
+
+        # 9. finishing an exercise in the set table opens the plan's next exercise, not the picker
+        pg, errs = page(ctx, url)
+        nx = pg.evaluate("""async()=>{ DB.settings.tutV=2; const a=allEq().find(x=>typeOfEq(x)==='체스트 프레스'), b=allEq().find(x=>typeOfEq(x)==='랫 풀다운');
+          state.date=today(); day(today()).plan={from:today(),eqs:[a.id,b.id],tg:{[a.id]:'1×10',[b.id]:'1×10'},label:'t'}; save();
+          openSetSheet(a.id); state.sheet.rows=[{w:50,r:10,touched:true}]; ACT['row-check']({dataset:{i:'0'}}); await new Promise(r=>setTimeout(r,700)); return [state.sheet && state.sheet.kind, state.sheet && state.sheet.eq === b.id] }""")
+        check('plan flow: next exercise opens', nx == ['set', True], nx)
         pg.close()
         b.close()
     print(f'\n{len(fails)} failed' if fails else '\nall passed')

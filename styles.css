@@ -1314,3 +1314,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--acc); box-shadow
 .watchcard span { display: block; font-size: 12px; color: var(--ink3); }
 .watchcard b { font-size: 20px; font-weight: 800; }
 .savefail{border:1.5px solid #e5484d;background:light-dark(#fff1f1,#2a1416)}
+.fin-head{margin:2px 0 10px}.fin-kind{font-size:24px;font-weight:800;line-height:1.2}.fin-sub{color:var(--ink3);font-size:15px;margin-top:2px}
+.fin-key{display:flex;flex-direction:column;gap:6px}.fk{padding:10px 12px;border-radius:12px;background:var(--card2);font-weight:600;font-size:15px}
+.fk.good{background:light-dark(#e8f3ff,#14243a)}.fk.warn{background:light-dark(#fff4e5,#2e2414)}
+.fin-next{display:flex;flex-direction:column;gap:8px}.fn{padding:10px 12px;border:1px solid var(--line);border-radius:12px}.fn b{font-size:18px;margin-right:8px}.fn span{color:var(--ink2);font-size:14px}
+.fin-more{margin-top:12px}
