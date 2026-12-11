@@ -151,18 +151,21 @@ function finishHtml(k) {
   const lab = dayLabelMs(k), kindT = R.str.length ? `${lab && lab.length ? lab.map(mName).join('·') : (fb[0] ? fb[0][1].replace(/^오늘은 /, '').split(' · ')[0].replace(/ 운동$/, '') : '')} 운동` : '유산소';
   const head = R.str.length ? `${R.str.length}세트${R.mins ? ` · ${R.minsEst ? '약 ' : ''}${R.mins}분` : ''}${R.prs.length ? ` · PR ${R.prs.length}개` : ''}` : `${trimNum(carMin)}분`;
   const topOf = l => Math.max(...l.map(setKg));
+  // each point: a short title that says what happened, and one line that says what it means
   const key = [];
-  for (const nm of [...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 2)) key.push(['good', `${nm} 최고 기록`]);
+  for (const nm of [...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 2)) { const ps = R.prs.filter(s => (eqById(s.eq) || s).name === nm), best = ps.reduce((x, y) => setE1(y) > setE1(x) ? y : x, ps[0]);
+    key.push(['pr', `${nm} 최고 기록`, `${fmtSetFull(best)} — 지금까지 한 것 중 가장 무거워요(추정 최대 기준)`]); }
   const bySets = R.cmp.slice().sort((a, b) => b.list.length - a.list.length), mainEx = new Set(bySets.slice(0, 3).map(x => x.eq));
   for (const x of bySets) { if (key.length >= 3) break; if (!x.prev || R.prs.some(s => s.eq === x.eq)) continue;
     const a = topOf(x.prev.sets), b = topOf(x.list), u = x.u;
-    if (b > a + 0.01) key.push(['good', `${x.name} 무게 ${trimNum(r1(fromKg(a, u)))} → ${trimNum(r1(fromKg(b, u)))}${u}`]);
-    else if (x.st === 'down' && mainEx.has(x.eq) && x.list.length >= 3) key.push(['warn', `${x.name} 지난번보다 ${Math.abs(Math.round(x.pct * 100))}% 낮음`]); }
+    if (b > a + 0.01) key.push(['good', `${x.name} 무게 올림`, `${trimNum(r1(fromKg(a, u)))} → ${trimNum(r1(fromKg(b, u)))}${u} · 지난번 ${shortDate(x.prev.date)}보다 무거웠어요`]);
+    else if (x.st === 'down' && mainEx.has(x.eq) && x.list.length >= 3) key.push(['warn', `${x.name} 지난번보다 낮음`, `추정 최대 ${Math.abs(Math.round(x.pct * 100))}% ↓ · 하루 이틀은 흔해요. 2주 넘게 이어지면 잠·식사를 점검하세요`]); }
   const firsts = R.cmp.filter(x => x.st === 'new');
-  if (key.length < 3 && firsts.length && firsts.length === R.cmp.length) key.push(['info', `처음 한 종목 ${firsts.length}개 — 오늘이 다음번 비교 기준이에요`]);
+  if (key.length < 3 && firsts.length && firsts.length === R.cmp.length) key.push(['info', `처음 한 종목 ${firsts.length}개`, '오늘 기록이 다음번 비교 기준이 돼요']);
   const lowV = R.groups.map(m => { const v = R.wk.vol[m], [lo] = volRange(m); return { m, v, lo }; }).filter(x => x.v < x.lo - 2);
-  if (key.length < 3 && lowV.length) key.push(['info', `이번 주 ${lowV.map(x => mName(x.m)).join('·')} ${r1(lowV[0].lo - lowV[0].v)}세트 더 하면 충분`]);
-  if (key.length < 3 && R.rest != null && R.str.length >= 6 && (R.rest > 240 || R.rest < 60)) key.push(['info', `세트 사이 평균 ${Math.round(R.rest / 60 * 10) / 10}분 쉬었어요 — 평소보다 ${R.rest > 240 ? '길어요' : '짧아요'}`]);
+  if (key.length < 3 && lowV.length) key.push(['info', `이번 주 ${lowV.map(x => mName(x.m)).join('·')} ${r1(lowV[0].lo - lowV[0].v)}세트 부족`, `근육당 주 ${lowV[0].lo}세트 이상이 효과적인 범위예요. 남은 운동에서 나눠 채우면 돼요`]);
+  if (key.length < 3 && R.rest != null && R.str.length >= 6 && (R.rest > 240 || R.rest < 60)) key.push(['info', `세트 사이 평균 ${Math.round(R.rest / 60 * 10) / 10}분`, R.rest > 240 ? '평소보다 길게 쉬었어요. 시간이 부족하면 보조 종목만 줄이세요' : '평소보다 짧게 쉬었어요. 무거운 종목은 횟수가 줄면 2분쯤 쉬어보세요']);
+  if (!key.length && R.str.length) key.push(['info', '지난번과 비슷하게 마무리', '아래 목표대로 한 칸씩 올려보세요']);
   // next time: only exercises whose numbers change (up, or reps to aim for), weight first
   const pri = x => x.next.kind === 'up' || x.next.next ? 0 : x.next.kind === 'hold' ? 1 : 2;
   const sameAsToday = x => { const top = x.list.reduce((a, s) => setKg(s) > setKg(a) ? s : a, x.list[0]); return !x.next.next && Math.abs((+x.next.w || 0) - (+top.w || 0)) < 0.01 && +x.next.r === +top.r; };
@@ -170,12 +173,20 @@ function finishHtml(k) {
   // one line under each target: today's reps and what moves the weight (the bold number already says what to do)
   const nextWhy = x => { const e = eqById(x.eq) || x.list[0], reps = x.list.map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
     return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${x.next.r > hi ? hi + 2 : hi}회면 ${+x.next.w > 0 ? (isAssist(e) ? '보조를 줄여요' : '무게 올림') : '더 어렵게'}`; };
-  const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-sub">${esc(head)}</div></div>
-    ${key.length ? `<div class="fin-key">${key.map(([lv, t]) => `<div class="fk ${lv}">${esc(t)}</div>`).join('')}</div>` : `<div class="fin-key"><div class="fk info">지난번과 비슷하게 마무리했어요</div></div>`}
-    ${nexts.length ? `<div class="sec-h" style="margin-top:14px"><h2 style="font-size: 15px">다음 운동 목표</h2></div>
-      <div class="fin-next">${nexts.map(x => `<div class="fn"><b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b><span>${esc(x.name)}</span><div class="small muted">${esc(nextWhy(x))}</div></div>`).join('')}</div>` : ''}
+  const FK_ICON = { pr: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>', good: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', warn: '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
+  const fkIcon = lv => `<svg class="fki ${lv}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${FK_ICON[lv] || FK_ICON.info}</svg>`;
+  const exN = new Set(R.str.map(s => s.eq)).size;
+  const stats = R.str.length ? [[`${R.str.length}`, '세트'], [R.mins ? `${R.minsEst ? '<small>약</small>' : ''}${R.mins}<small>분</small>` : '–', '운동 시간'], R.prs.length ? [`${R.prs.length}`, '개인 기록'] : null, [`${exN}`, '종목']].filter(Boolean) : [[`${trimNum(carMin)}<small>분</small>`, '유산소']];
+  const [n0, ...nRest] = nexts, e0 = n0 && (eqById(n0.eq) || n0.list[0]);
+  const hsTop = hrStats(k);
+  const peek = [ranked.length ? '부위별 자극' : '', R.cmp.length ? '종목별 기록 비교' : '', fb.length ? `분석 ${fb.length}가지` : '', hsTop ? '심박' : ''].filter(Boolean).join(' · ');
+  const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-stats">${stats.map(([v, l]) => `<div><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div></div>
+    ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
+    ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
+      <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(sgTxt(n0.next, n0.u, e0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
+      ${nRest.length ? `<div class="fin-next">${nRest.map(x => `<div class="fn"><span>${esc(x.name)}</span><b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b></div>`).join('')}</div>` : ''}` : ''}
     ${R.str.length || carMin ? kcalLineHtml(k) : ''}
-    ${R.str.length && hcOn() && !hrStats(k) ? `<div id="watch-session" data-k="${k}" style="margin-top:6px"><div class="small muted">워치 심박 불러오는 중…</div></div>` : ''}`;
+    ${R.str.length && hcOn() && !hsTop ? `<div id="watch-session" data-k="${k}" style="margin-top:6px"><div class="small muted">워치 심박 불러오는 중…</div></div>` : ''}`;
   const detail = `${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>측정</span><b>${hs.mins}분</b></div></div>` : '')(hrStats(k))}
     ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 쓴 부위</h2><span class="aside">진할수록 많이</span></div>
       <div class="bodymaps fin-maps">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
@@ -189,7 +200,7 @@ function finishHtml(k) {
     ${fb.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">분석</h2></div>
       ${fb.map(([lv, t, dd, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(dd)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}` : ''}`;
   return `${topHtml}
-    <details class="fold fin-more"${state.finOpen ? ' open' : ''}><summary>상세 분석 · 부위·종목별·볼륨</summary>${detail}</details>
+    <details class="fold fin-more"${state.finOpen ? ' open' : ''}><summary><span class="fm-t">상세 운동 분석<i>${esc(peek)}</i></span><span class="fm-c"></span></summary>${detail}</details>
     ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
     <div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 컨디션</h2><span class="aside">디로딩 판단에 쓰여요 · 선택</span></div>
     <div class="scale">${[1, 2, 3, 4, 5].map(n => `<button class="${c.cond === n ? 'on' : ''}" data-act="fin-cond" data-v="${n}">${n}</button>`).join('')}</div>
