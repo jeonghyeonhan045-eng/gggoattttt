@@ -210,7 +210,10 @@ const unitFor = eqId => DB.eqUnit[eqId] || DB.settings.unit || 'kg';
 const setKg = s => (s.kg != null ? s.kg : toKg(+s.w || 0, s.u || 'kg'));
 // Epley estimate. Reps capped at 15 — estimates get unreliable beyond that.
 const e1rm = (kg, r) => (kg > 0 ? kg * (1 + Math.min(r, 15) / 30) : 0);
-const setE1 = s => e1rm(setKg(s), +s.r || 0);
+const isAssist = e => !!e && (/^(lf-assist|nw-chindip|hs-nordic)$/.test(e.id || e.eq || '') || /어시스트|assist|보조/i.test(e.name || ''));
+// assisted machines record the help: the load moved is bodyweight − help (75 kg if no weight is known)
+const setE1 = s => isAssist(s) ? e1rm(Math.max(1, (latestBodyweightSafe() || 75) - setKg(s)), +s.r || 0) : e1rm(setKg(s), +s.r || 0);
+const latestBodyweightSafe = () => { try { return latestBodyweight(); } catch (e) { return null; } };
 const fmtSetW = s => (+s.w > 0 ? `${trimNum(s.w)}${s.u || 'kg'}` : '맨몸');
 const fmtSetFull = s => isCardioSet(s)
   ? `${trimNum(s.mins)}분${s.km ? ` · ${trimNum(s.km)}km` : ''}${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}`
@@ -457,12 +460,12 @@ function wearAction(json) {
   if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
   if (a.id === 'test') { toast('시험 알림이라 기록하지 않았어요 — 운동 모드에서 뜨는 알림으로 해 보세요'); return; }
   if (a.ts && Date.now() - a.ts > 30 * 60e3) { toast('오래전에 누른 워치 버튼이라 기록하지 않았어요'); return; }
-  state.liveTap = true; try { wearAct(a); } finally { state.liveTap = false; }
+  state.liveTap = true; state.tapTs = a.ts && Date.now() - a.ts > 5000 ? a.ts : null; try { wearAct(a); } finally { state.liveTap = false; state.tapTs = null; }
 }
 function wearAct(a) {
   const S = state.sheet;
   if (S && S.kind === 'set' && S.rows && S.rows.length && (!a.id || a.id === S.eq)) {
-    if (a.a === 'done') { if (a.w != null) S.rows[0].w = +a.w; if (a.r != null) S.rows[0].r = +a.r; state.lastSetAt = 0; ACT['row-check']({ dataset: { i: '0' } }); }
+    if (a.a === 'done') { if (a.w != null) S.rows[0].w = +a.w; if (a.r != null) S.rows[0].r = +a.r; state.lastSetAt = 0; ACT['row-check']({ dataset: { i: '0', zok: '1', fut: '1' } }); }
     else if (a.a === 'wAdj') { S.rows[0].w = Math.max(0, r1((+S.rows[0].w || 0) + (+a.d || 0))); S.rows[0].touched = true; refreshSetSheet(); }
     else if (a.a === 'rest15') ACT['timer-add']({ dataset: { d: '15' } });
     else if (a.a === 'restMore') timerStart(15);
@@ -1076,24 +1079,28 @@ function finishHtml(k) {
   if (carMin) { const wkCar = R.wkCar; fb.push([wkCar >= 150 ? 'good' : 'info', `유산소 ${trimNum(carMin)}분 · 최근 7일 ${trimNum(wkCar)}분`, wkCar >= 150 ? '건강 권장량(주 150–300분)을 채웠어요.' : `건강 권장량은 주 150–300분이에요. ${trimNum(150 - wkCar)}분 남았어요.`, 'WHO 2020']); }
   // the top of the sheet answers three things only, and only when there's something to say:
   // what stood out today, what to do next time, and one honest calorie number. The rest sits under 상세 분석.
-  const kindT = R.str.length ? (fb[0] ? fb[0][1].replace(/^오늘은 /, '').split(' · ')[0] : '운동') : '유산소';
+  const lab = dayLabelMs(k), kindT = R.str.length ? `${lab && lab.length ? lab.map(mName).join('·') : (fb[0] ? fb[0][1].replace(/^오늘은 /, '').split(' · ')[0].replace(/ 운동$/, '') : '')} 운동` : '유산소';
   const head = R.str.length ? `${R.str.length}세트${R.mins ? ` · ${R.minsEst ? '약 ' : ''}${R.mins}분` : ''}${R.prs.length ? ` · PR ${R.prs.length}개` : ''}` : `${trimNum(carMin)}분`;
   const topOf = l => Math.max(...l.map(setKg));
   const key = [];
   for (const nm of [...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 2)) key.push(['good', `${nm} 최고 기록`]);
-  for (const x of R.cmp) { if (key.length >= 3) break; if (!x.prev || R.prs.some(s => s.eq === x.eq)) continue;
+  const bySets = R.cmp.slice().sort((a, b) => b.list.length - a.list.length), mainEx = new Set(bySets.slice(0, 3).map(x => x.eq));
+  for (const x of bySets) { if (key.length >= 3) break; if (!x.prev || R.prs.some(s => s.eq === x.eq)) continue;
     const a = topOf(x.prev.sets), b = topOf(x.list), u = x.u;
     if (b > a + 0.01) key.push(['good', `${x.name} 무게 ${trimNum(r1(fromKg(a, u)))} → ${trimNum(r1(fromKg(b, u)))}${u}`]);
-    else if (x.st === 'down') key.push(['warn', `${x.name} 지난번보다 ${Math.abs(Math.round(x.pct * 100))}% 낮음`]); }
+    else if (x.st === 'down' && mainEx.has(x.eq) && x.list.length >= 3) key.push(['warn', `${x.name} 지난번보다 ${Math.abs(Math.round(x.pct * 100))}% 낮음`]); }
+  const firsts = R.cmp.filter(x => x.st === 'new');
+  if (key.length < 3 && firsts.length && firsts.length === R.cmp.length) key.push(['info', `처음 한 종목 ${firsts.length}개 — 오늘이 다음번 비교 기준이에요`]);
   const lowV = R.groups.map(m => { const v = R.wk.vol[m], [lo] = volRange(m); return { m, v, lo }; }).filter(x => x.v < x.lo - 2);
   if (key.length < 3 && lowV.length) key.push(['info', `이번 주 ${lowV.map(x => mName(x.m)).join('·')} ${r1(lowV[0].lo - lowV[0].v)}세트 더 하면 충분`]);
   if (key.length < 3 && R.rest != null && R.str.length >= 6 && (R.rest > 240 || R.rest < 60)) key.push(['info', `세트 사이 평균 ${Math.round(R.rest / 60 * 10) / 10}분 쉬었어요 — 평소보다 ${R.rest > 240 ? '길어요' : '짧아요'}`]);
   // next time: only exercises whose numbers change (up, or reps to aim for), weight first
   const pri = x => x.next.kind === 'up' || x.next.next ? 0 : x.next.kind === 'hold' ? 1 : 2;
-  const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal').sort((a, b) => pri(a) - pri(b)).slice(0, 4);
+  const sameAsToday = x => { const top = x.list.reduce((a, s) => setKg(s) > setKg(a) ? s : a, x.list[0]); return !x.next.next && Math.abs((+x.next.w || 0) - (+top.w || 0)) < 0.01 && +x.next.r === +top.r; };
+  const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal' && !sameAsToday(x)).sort((a, b) => pri(a) - pri(b)).slice(0, 4);
   // one line under each target: today's reps and what moves the weight (the bold number already says what to do)
   const nextWhy = x => { const e = eqById(x.eq) || x.list[0], reps = x.list.map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
-    return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${hi}회면 무게 올림`; };
+    return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${x.next.r > hi ? hi + 2 : hi}회면 ${+x.next.w > 0 ? (isAssist(e) ? '보조를 줄여요' : '무게 올림') : '더 어렵게'}`; };
   const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-sub">${esc(head)}</div></div>
     ${key.length ? `<div class="fin-key">${key.map(([lv, t]) => `<div class="fk ${lv}">${esc(t)}</div>`).join('')}</div>` : `<div class="fin-key"><div class="fk info">지난번과 비슷하게 마무리했어요</div></div>`}
     ${nexts.length ? `<div class="sec-h" style="margin-top:14px"><h2 style="font-size: 15px">다음 운동 목표</h2></div>
@@ -1871,6 +1878,10 @@ function buildRows(e, n) {
     if (!base.r && T.reps) base.r = T.reps;
     rows.push(base);
   }
+  // coming from workout mode: the numbers that were on screen go into the next row, so switching views never changes them
+  const fc = state.fxCarry; if (fc && fc.eq === e.id && rows[0]) { rows[0].w = fc.w > 0 ? fc.w : rows[0].w; rows[0].r = fc.r || rows[0].r; rows[0].touched = true; state.fxCarry = null; }
+  // (2) a same-weight suggestion (reps to aim for) fills in by itself; only a weight change waits for 적용
+  else if (!done && T.prev) { const sg = progressionHint(e, T.prev, S.u); if (sg && (sg.kind === 'reps' || sg.kind === 'hold') && !sg.next) for (const r of rows) if (Math.abs((+r.w || 0) - sg.w) < 0.01) r.r = sg.r; }
   S.rows = rows;
 }
 /* ---------- grip (remembered per machine) ---------- */
@@ -2075,13 +2086,15 @@ function progressionHint(e, prev, u) {
   const rirs = work.filter(x => x.rir != null).map(x => +x.rir);
   const rir = rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null;
   const wNow = r1(fromKg(topKg, u)) === Math.round(fromKg(topKg, u)) ? Math.round(fromKg(topKg, u)) : r1(fromKg(topKg, u));
-  const step = u === 'lb' ? 5 : (/덤벨/.test(e.name) ? 2 : 2.5);
+  const step = eqStepOf(e, u);
   // double progression inside a rep range: add reps at the same weight up to the top, then add weight and drop to the bottom.
   // (the old rule raised the weight whenever every set had the same reps and took 2 reps off each time: 10 → 8 → 6 → 5 → 5…)
-  const [lo, hi] = repRange(e, reps);
-  const jump = step / Math.max(wNow, 0.1);
+  const rr = repRange(e, reps); if (!rr) return null; const [lo, hi] = rr;
+  const asst = isAssist(e);
+  const jump = isAssist(e) ? 0 : step / Math.max(wNow, 0.1);
   const wantUp = (minR >= hi && (rir == null || rir >= 1)) || (rir != null && rir >= 2.5 && minR >= lo);
   if (wantUp && (jump <= 0.1 || minR >= hi + 2)) { // a big jump (light dumbbells: 8 → 10 kg is +25%) waits for two reps past the top
+    if (asst) return { kind: 'up', w: Math.max(0, r1(wNow - step)), r: lo, why: `모든 세트 ${minR}회 — 보조를 ${trimNum(step)}${u} 줄여서(더 어렵게) ${lo}회부터 다시 쌓으세요.` };
     return { kind: 'up', w: r1(wNow + step), r: lo, why: rir != null && rir >= 2.5 && minR < hi ? `지난번 평균 RIR ${r1(rir)} — 여유가 있었어요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` : `지난번 ${work.length}세트 모두 ${minR}회 — ${lo}–${hi}회 범위 꼭대기예요. 한 단계 올리고 ${lo}회부터 다시 쌓으세요.` };
   }
   if (wantUp) return { kind: 'reps', w: wNow, r: minR + 1, why: `다음 무게(+${trimNum(step)}${u})는 ${Math.round(jump * 100)}% 점프라 커요. 같은 무게로 ${hi + 2}회까지 쌓은 뒤 올리세요.` };
@@ -2093,11 +2106,24 @@ function progressionHint(e, prev, u) {
   const tgt = Math.min(hi, minR + 1);
   return { kind: 'reps', w: wNow, r: tgt, why: `같은 무게로 모든 세트 ${tgt}회를 노려보세요 (지난번 ${reps.join('·')}회 · ${hi}회가 되면 무게를 올려요).` };
 }
+function eqStepOf(e, u) { return (DB.eqStep || {})[e.id + u] || (u === 'lb' ? 5 : (/덤벨/.test(e.name || '') ? 2 : 2.5)); }
 /* rep range for double progression: compound lifts 8–12, single-joint 10–15; someone clearly training heavy (≤5 reps) keeps 3–5 */
 function repRange(e, reps) {
-  const t = typeOfEq(e) || e.type, info = TYPE_INFO[t] || {}, compound = info.sec && Object.keys(info.sec).length > 0;
-  if (compound && reps && Math.max(...reps) <= 5) return [3, 5];
-  return compound ? [8, 12] : [10, 15];
+  // 1) the plan's own range (3×6–10)
+  const tg = ((dayRO(state.date).plan || {}).tg || {})[e.id], m = tg && String(tg).match(/[×x]\s*(\d+)\s*[–-]\s*(\d+)/);
+  if (m) return [+m[1], +m[2]];
+  const t = String(typeOfEq(e) || e.type || ''), nm = (e.name || '') + ' ' + t;
+  // 2) movement type (single-joint vs multi-joint, by name — TYPE_INFO.sec counts volume, it doesn't say how many joints move)
+  const base = /레이즈|리어|델트/.test(nm) ? [12, 20]
+    : /스윙|버피/.test(nm) ? [15, 20]
+    : /컬|익스텐션|플라이|풀오버|암\s*풀다운|카프|크런치|어브덕|어덕|킥백|슈러그|펙덱|우드찹|트위스트|레그 레이즈/.test(nm) ? [10, 15]
+    : /데드리프트/.test(nm) && !/루마니안|RDL/i.test(nm) ? [4, 8] : [8, 12];
+  // 3) someone who trains this lift heavy keeps their scheme: median of the last sessions' reps
+  const hist = allSets().filter(x => x.eq === e.id && setKg(x) > 0).slice(-18).map(x => +x.r).concat(reps || []).sort((a, b) => a - b);
+  const med = hist.length ? hist[hist.length >> 1] : null;
+  if (base[0] === 8 && med != null && med <= 5) return [med, med]; // 5×5-style: same reps, add weight each time it's done
+  if (base[0] === 8 && med != null && med <= 7) return [5, 8];
+  return base;
 }
 function cardioSheetHtml(e) {
   const todays = dayRO(state.date).sets.filter(s => s.eq === e.id);
@@ -2411,8 +2437,8 @@ function viewRecords() {
 /* the day's estimated burn, from the InBody when there is one */
 function kcalLineHtml(k) {
   const E = bodyEnergy(), x = dayExercise(k, E.bw); if (!x.total) return '';
-  const HSk = hrStats(k), how = HSk && HSk.mins >= 10 ? `워치 심박 기준 · ${HSk.mins}분 측정` : E.src === 'inbody' ? `인바디 제지방 ${r1(E.ffm)}kg 기준` : E.realBw ? `체중 ${trimNum(E.bw)}kg 기준 · 인바디를 넣으면 더 정확해요` : '평균 체중 기준 · 체중이나 인바디를 넣으면 정확해져요';
-  return `<div class="kcalline"><span>운동으로 쓴 칼로리${HSk && HSk.mins >= 10 ? '' : ' (추정)'}</span><b>약 ${fmtInt(x.total)} kcal</b><div class="small muted">${how}${x.carK ? ` · 근력 ${fmtInt(x.strK)} + 유산소 ${fmtInt(x.carK)}` : ''}</div></div>`;
+  const HSk = hrStats(k), how = HSk && x.strMin && HSk.mins >= x.strMin * 0.8 ? `워치 심박 기준 · ${HSk.mins}분 측정` : E.src === 'inbody' ? `인바디 제지방 ${r1(E.ffm)}kg 기준` : E.realBw ? `체중 ${trimNum(E.bw)}kg 기준 · 인바디를 넣으면 더 정확해요` : '평균 체중 기준 · 체중이나 인바디를 넣으면 정확해져요';
+  return `<div class="kcalline"><span>운동으로 쓴 칼로리 (추정)</span><b>약 ${fmtInt(x.total)} kcal</b><div class="small muted">${how}${x.carK ? ` · 근력 ${fmtInt(x.strK)} + 유산소 ${fmtInt(x.carK)}` : ''}</div></div>`;
 }
 /* a day logged afterwards: the set times are typing times, so let them say how long it really took */
 function manualTimeHtml(k) {
@@ -3659,7 +3685,7 @@ function viewAnalysis() {
       </div>
       <div style="margin-top:10px">${barChart(ES.per.map(x => ({ label: WD[fromKey(x.k).getDay()], v: x.total, hl: x.k === today(), tip: `${shortDate(x.k)} · 근력 ${fmtInt(x.strK)}kcal(${x.strMin}분)${x.carK ? ` · 유산소 ${fmtInt(x.carK)}kcal(${x.carMin}분)` : ''}` })), { aria: '요일별 운동 칼로리', h: 120 })}</div>
       <div class="small" style="margin-top:4px;color:var(--ink2)">이번 주 운동 ${fmtInt(ES.ex)}kcal = 근력 ${fmtInt(strK)} + 유산소 ${fmtInt(carK)}</div>
-      <div class="note">${esc(E.how)}. 운동 소모는 운동 강도표(MET) × 체중 × 시간으로 계산해요: 근력운동 약 5 MET(세트 기록 시간으로 운동 시간 추정), 유산소는 기계에 표시된 칼로리가 있으면 그 값을, 없으면 속도·종류별 MET를 써요. 하루 총 소모 = 기초대사량 × 1.2(일상 생활·소화) + 운동. 측정이 아닌 추정치라 ±10–20% 오차가 있어요. 바디 탭의 섭취 목표도 이 값으로 계산해요.</div></section>`, false);
+      <div class="note">${esc(E.how)}. 운동 소모는 운동 강도표(MET) × 체중 × 시간으로 계산해요: 근력운동 약 3.5 MET(쉬는 시간 포함 평균, 세트 기록 시간으로 운동 시간 추정 · 안정 시 소모는 빼고), 유산소는 기계에 표시된 칼로리가 있으면 그 값을, 없으면 속도·종류별 MET를 써요. 하루 총 소모 = 기초대사량 × 1.2(일상 생활·소화) + 운동. 측정이 아닌 추정치라 ±10–20% 오차가 있어요. 바디 탭의 섭취 목표도 이 값으로 계산해요.</div></section>`, false);
   }
 
   // muscle volume: six groups, each opening into its regions (weekly average of the last 2 weeks)
@@ -4487,7 +4513,7 @@ function profileHtml() {
    Protein/fat/carbs per goal follow the papers listed with each line. */
 /* ---------- energy expenditure ----------
    Resting: InBody fat-free mass (Katch-McArdle) → else weight/height/age (Mifflin-St Jeor) → else averages.
-   Exercise: MET × kg × hours (Ainsworth Compendium). Strength ≈ 5 MET (between moderate 3.5 and vigorous 6);
+   Exercise: MET × kg × hours (Ainsworth Compendium). Strength ≈ 3.5 MET for a whole session with rests, counted net of resting (MET − 1);
    session length from the set timestamps, or ~2.5 min per set when sets were logged in one go. */
 function bodyEnergy() {
   const ib = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : 1)).filter(e => e.weight != null);
@@ -4535,13 +4561,18 @@ function dayExercise(k, bw) {
     // logged live → use the real time span; logged all at once → assume ~2.5 min per set incl. rest
     strMin = span >= str.length * 1.2 ? Math.min(span, 150) : str.length * 2.5;
   }
-  { const H0 = hrStats(k); if (H0 && H0.mins > strMin && !(d0.mins > 0)) strMin = H0.mins; }
+  { const H0 = hrStats(k); if (H0 && H0.mins > strMin && !(d0.mins > 0)) strMin = Math.min(H0.mins, 180); }
   if (d0.mins > 0) strMin = Math.max(0, d0.mins - car.reduce((a, s) => a + (+s.mins || 0), 0)); // typed in for a day logged afterwards
   // with an InBody, scale by their own resting burn (fat-free mass) instead of the textbook 1 kcal/kg/h
   const E = bodyEnergy(), perKgH = E.src === 'inbody' ? E.rmr / 24 / bw : 1;
-  const HS = hrStats(k, bw), strK = HS && HS.mins >= 10 ? HS.kcal : 3.5 * bw * perKgH * strMin / 60; // watch heart rate wins when there is enough of it
+  // net of resting burn (MET − 1): resting is already in the day's base, counting it again inflated workouts by ~30%.
+  // Heart rate only when the watch saw most of the session, and capped at a hard session (6 MET): Keytel was fit on steady cardio
+  // and lifting spikes heart rate more than oxygen use.
+  const HS = hrStats(k, bw), net = met => Math.max(0, met - 1) * bw * perKgH * strMin / 60;
+  const hrOk = HS && strMin > 0 && HS.mins >= strMin * 0.8;
+  const strK = hrOk ? Math.min(Math.max(0, HS.kcal - bw * perKgH * HS.mins / 60), net(6)) : net(3.5);
   let carK = 0, carMin = 0;
-  for (const s of car) { const m = +s.mins || 0; carMin += m; carK += s.kcal > 0 ? +s.kcal : cardioMet(s) * bw * m / 60; }
+  for (const s of car) { const m = +s.mins || 0; carMin += m; carK += s.kcal > 0 ? +s.kcal : Math.max(0, cardioMet(s) - 1) * bw * m / 60; }
   return { perKgH, strMin: Math.round(strMin), strK: Math.round(strK), carMin: Math.round(carMin), carK: Math.round(carK), total: Math.round(strK + carK) };
 }
 function energySummary(days) {
@@ -5000,7 +5031,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.12.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.12.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -5040,8 +5071,9 @@ function importText(text) {
   if (bad) { toast(`백업 파일이 손상됐어요 (${bad}) — 다른 파일로 해 주세요`); return; }
   askConfirm('현재 기록을 백업 내용으로 바꿀까요? 지금 기록은 앱 안에 한 벌 남겨둬요.', '바꾸기', async () => {
     try {
-      if (!lsSet('ironlog_v2_before_import', JSON.stringify(DB))) { toast('지금 기록을 따로 남길 공간이 없어요 — 먼저 백업을 내보내세요'); return; }
-      lsSet('ironlog_v2_before_import_at', String(Date.now())); // one level of undo: 설정 → 가져오기 전으로 되돌리기 (kept 7 days)
+      const keepUndo = lsGet('ironlog_v2_before_import') && Date.now() - (+lsGet('ironlog_v2_before_import_at') || 0) < 7 * 864e5; // importing twice keeps the original undo point
+      if (!keepUndo && !lsSet('ironlog_v2_before_import', JSON.stringify(DB))) { toast('지금 기록을 따로 남길 공간이 없어요 — 먼저 백업을 내보내세요'); return; }
+      if (!keepUndo) lsSet('ironlog_v2_before_import_at', String(Date.now())); // one level of undo: 설정 → 가져오기 전으로 되돌리기 (kept 7 days)
       const def = DEFAULTS(), defSettings = def.settings;
       DB = Object.assign(def, db); DB.settings = Object.assign(defSettings, db.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (db.settings || {}).goals || {});
@@ -5073,7 +5105,7 @@ function addStrengthSet(e, w, u, r, rir) {
   const wv = w > 0 ? w : 0;
   // a set added to a past day (fixing a log later) is timed right after that day's last set, not today
   const past = !isLive(state.date), lastT = past ? Math.max(0, ...(dayRO(state.date).sets || []).map(x => x.t || 0)) : 0;
-  const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: past ? (lastT ? lastT + 150000 : Date.parse(state.date + 'T12:00:00')) : Date.now() };
+  const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: past ? (lastT ? lastT + 150000 : Date.parse(state.date + 'T12:00:00')) : state.tapTs || Date.now() };
   const gp = gripOf(e); if (gp) set.grip = gp;
   if (rir != null) set.rir = rir;
   const before = (() => { let b = null; for (const x of allSets()) if (x.eq === e.id && x.date < state.date && !isCardioSet(x) && better(x, b)) b = x; return b; })();
@@ -5085,8 +5117,8 @@ function addStrengthSet(e, w, u, r, rir) {
   // (workout mode and the watch are always live; supersets and drop sets come seconds apart, so the window is short and a running timer is left alone)
   const batch = !state.liveTap && Date.now() - (state.lastSetAt || 0) < 8000; state.lastSetAt = Date.now();
   const rest = DB.settings.autoRest && isLive(state.date) && !batch;
-  const rs = restFor(e.id);
-  if (rest) timerStart(rs);
+  const rs = restFor(e.id), left = state.tapTs ? Math.round(rs - (Date.now() - state.tapTs) / 1000) : rs;
+  if (rest && left > 5) timerStart(left);
   toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && isLive(state.date) ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
   if (isPR) haptic(120);
   return set;
@@ -5137,6 +5169,7 @@ const ACT = {
     renderEqList();
   },
   'open-set': el => {
+    if (state.sheet && state.sheet.kind === 'focus' && state.fx) state.fxCarry = { eq: el.dataset.eq, w: state.fx.w, r: state.fx.r };
     if (state.swapFrom && state.sheet && state.sheet.kind === 'picker') {
       const from = state.swapFrom, to = el.dataset.eq; state.swapFrom = null; planSwap(state.date, from, to);
       const fe = eqById(from) || {}, te = eqById(to) || eqOrRecord(to) || {};
@@ -5416,6 +5449,7 @@ const ACT = {
   'fx-done': (el, opts) => {
     const F = state.fx, L = fxList(), id = L[F.i], e = eqById(id) || eqOrRecord(id);
     if (!e) { toast('이 날짜엔 운동 목록이 없어요 — 오늘 화면에서 다시 열어 주세요'); closeSheet(); render(); return; }
+    if (!isLive(state.date) && state.date < today()) { closeSheet(); state.date = today(); render(); toast('어제 운동은 끝난 걸로 했어요 — 오늘 기록으로 시작해요'); return; } // workout mode left open overnight
     if (!(opts && opts.zeroOk) && !zeroOk(e, F.w)) { askConfirm('무게를 안 넣었어요 — 맨몸(0kg)으로 기록할까요?', '맨몸으로 기록', () => { state.zeroOk[id] = 1; ACT['fx-done'](el, { zeroOk: 1 }); }); return; }
     const metBefore = goalMet(state.date, id);
     state.liveTap = true; try { addStrengthSet(e, F.w, unitFor(id), F.r); } finally { state.liveTap = false; } bump(); render();
@@ -5686,7 +5720,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && state.sheet && state.sheet.kind === 'set' && ev.target.dataset && ev.target.dataset.on === 'row-r') { ev.preventDefault(); const b = $(`#sheet-body button[data-act="row-check"][data-i="${ev.target.dataset.i}"]`); if (b) b.click(); }
 });
 $('#import-file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) importData(f); ev.target.value = ''; });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (DB.timer.endAt && Date.now() >= DB.timer.endAt) { const late = Date.now() - DB.timer.endAt; DB.timer.endAt = null; save(); if (late < 10 * 60 * 1000) timerDone(); } timerLoop(); if (state.date !== today() && state._lastToday && state._lastToday !== today() && state.date !== liveDay() && !(state.sheet && state.sheet.kind === 'focus')) { state.date = today(); render(); } state._lastToday = today(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (DB.timer.endAt && Date.now() >= DB.timer.endAt) { const late = Date.now() - DB.timer.endAt; DB.timer.endAt = null; save(); if (late < 10 * 60 * 1000) timerDone(); } timerLoop(); if (state.date !== today() && state._lastToday && state._lastToday !== today() && state.date !== liveDay()) { if (state.sheet && state.sheet.kind === 'focus') { closeSheet(); toast('어제 운동은 끝난 걸로 했어요 — 오늘 기록으로 시작해요'); } state.date = today(); render(); } state._lastToday = today(); } });
 
 /* sheet: swipe down on the grab bar/header to close */
 (function swipeToClose() {
@@ -5715,6 +5749,7 @@ function reclassifyCustom() {
 }
 
 load();
+state.date = liveDay();
 try { const at = +lsGet('ironlog_v2_before_import_at'); if (at && Date.now() - at > 7 * 864e5) { localStorage.removeItem('ironlog_v2_before_import'); localStorage.removeItem('ironlog_v2_before_import_at'); } } catch (e) {}
 photosReady = photosBoot();
 protectStorage();
