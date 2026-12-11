@@ -1467,3 +1467,26 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .ctiles b { font-size: 21px; }
 .ctiles span { font-size: 12px; }
 .card .calhead h2 { font-size: 17px; }
+/* 7.17.2 finish screen: smaller type */
+.fin-kind { font-size: 20px; }
+.fin-stats { margin-top: 10px; padding-bottom: 12px; }
+.fin-stats b { font-size: 20px; letter-spacing: -.4px; }
+.fin-stats b small { font-size: 12px; }
+.fin-stats span { font-size: 12px; }
+.fin-maps.fin-maps-top { max-width: 200px; }
+.fin-rank span { font-size: 12px; }
+.fin-sec { font-size: 15px; margin: 16px 0 8px; }
+.fin-key { gap: 11px; }
+.fk .fki { flex-basis: 20px; width: 20px; height: 20px; }
+.fk b { font-size: 14px; }
+.fk span { font-size: 12.5px; }
+.fin-goal { padding: 13px 15px; border-radius: 18px; }
+.fg-nm { font-size: 13px; }
+.fg-v { font-size: 26px; letter-spacing: -.6px; margin: 4px 0 3px; }
+.fg-why { font-size: 12.5px; }
+.fin-next .fn { padding: 9px 4px; }
+.fin-next .fn span { font-size: 13.5px; }
+.fin-next .fn b { font-size: 14px; }
+.fm-t { font-size: 15px; } .fm-t i { font-size: 12px; }
+.fm-c::before { font-size: 12px; padding: 5px 10px; }
+.kcalline > span { font-size: 13.5px; } .kcalline b { font-size: 16px; } .kcalline .small { font-size: 12px; }
