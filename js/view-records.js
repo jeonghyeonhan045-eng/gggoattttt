@@ -143,16 +143,16 @@ function viewRecords() {
     const k = mk(dd), d = dayRO(k), mus = musclesOfDay(k).all, n = nOf(k);
     if (mus.length) trained++;
     setsN += n;
-    const car = (d.sets || []).filter(isCardioSet).reduce((a, s) => a + (+s.mins || 0), 0);
+    const car = (d.sets || []).filter(isCardioSet).reduce((a, s) => a + (+s.mins || 0), 0), carKm = (d.sets || []).filter(isCardioSet).reduce((a, s) => a + (+s.km || 0), 0);
     const pr = (d.sets || []).some(s => flags.has(s.id));
     // darker cell = more sets that day (relative to this month's biggest day)
     const lv = n ? Math.min(4, Math.ceil(n / maxN * 4)) : mus.length ? 1 : 0;
     h += `<div class="calday ${k === t ? 'today' : ''} ${k > t ? 'future' : ''} ${lv ? 'lv' + lv : ''}" data-act="day-open" data-k="${k}" aria-label="${m}월 ${dd}일${mus.length ? ` ${mus.join(', ')} ${n}세트` : ''}">
       <span class="dn">${dd}</span>${pr ? '<span class="prd">PR</span>' : ''}${SHOW_DIET && (d.meals || []).length ? '<span class="meal" title="식단 기록"></span>' : ''}
       ${mus.slice(0, 2).map(mtag).join('')}${mus.length > 2 ? `<span class="more">+${mus.length - 2}</span>` : ''}
-      ${n || car ? `<span class="cn num">${n ? n : `${trimNum(car)}′`}</span>` : ''}</div>`;
+      ${n || car ? `<span class="cn num">${n ? n : carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</span>` : ''}</div>`;
   }
-  h += `</div><div class="legend"><span class="lvkey">숫자 = 세트 · 적음 <i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 많음</span><span><b class="prd">PR</b> 최고 기록 나온 날</span>${SHOW_DIET ? '<span><span class="dot"></span>식단 기록 있음</span>' : ''}<span>날짜를 누르면 그날 요약</span></div></section>`;
+  h += `</div><div class="legend"><span class="lvkey">숫자 = 세트 · 적음 <i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 많음</span><span><b class="prd">PR</b> 최고 기록 나온 날</span>${SHOW_DIET ? '<span><span class="dot"></span>식단 기록 있음</span>' : ''}<span>근력 없는 날은 유산소 거리(k=km)나 분</span><span>날짜를 누르면 그날 요약</span></div></section>`;
   // the month by muscle: direct sets, compared with the same days of last month
   {
     const a = mk(1), b = mk(days) < t ? mk(days) : t;
@@ -209,9 +209,11 @@ function openDaySheet(k, keep) {
       <div class="bodymaps fin-maps">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
       <button class="btn block" style="margin-top:8px" data-act="fin-open-k" data-k="${k}">이날 피드백 보기</button>`;
   }
+  { const car = sets.filter(isCardioSet), km = car.reduce((a, s) => a + (+s.km || 0), 0), mn = car.reduce((a, s) => a + (+s.mins || 0), 0);
+    if (car.length || d.steps) h += `<div class="infobox" style="margin-top:10px"><div class="k">유산소${d.steps ? ' · 걸음' : ''}</div>${[car.length ? `${trimNum(mn)}분${km ? ` · ${trimNum(r1(km))}km` : ''}` : '', d.steps ? `${fmtInt(d.steps)}걸음` : ''].filter(Boolean).join(' · ')}</div>`; }
   if (c.cond || c.sleep || c.sore) h += `<div class="infobox" style="margin-top:10px"><div class="k">컨디션</div>${[c.cond ? `컨디션 ${c.cond}/5` : '', c.sore ? `근육통 ${c.sore}/5` : '', c.sleep ? `수면 ${trimNum(c.sleep)}시간` : ''].filter(Boolean).join(' · ')}</div>`;
   if (order.length) {
-    h += `<div class="sec-h"><h2 style="font-size: 15px">운동</h2><span class="aside">${sets.filter(s => !isCardioSet(s)).length}세트</span></div>`;
+    h += `<div class="sec-h"><h2 style="font-size: 15px">운동</h2><span class="aside">${sets.filter(s => !isCardioSet(s)).length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}</span></div>`;
     for (const id of order) {
       const g = groups[id], e = eqById(id) || g[0];
       h += `<div class="infobox"><div class="k">${esc(e.brand || '')} · ${esc(g[0].type || '')}</div><b>${esc(e.name)}</b><div class="small" style="margin-top:2px">${g.map(s => esc(fmtSetFull(s))).join(' / ')}</div></div>`;

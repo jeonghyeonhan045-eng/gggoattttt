@@ -186,6 +186,7 @@ const ACT = {
   'plan-ics': el => { const t = planIcs(el.dataset.t); if (!t) return; toast(saveBlob(t, 'text/calendar;charset=utf-8', `운동-${el.dataset.t}.ics`) ? '파일을 열면 캘린더에 들어가요' : '저장하지 못했어요'); },
   'timer-presets': () => { state.timerPresets = !state.timerPresets; render(); },
   'hc-export': () => hcExport(),
+  'hc-runs': () => hcSyncRuns(true),
   'app-update': async () => {
     if (!state.upd || state.updBusy) return;
     if (P.WearBridge.selfUpdate == null) return;

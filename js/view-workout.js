@@ -70,7 +70,7 @@ function activeSpan(ts) {
 function sessionReport(k) {
   const d = dayRO(k), sets = d.sets || [], str = sets.filter(s => !isCardioSet(s));
   const E = bodyEnergy(), ex = dayExercise(k, E.bw);
-  const ts = sets.map(s => s.t).filter(Boolean).sort((a, b) => a - b);
+  const ts = str.map(s => s.t).filter(Boolean).sort((a, b) => a - b); // a run before lifting isn't lifting time
   const span = activeSpan(ts);
   // typed in → that; sets entered all at once (minutes apart they can't be) → ~2.5 min a set, marked as a guess
   const minsEst = !(d.mins > 0) && str.length >= 3 && (span == null || span < str.length * 1.2);
