@@ -218,7 +218,7 @@ const latestBodyweightSafe = () => { try { return latestBodyweight(); } catch (e
 const fmtSetW = s => (+s.w > 0 ? `${trimNum(s.w)}${s.u || 'kg'}` : '맨몸');
 const paceOf = s => { const p = s.mins / s.km, m = Math.floor(p), sec = Math.round((p - m) * 60); return sec === 60 ? `${m + 1}′00″` : `${m}′${String(sec).padStart(2, '0')}″`; };
 const fmtSetFull = s => isCardioSet(s)
-  ? `${s.sport ? `${s.sport} ` : ''}${trimNum(s.mins)}분${s.km ? ` · ${trimNum(s.km)}km` : ''}${s.km >= 0.5 && s.mins && /러닝|걷기/.test(s.sport || '') ? ` · ${paceOf(s)}/km` : ''}${s.hr ? ` · 심박 ${s.hr[0]}` : ''}${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}${s.src === 'watch' ? ' · 워치' : ''}`
+  ? `${s.sport ? `${s.sport} ` : ''}${trimNum(s.mins)}분${s.km ? ` · ${trimNum(s.km)}km` : ''}${s.km >= 0.5 && s.mins && /러닝|걷기/.test(s.sport || '') ? ` · ${paceOf(s)}/km` : ''}${s.hr ? ` · 심박 ${s.hr[0]}` : ''}${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}${s.src === 'watch' ? ' · 워치' : s.src === 'phone' ? ' · 폰' : ''}`
   : `${fmtSetW(s)} × ${s.r}${s.u === 'lb' && +s.w > 0 ? ` (${r1(setKg(s))}kg)` : ''}`;
 
 function allSets() {

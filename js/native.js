@@ -91,10 +91,10 @@ async function fillWatch() {
     if (ws.length && !(d.check || {}).bw) { const c = (day(k).check = day(k).check || {}); c.bw = r1(+ws[ws.length - 1].value); save(); }
   }
 }
-/* ---------- runs and walks from the watch → the calendar ----------
+/* ---------- runs and walks from Samsung Health → the calendar ----------
    Samsung Health writes each exercise the watch records (러닝, 걷기, 자전거, 등산) into Health Connect as a session.
-   Only sessions the watch saw are taken: Samsung marks the watch as the device, or the watch's heart-rate samples
-   cover the session. A phone-only walk (no watch) stays out. Each comes in once (Health Connect id), lands on the
+   Runs, rides and hikes come in whether the watch or the phone recorded them; walks only when the watch saw them
+   (Samsung marks the watch as the device, or the watch's heart rate covers it), so walking around with the phone stays out. Each comes in once (Health Connect id), lands on the
    day it started as a cardio record, and one deleted here isn't brought back. Daily steps come along, watch-only too. */
 const HC_SPORT = { running: ['out-run', '러닝'], runningTreadmill: ['out-run', '트레드밀 러닝'], walking: ['out-run', '걷기'], hiking: ['out-hike', '등산'], cycling: ['out-bike', '자전거'], bikingStationary: ['out-bike', '실내 자전거'] };
 const isWatchSrc = x => x && (x.deviceType === 'watch' || /watch|SM-R\d/i.test(x.sourceName || ''));
@@ -116,10 +116,11 @@ async function hcSyncRuns(manual) {
       if (b > to - 3 * 60000) continue; // still being written: next time
       const hr = (await hcRead('heartRate', a, b, 5000)).filter(x => +x.value > 30 && +x.value < 230);
       const wHr = hr.filter(isWatchSrc), cover = wHr.length ? (Date.parse(wHr[wHr.length - 1].startDate) - Date.parse(wHr[0].startDate)) / (b - a) : 0;
-      if (!isWatchSrc(w) && !(wHr.length >= 5 && cover >= 0.5)) { seen.add(hid); continue; } // no watch on: not ours
+      const onWatch = isWatchSrc(w) || (wHr.length >= 5 && cover >= 0.5);
+      if (!onWatch && w.workoutType === 'walking') continue; // a walk with only the phone is just getting around, not a workout
       const k = toKey(new Date(a)), e = eqById(sp[0]); if (!e) continue;
       const km = w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0;
-      const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: '유산소', type: e.type, mins, t: a, end: b, src: 'watch', hid, sport: sp[1] };
+      const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: '유산소', type: e.type, mins, t: a, end: b, src: onWatch ? 'watch' : 'phone', hid, sport: sp[1] };
       if (km >= 0.05) set.km = km;
       const bpm = (wHr.length ? wHr : hr).map(x => +x.value);
       if (bpm.length >= 5) set.hr = [Math.round(bpm.reduce((x, y) => x + y, 0) / bpm.length), Math.max(...bpm)];
@@ -131,7 +132,7 @@ async function hcSyncRuns(manual) {
     }
     await hcSyncSteps(Math.max(from, to - 14 * 864e5), to);
     hc.seen = Array.from(seen).slice(-600); hc.runAt = to; save();
-    if (added.length) { bump(); render(); toast(`워치 운동 ${added.length}개를 달력에 넣었어요 · ${added.map(x => `${x.sport}${x.km ? ` ${trimNum(x.km)}km` : ` ${x.mins}분`}`).slice(0, 3).join(', ')}`); }
+    if (added.length) { bump(); render(); toast(`운동 ${added.length}개를 달력에 넣었어요 · ${added.map(x => `${x.sport}${x.km ? ` ${trimNum(x.km)}km` : ` ${x.mins}분`}`).slice(0, 3).join(', ')}`); }
     else if (manual) toast('새로 들어온 워치 운동이 없어요');
     return added.length;
   } finally { state.hcBusy = false; }
@@ -291,7 +292,7 @@ function watchSettingsHtml() {
     <div class="grid2" style="margin-bottom:10px"><button class="btn sm" data-act="wear-test">알림 시험 보내기</button><button class="btn sm" data-act="upd-check">앱 업데이트 확인</button></div>
     <div class="small" id="wear-status">워치 앱 확인 중…</div>${on ? `<div class="small" style="margin-top:6px">건강 데이터 연결됨 · ${ok.map(x => L[x] || x).join(', ')}</div>` : '<div class="small muted">워치 → 삼성 헬스 → Health Connect → 오운완 순서로 들어와요. 읽기만 해요.</div>'}
     <div class="grid2" style="margin-top:8px"><button class="btn ${on ? '' : 'primary'}" data-act="hc-connect">${on ? '권한 다시 받기' : '연결하기'}</button><button class="btn" data-act="hc-settings">Health Connect 설정</button></div>
-    ${on ? '<button class="btn sm block" style="margin-top:8px" data-act="hc-runs">워치 러닝·걷기 지금 불러오기</button><div class="small muted" style="margin-top:4px">워치를 차고 한 러닝·걷기·자전거·등산이 달력에 자동으로 들어가요 (앱을 열 때). 안 들어오면 삼성 헬스 → 설정 → Health Connect에서 운동 동기화를 켜 주세요.</div><button class="btn sm block" style="margin-top:8px" data-act="hc-export">건강 데이터 내보내기 (최근 7일, 확인용)</button><button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
+    ${on ? '<button class="btn sm block" style="margin-top:8px" data-act="hc-runs">삼성 헬스 운동 지금 불러오기</button><div class="small muted" style="margin-top:4px">삼성 헬스로 기록한 러닝·자전거·등산(워치든 폰이든)과 워치로 잰 걷기가 달력에 자동으로 들어가요 (앱을 열 때). 안 들어오면 삼성 헬스 → 설정 → Health Connect에서 운동 동기화를 켜 주세요.</div><button class="btn sm block" style="margin-top:8px" data-act="hc-export">건강 데이터 내보내기 (최근 7일, 확인용)</button><button class="linkbtn small" style="margin-top:6px" data-act="hc-off">연결 끊기</button>' : ''}`;
 }
 
 
