@@ -130,8 +130,8 @@ function openCustomFood() {
 function activityHtml() {
   if (typeof stepsMaybe === 'function') setTimeout(stepsMaybe, 0);
   const t = today(), E = bodyEnergy(), x = dayExercise(t, E.bw), st = dayRO(t).steps || 0, hasSteps = hcOn() && ((DB.settings.hc || {}).ok || []).includes('steps');
-  const mins = x.strMin + x.carMin, G = { st: 6000, min: 60, k: 300 };
-  const rows = [hasSteps ? ['st', fmtInt(st), '걸음', st / G.st] : null, ['min', fmtInt(mins), '분', mins / G.min], ['k', fmtInt(x.total), 'kcal', x.total / G.k]].filter(Boolean);
+  const mins = x.strMin + x.carMin, G = { st: 6000, min: 60, k: 500 }, kc = Math.max(dayRO(t).akcal || 0, x.total); // Samsung's active calories when there are any (walking counts there)
+  const rows = [hasSteps ? ['st', fmtInt(st), '걸음', st / G.st] : null, ['min', fmtInt(mins), '분', mins / G.min], ['k', fmtInt(kc), 'kcal', kc / G.k]].filter(Boolean);
   const ring = (i, f) => { const r = 44 - i * 11, c = 2 * Math.PI * r, v = Math.min(1, f || 0); return `<circle class="rb" r="${r}" cx="50" cy="50"/>${v > 0.005 ? `<circle class="rf r${i}" r="${r}" cx="50" cy="50" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}"/>` : ''}`; };
   const ICO = { st: '<path d="M8 16c-2 0-3-2-3-4 0-3 2-7 4-7s2 3 2 5-1 6-3 6zM15 20c-1.5 0-2.5-1.5-2.5-3s1.5-4 3-4 2 2 2 3.5-1 3.5-2.5 3.5z"/>', min: '<circle cx="12" cy="12" r="7"/><path d="M12 8v4l2.5 2"/>', k: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2-1-4 0-6z"/>' };
   // this week, Sunday to Saturday: strength + cardio minutes per day

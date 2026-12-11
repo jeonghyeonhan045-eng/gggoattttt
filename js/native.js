@@ -155,12 +155,17 @@ async function hcSyncSteps(from, to) {
     for (const x of L) { const k = toKey(new Date(Date.parse(x.startDate))); by[k] = (by[k] || 0) + (+x.value || 0); }
   }
   for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
+  // active calories per day, as Samsung Health counts them (walking included): the number its 활동 칼로리 shows
+  if (ok.includes('calories')) try {
+    const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
+    for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)), v = Math.round(+((x.values || {}).sum ?? x.value) || 0); if (v > 0) day(k).akcal = v; }
+  } catch (e) {}
   state.stepsAt = Date.now();
 }
-function stepsMaybe() { if (P.Health && hcOn() && !state.hcBusy && Date.now() - (state.stepsAt || 0) > 5 * 60000) { state.stepsAt = Date.now(); hcSyncSteps(Date.now() - 2 * 864e5, Date.now()).then(() => { save(); if (state.tab === 'records') render(); }).catch(() => {}); } }
+function stepsMaybe() { if (P.Health && hcOn() && !state.hcBusy && Date.now() - (state.stepsAt || 0) > 30000) { state.stepsAt = Date.now(); hcSyncSteps(Date.now() - 2 * 864e5, Date.now()).then(() => { save(); if (state.tab === 'records') render(); }).catch(() => {}); } }
 if (P.Health) {
   setTimeout(() => { if (hcOn()) hcSyncRuns(false); }, 4000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && hcOn() && Date.now() - ((DB.settings.hc || {}).runAt || 0) > 10 * 60000) hcSyncRuns(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !hcOn()) return; if (Date.now() - ((DB.settings.hc || {}).runAt || 0) > 10 * 60000) hcSyncRuns(false); else stepsMaybe(); });
 }
 /* ---------- the 오운완 watch app: workout mode mirrored on the wrist ----------
    phone → watch: current exercise, set, weight/reps, rest end (Data Layer). watch → phone: 완료 / +15초 / 휴식 끝. */
