@@ -155,6 +155,20 @@ async function hcSyncSteps(from, to) {
     for (const x of L) { const k = toKey(new Date(Date.parse(x.startDate))); by[k] = (by[k] || 0) + (+x.value || 0); }
   }
   for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
+  // active minutes, estimated: Samsung Health's 활동 시간 isn't in Health Connect, so count the minutes today
+  // in which you took 40+ steps (walking pace), from the raw step records
+  try {
+    const t0 = fromKey(today()).getTime(), r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(t0).toISOString(), endDate: new Date(to).toISOString(), limit: 20000, ascending: true });
+    const per = {}; // minute -> source -> steps
+    for (const x of (r && r.samples) || []) {
+      const a = Date.parse(x.startDate), b = Math.max(a + 60000, Date.parse(x.endDate) || a), n = +x.value || 0, src = (x.sourceId || '') + '|' + (x.deviceType || '');
+      const m0 = Math.floor(a / 60000), m1 = Math.max(m0 + 1, Math.ceil(b / 60000)), each = n / (m1 - m0);
+      if (m1 - m0 > 10) continue; // a 1-hour total can't say which minutes you walked
+      for (let m = m0; m < m1; m++) { const o = per[m] || (per[m] = {}); o[src] = (o[src] || 0) + each; }
+    }
+    const mins = Object.values(per).filter(o => Math.max(...Object.values(o)) >= 40).length;
+    const d = day(today()); if (mins > 0) d.amin = mins; else delete d.amin;
+  } catch (e) {}
   // active calories per day, as Samsung Health counts them (walking included): the number its 활동 칼로리 shows
   if (ok.includes('calories')) try {
     const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
@@ -286,6 +300,7 @@ async function hcDiag() {
   const el = document.getElementById('hc-diag'); if (!el) return;
   if (!hcOn()) { el.innerHTML = '건강 데이터가 연결돼 있지 않아요. 위의 연결하기를 먼저 눌러 주세요.'; return; }
   el.innerHTML = '확인하는 중…';
+  state.stepsAt = 0; try { await hcSyncSteps(Date.now() - 2 * 864e5, Date.now()); save(); } catch (e) {}
   const L = [], now = Date.now(), mid = fromKey(today()).getTime(), iso = t => new Date(t).toISOString();
   try { const a = await P.Health.checkAuthorization({ read: ['steps', 'workouts', 'heartRate'] }); const yes = (a && a.readAuthorized) || [];
     L.push(`권한: 걸음 ${yes.includes('steps') ? '허용' : '<b>없음</b>'} · 운동 ${yes.includes('workouts') ? '허용' : '<b>없음</b>'} · 심박 ${yes.includes('heartRate') ? '허용' : '<b>없음</b>'}`);
@@ -293,6 +308,13 @@ async function hcDiag() {
   } catch (e) { L.push(`권한 확인 실패: ${esc(String(e && e.message || e))}`); }
   try { const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), bucket: 'day', aggregation: 'sum' }); const v = ((r && r.samples) || []).reduce((x, y) => x + (+((y.values || {}).sum ?? y.value) || 0), 0); L.push(`오늘 걸음 합계(Health Connect): <b>${fmtInt(Math.round(v))}</b>`); }
   catch (e) { L.push(`오늘 걸음 합계: 실패 (${esc(String(e && e.message || e))})`); }
+  try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), limit: 20000, ascending: true }); const S = (r && r.samples) || [], by = {};
+    for (const x of S) { const k = `${x.sourceName || x.sourceId || '?'}${x.deviceType ? '/' + x.deviceType : ''}`; by[k] = (by[k] || 0) + (+x.value || 0); }
+    const lens = S.map(x => (Date.parse(x.endDate) - Date.parse(x.startDate)) / 60000).sort((p, q) => p - q), last = S.length ? S.reduce((p, q) => Date.parse(q.endDate) > Date.parse(p.endDate) ? q : p) : null;
+    L.push(`오늘 걸음 기록: ${S.length}개 · 출처별 합 ${Object.entries(by).map(([k, n]) => `${esc(k)} ${fmtInt(Math.round(n))}`).join(', ') || '없음'}`);
+    if (S.length) L.push(`기록 하나 길이: 보통 ${Math.round(lens[lens.length >> 1] * 10) / 10}분 · 마지막 기록 끝: ${esc(new Date(Date.parse(last.endDate)).toLocaleTimeString('ko-KR'))}`);
+    const d = dayRO(today()); L.push(`오운완에 저장된 오늘: 걸음 ${fmtInt(d.steps || 0)} · 활동 칼로리 ${fmtInt(d.akcal || 0)} · 걸은 시간 ${d.amin || 0}분 · 마지막으로 가져온 시각 ${state.stepsAt ? esc(new Date(state.stepsAt).toLocaleTimeString('ko-KR')) : '없음'}`);
+  } catch (e) { L.push(`오늘 걸음 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
   try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: iso(now - 7 * 864e5), endDate: iso(now), limit: 20000, ascending: true }); const S = (r && r.samples) || [], by = {};
     for (const x of S) { const k = x.sourceName || x.sourceId || '알 수 없음'; by[k] = (by[k] || 0) + 1; }
     L.push(`최근 7일 걸음 기록: ${S.length}개${S.length ? ` — ${Object.entries(by).map(([k, n]) => `${esc(k)} ${n}개`).join(', ')}` : ''}`);
