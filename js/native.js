@@ -144,16 +144,27 @@ async function hcSyncRuns(manual) {
 async function hcSyncSteps(from, to) {
   const ok = (DB.settings.hc && DB.settings.hc.ok) || []; if (!ok.includes('steps')) return;
   const start = fromKey(toKey(new Date(from))).getTime(), by = {};
+  // Samsung Health writes the phone's count and the watch's count as separate records under the same app, so
+  // Health Connect's own total adds them up (too high). Merge like Samsung does: for each hour, take the device
+  // that counted more in that hour, not both. Read day by day so a busy day's 1-minute records all fit.
   let got = false;
-  try {
-    const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
-    for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); got = true; }
-  } catch (e) { got = false; }
-  if (!got) {
-    let L = []; try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), limit: 20000, ascending: true }); L = (r && r.samples) || []; } catch (e) { return; }
-    const sam = L.filter(x => /shealth|samsung/i.test(x.sourceId || x.sourceName || '')); if (sam.length) L = sam; // one app's records, or steps count twice
-    for (const x of L) { const k = toKey(new Date(Date.parse(x.startDate))); by[k] = (by[k] || 0) + (+x.value || 0); }
+  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) {
+    const a = fromKey(k).getTime(), b = Math.min(to, a + 864e5);
+    let S; try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(a).toISOString(), endDate: new Date(b).toISOString(), limit: 20000, ascending: true }); S = (r && r.samples) || []; } catch (e) { S = null; }
+    if (!S) continue; got = true;
+    const sam = S.filter(x => /shealth|samsung/i.test(`${x.sourceId || ''} ${x.sourceName || ''}`)); if (sam.length) S = sam; // other step apps (Google Fit…) would count the same walk again
+    const hr = {}; // hour -> device -> steps
+    for (const x of S) {
+      const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = `${x.sourceId || ''}|${x.deviceType || ''}|${x.sourceName || ''}`;
+      // a record that crosses an hour mark is split by time
+      for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3), hi = Math.min(t1, (h + 1) * 3600e3); if (hi <= lo) continue; const o = hr[h] || (hr[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); }
+    }
+    by[k] = Object.values(hr).reduce((sum, o) => sum + Math.max(...Object.values(o)), 0);
   }
+  if (!got) try { // couldn't read the records: Health Connect's total is the next best
+    const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
+    for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); }
+  } catch (e) { return; }
   for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
   // active minutes, estimated: Samsung Health's 활동 시간 isn't in Health Connect, so count the minutes today
   // in which you took 40+ steps (walking pace), from the raw step records
@@ -306,7 +317,7 @@ async function hcDiag() {
     L.push(`권한: 걸음 ${yes.includes('steps') ? '허용' : '<b>없음</b>'} · 운동 ${yes.includes('workouts') ? '허용' : '<b>없음</b>'} · 심박 ${yes.includes('heartRate') ? '허용' : '<b>없음</b>'}`);
     if (DB.settings.hc) { const ok = new Set(DB.settings.hc.ok || []); ['steps', 'workouts', 'heartRate'].forEach(t => yes.includes(t) ? ok.add(t) : ok.delete(t)); DB.settings.hc.ok = [...ok]; save(); }
   } catch (e) { L.push(`권한 확인 실패: ${esc(String(e && e.message || e))}`); }
-  try { const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), bucket: 'day', aggregation: 'sum' }); const v = ((r && r.samples) || []).reduce((x, y) => x + (+((y.values || {}).sum ?? y.value) || 0), 0); L.push(`오늘 걸음 합계(Health Connect): <b>${fmtInt(Math.round(v))}</b>`); }
+  try { const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), bucket: 'day', aggregation: 'sum' }); const v = ((r && r.samples) || []).reduce((x, y) => x + (+((y.values || {}).sum ?? y.value) || 0), 0); L.push(`오늘 걸음: Health Connect 합계 ${fmtInt(Math.round(v))} · 오운완 계산(폰·워치 겹침 뺌) <b>${fmtInt(dayRO(today()).steps || 0)}</b>`); }
   catch (e) { L.push(`오늘 걸음 합계: 실패 (${esc(String(e && e.message || e))})`); }
   try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: iso(mid), endDate: iso(now), limit: 20000, ascending: true }); const S = (r && r.samples) || [], by = {};
     for (const x of S) { const k = `${x.sourceName || x.sourceId || '?'}${x.deviceType ? '/' + x.deviceType : ''}`; by[k] = (by[k] || 0) + (+x.value || 0); }
