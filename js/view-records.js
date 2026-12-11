@@ -126,10 +126,28 @@ function openCustomFood() {
 /* =====================================================================
    9. VIEW — 기록 (calendar)
    ===================================================================== */
+/* top of 기록: today's activity and this week's training time, in the read-at-a-glance style of a health app */
+function activityHtml() {
+  const t = today(), E = bodyEnergy(), x = dayExercise(t, E.bw), st = dayRO(t).steps || 0, hasSteps = hcOn() && ((DB.settings.hc || {}).ok || []).includes('steps');
+  const mins = x.strMin + x.carMin, G = { st: 6000, min: 60, k: 300 };
+  const rows = [hasSteps ? ['st', fmtInt(st), '걸음', st / G.st] : null, ['min', fmtInt(mins), '분', mins / G.min], ['k', fmtInt(x.total), 'kcal', x.total / G.k]].filter(Boolean);
+  const ring = (i, f) => { const r = 44 - i * 11, c = 2 * Math.PI * r, v = Math.min(1, f || 0); return `<circle class="rb" r="${r}" cx="50" cy="50"/>${v > 0.005 ? `<circle class="rf r${i}" r="${r}" cx="50" cy="50" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}"/>` : ''}`; };
+  const ICO = { st: '<path d="M8 16c-2 0-3-2-3-4 0-3 2-7 4-7s2 3 2 5-1 6-3 6zM15 20c-1.5 0-2.5-1.5-2.5-3s1.5-4 3-4 2 2 2 3.5-1 3.5-2.5 3.5z"/>', min: '<circle cx="12" cy="12" r="7"/><path d="M12 8v4l2.5 2"/>', k: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2-1-4 0-6z"/>' };
+  // this week, Sunday to Saturday: strength + cardio minutes per day
+  const sun = addDays(t, -fromKey(t).getDay()), wk = [];
+  for (let i = 0; i < 7; i++) { const k = addDays(sun, i), d = k <= t ? dayExercise(k, E.bw) : null; wk.push({ k, min: d ? d.strMin + d.carMin : 0, kc: d ? d.total : 0, n: d ? (d.strMin ? 1 : 0) + (dayRO(k).sets || []).filter(isCardioSet).length : 0 }); }
+  const wMin = wk.reduce((a, d) => a + d.min, 0), wN = wk.reduce((a, d) => a + d.n, 0), wK = wk.reduce((a, d) => a + d.kc, 0), top = Math.max(30, ...wk.map(d => d.min));
+  const hm = `${Math.floor(wMin / 60)}:${String(Math.round(wMin % 60)).padStart(2, '0')}`;
+  return `<section class="card act-card"><div class="ac-l"><div class="ac-h">오늘 활동</div>
+      ${rows.map(([c, v, u]) => `<div class="ac-row"><i class="aci ${c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICO[c]}</svg></i><b class="num">${v}</b><small>${u}</small></div>`).join('')}</div>
+      <svg class="ac-ring" viewBox="0 0 100 100" aria-hidden="true">${rows.map((r, i) => ring(i, r[3])).join('')}</svg></section>
+    <section class="card act-card wk"><div class="ac-l"><div class="ac-h">이번 주 운동</div><div class="ac-big num">${hm}</div><div class="ac-sub">${wN}번 · ${fmtInt(wK)} kcal</div></div>
+      <div class="ac-bars">${wk.map((d, i) => `<div class="${d.k === t ? 'on' : ''} ${d.k > t ? 'fut' : ''}"><i style="height:${d.min ? Math.max(8, d.min / top * 100) : 0}%"></i><span class="${i === 0 ? 'sun' : ''}">${WD[i]}</span></div>`).join('')}</div></section>`;
+}
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
-  let h = `<section class="card"><div class="calhead">
+  let h = `${activityHtml()}<section class="card"><div class="calhead">
       <button class="iconbtn" data-act="cal-move" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h2>${y}년 ${m}월</h2>
       <button class="iconbtn" data-act="cal-move" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button></div>
@@ -216,7 +234,8 @@ function openDaySheet(k, keep) {
     h += `<div class="sec-h"><h2 style="font-size: 15px">운동</h2><span class="aside">${sets.filter(s => !isCardioSet(s)).length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}</span></div>`;
     for (const id of order) {
       const g = groups[id], e = eqById(id) || g[0];
-      h += `<div class="infobox"><div class="k">${esc(e.brand || '')} · ${esc(g[0].type || '')}</div><b>${esc(e.name)}</b><div class="small" style="margin-top:2px">${g.map(s => esc(fmtSetFull(s))).join(' / ')}</div></div>`;
+      h += isCardioSet(g[0]) ? g.map(s => `<div class="infobox"><b>${esc(s.sport || e.name)}</b>${cardioTilesHtml(s)}</div>`).join('')
+        : `<div class="infobox"><div class="k">${esc(e.brand || '')} · ${esc(g[0].type || '')}</div><b>${esc(e.name)}</b><div class="small" style="margin-top:2px">${g.map(s => esc(fmtSetFull(s))).join(' / ')}</div></div>`;
     }
   }
   if ((d.meals || []).length) {

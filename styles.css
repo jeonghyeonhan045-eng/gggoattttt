@@ -1413,3 +1413,39 @@ body.has-timer { padding-bottom: calc(var(--dock-h) + var(--dock-gap) * 2 + env(
 .fm-c::before { content: '펼쳐보기'; display: inline-block; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: var(--card2); white-space: nowrap; }
 details.fin-more[open] .fm-c::before { content: '접기'; }
 .fin-stats b small { font-size: 15px; font-weight: 700; margin: 0 1px; }
+
+/* 7.17 activity cards (기록 top) and cardio read-out tiles */
+.act-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; border-radius: 28px; }
+.ac-h { font-size: 15px; font-weight: 600; color: var(--ink2); margin-bottom: 10px; }
+.ac-row { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+.ac-row b { font-size: 26px; font-weight: 800; letter-spacing: -.6px; line-height: 1; }
+.ac-row small { font-size: 14px; color: var(--ink2); font-weight: 600; }
+.aci { align-self: center; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; margin-right: 6px; color: #fff; }
+.aci svg { width: 16px; height: 16px; }
+.aci.st { background: #3fae5a; } .aci.min { background: #1c9be6; } .aci.k { background: #8a4fe0; }
+.ac-ring { width: 118px; height: 118px; flex: 0 0 auto; transform: rotate(-90deg); }
+.ac-ring circle { fill: none; stroke-width: 8.5; stroke-linecap: round; }
+.ac-ring .rb { stroke: var(--card2); }
+.ac-ring .r0 { stroke: #3fae5a; } .ac-ring .r1 { stroke: #1c9be6; } .ac-ring .r2 { stroke: #8a4fe0; }
+.act-card:not(:has(.aci.st)) .ac-ring .r0 { stroke: #1c9be6; } .act-card:not(:has(.aci.st)) .ac-ring .r1 { stroke: #8a4fe0; }
+.ac-big { font-size: 44px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.05; }
+.ac-sub { font-size: 15px; color: var(--ink2); margin-top: 6px; }
+.ac-bars { display: grid; grid-template-columns: repeat(7, 20px); gap: 6px; height: 112px; flex: 0 0 auto; }
+.ac-bars div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.ac-bars i { width: 12px; border-radius: 6px; background: #1c9be6; display: block; }
+.ac-bars div.fut i { background: var(--line); }
+.ac-bars span { font-size: 12px; color: var(--ink3); line-height: 1; }
+.ac-bars span.sun { color: var(--bad); }
+.ac-bars div.on span { color: var(--ink); font-weight: 800; }
+.ac-bars div > i[style*="height:0%"] { height: 0; }
+.ctiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ctiles div { background: var(--card); border-radius: 16px; padding: 10px 8px 12px; text-align: center; border: 1px solid var(--line); }
+.infobox .ctiles div { background: var(--card); }
+.ctiles span { display: block; font-size: 13px; color: var(--ink3); }
+.ctiles b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.6px; margin-top: 2px; }
+.ctiles b small { font-size: 13px; font-weight: 700; margin-left: 2px; color: var(--ink2); }
+.hrdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; margin-right: 5px; vertical-align: 1px; }
+.csrc { font-size: 12px; color: var(--ink3); margin-top: 6px; }
+.fin-maps-top { margin-top: 14px; }
+.fin-maps.fin-maps-top { max-width: 230px; }
+.fin-maps-top + .fin-rank { justify-content: center; }

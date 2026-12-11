@@ -67,6 +67,12 @@ function activeSpan(ts) {
   let m = 0; for (let i = 1; i < ts.length; i++) { const g = (ts[i] - ts[i - 1]) / 60000; m += g > 20 ? 2.5 : g; }
   return Math.round(m) + 2;
 }
+/* a run, ride or walk as four big numbers: time, distance, pace, heart rate (the kind of read-out a running app shows) */
+function cardioTilesHtml(s) {
+  const m = +s.mins || 0, hh = Math.floor(m / 60), time = hh ? `${hh}:${String(Math.round(m % 60)).padStart(2, '0')}` : `${trimNum(m)}`, run = /러닝|걷기|등산/.test(s.sport || s.type || '');
+  const t = [['시간', time, hh ? '' : '분'], ['거리', s.km ? trimNum(s.km) : '–', s.km ? 'km' : ''], run ? ['페이스', s.km >= 0.3 && m ? paceOf(s) : '–', s.km >= 0.3 ? '/km' : ''] : ['속도', s.km && m ? trimNum(r1(s.km / (m / 60))) : '–', s.km ? 'km/h' : ''], ['심박수', s.hr ? s.hr[0] : '–', s.hr ? 'bpm' : '']];
+  return `<div class="ctiles">${t.map(([l, v, u]) => `<div><span>${l === '심박수' && s.hr ? '<i class="hrdot"></i>' : ''}${l}</span><b class="num">${v}<small>${u}</small></b></div>`).join('')}</div>${s.src ? `<div class="csrc">${s.src === 'watch' ? '갤럭시 워치' : '폰'} · 삼성 헬스에서 가져옴${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}${s.hr ? ` · 최고 심박 ${s.hr[1]}` : ''}</div>` : ''}`;
+}
 function sessionReport(k) {
   const d = dayRO(k), sets = d.sets || [], str = sets.filter(s => !isCardioSet(s));
   const E = bodyEnergy(), ex = dayExercise(k, E.bw);
@@ -154,7 +160,7 @@ function finishHtml(k) {
   // each point: a short title that says what happened, and one line that says what it means
   const key = [];
   for (const nm of [...new Set(R.prs.map(s => (eqById(s.eq) || s).name))].slice(0, 2)) { const ps = R.prs.filter(s => (eqById(s.eq) || s).name === nm), best = ps.reduce((x, y) => setE1(y) > setE1(x) ? y : x, ps[0]);
-    key.push(['pr', `${nm} 최고 기록`, `${fmtSetFull(best)} — 지금까지 한 것 중 가장 무거워요(추정 최대 기준)`]); }
+    key.push(['pr', `${nm} 최고 기록`, `${fmtSetFull(best)} · 지금까지 최고 (추정 최대 기준)`]); }
   const bySets = R.cmp.slice().sort((a, b) => b.list.length - a.list.length), mainEx = new Set(bySets.slice(0, 3).map(x => x.eq));
   for (const x of bySets) { if (key.length >= 3) break; if (!x.prev || R.prs.some(s => s.eq === x.eq)) continue;
     const a = topOf(x.prev.sets), b = topOf(x.list), u = x.u;
@@ -181,6 +187,8 @@ function finishHtml(k) {
   const hsTop = hrStats(k);
   const peek = [ranked.length ? '부위별 자극' : '', R.cmp.length ? '종목별 기록 비교' : '', fb.length ? `분석 ${fb.length}가지` : '', hsTop ? '심박' : ''].filter(Boolean).join(' · ');
   const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-stats">${stats.map(([v, l]) => `<div><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div></div>
+    ${ranked.length ? `<div class="bodymaps fin-maps fin-maps-top">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
+      <div class="fin-rank">${ranked.slice(0, 5).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]}</span>`).join('')}</div>` : ''}
     ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
     ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
       <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(sgTxt(n0.next, n0.u, e0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
@@ -188,9 +196,8 @@ function finishHtml(k) {
     ${R.str.length || carMin ? kcalLineHtml(k) : ''}
     ${R.str.length && hcOn() && !hsTop ? `<div id="watch-session" data-k="${k}" style="margin-top:6px"><div class="small muted">워치 심박 불러오는 중…</div></div>` : ''}`;
   const detail = `${(hs => hs ? `<div class="watchcard" style="margin-top:10px"><div><span>평균 심박</span><b>${hs.avgHr}</b></div><div><span>최고 심박</span><b>${hs.maxHr}</b></div><div><span>측정</span><b>${hs.mins}분</b></div></div>` : '')(hrStats(k))}
-    ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 쓴 부위</h2><span class="aside">진할수록 많이</span></div>
-      <div class="bodymaps fin-maps">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
-      <div class="fin-rank">${ranked.slice(0, 6).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]} <i>${r1(v)}</i></span>`).join('')}</div>` : ''}
+    ${ranked.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">부위별 자극 (세트 환산)</h2><span class="aside">주로 1 · 같이 0.25–0.5</span></div>
+      <div class="fin-rank">${ranked.slice(0, 8).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]} <i>${r1(v)}</i></span>`).join('')}</div>` : ''}
     ${R.cmp.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">종목별</h2><span class="aside">오늘 · 지난번 · 다음번</span></div>
       ${R.cmp.map(x => { const txt = l => { const w = l.map(s => fmtSetW(s)), same = w.every(v => v === w[0]); return same ? `${w[0]} × ${l.map(s => s.r).join('·')}` : l.map(s => fmtSetFull(s)).join(' / '); };
         const tag = x.st === 'up' ? `<span class="status good">↑ 추정 최대 +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ 추정 최대 ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
@@ -284,7 +291,7 @@ function viewWorkout() {
   if (state.upd && k === today()) h += `<section class="card updcard"><div class="row between" style="gap:10px"><div><b>새 버전 ${esc(state.upd.name)}</b><div class="small muted">앱 안에서 바로 받아 설치해요</div></div><button class="btn sm primary" style="flex:0 0 auto" data-act="app-update">${state.updBusy ? esc(state.updBusy) : '업데이트'}</button></div></section>`;
   // 1) today's workout + the main action
   if (k === today() && !d.fin && fxList().length) h += `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
-  h += `<div class="sec-h" style="${installHint() ? '' : 'margin-top:6px'}"><h2>${k === today() ? '오늘의 운동' : esc(dateLabel(k)) + ' 운동'}</h2><span class="aside">${sets.length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}<span id="wk-elapsed">${elapsedTxt(k)}</span></span></div>
+  h += `<div class="sec-h" style="${installHint() ? '' : 'margin-top:6px'}"><h2>${k === today() ? '오늘의 운동' : esc(dateLabel(k)) + ' 운동'}</h2><span class="aside">${sets.length ? (sets.some(s => !isCardioSet(s)) ? `${sets.filter(s => !isCardioSet(s)).length}세트` : `유산소 ${trimNum(sets.reduce((a, s) => a + (+s.mins || 0), 0))}분`) : ''}<span id="wk-elapsed">${elapsedTxt(k)}</span></span></div>
   ${sets.length && d.fin ? `<section class="card fincard"><div class="row between" style="gap:10px"><div><b>✓ ${k === today() ? '오늘' : ''} 운동 완료</b><div class="small muted">${(() => { const R = sessionReport(k); return [R.mins ? `${R.minsEst ? '약 ' : ''}${R.mins}분` : '', `${R.str.length}세트`, R.car.length ? `유산소 ${trimNum(R.car.reduce((a, s) => a + (+s.mins || 0), 0))}분` : ''].filter(Boolean).join(' · '); })()}</div></div>
       <button class="btn sm primary" data-act="fin-open">요약·피드백</button></div>
       <button class="linkbtn" style="margin-top:6px" data-act="day-resume">↺ 이어서 하기 (마무리 취소)</button></section>`
@@ -326,16 +333,16 @@ function viewWorkout() {
         </div>
         ${g.map((s, i) => `<div class="setrow" ${cardio ? '' : `data-act="set-edit" data-eq="${esc(id)}" data-id="${esc(s.id)}"`}>
             <span class="n">${i + 1}</span>
-            <span class="w">${esc(fmtSetFull(s))}${flags.has(s.id) ? '<span class="prb">PR</span>' : ''}${s.rir != null ? ` <span class="small muted">RIR ${s.rir === 4 ? '4+' : s.rir}</span>` : ''}</span>
+            <span class="w">${esc(cardio && s.src ? (s.sport || e.name) : fmtSetFull(s))}${flags.has(s.id) ? '<span class="prb">PR</span>' : ''}${s.rir != null ? ` <span class="small muted">RIR ${s.rir === 4 ? '4+' : s.rir}</span>` : ''}</span>
             <span class="e"></span>
             <button class="x" data-act="set-del" data-id="${esc(s.id)}" aria-label="세트 삭제">×</button>
-          </div>${fix && fix.id === s.id ? fixStrip(s) : ''}`).join('')}
+          </div>${cardio ? cardioTilesHtml(s) : ''}${fix && fix.id === s.id ? fixStrip(s) : ''}`).join('')}
         ${cardio ? `<button class="btn sm block addmore" data-act="open-set" data-eq="${esc(id)}">+ 기록 추가</button>`
           : `<div class="quickrow"><button class="btn primary" data-act="set-quick" data-eq="${esc(id)}">✓ 세트 끝 <span class="qs">${esc(fmtSetFull(g[g.length - 1]))}</span></button><button class="btn" data-act="open-set" data-eq="${esc(id)}">다르게</button></div>`}
       </div>`;
     }
     h += '</div>';
-    if (!d.fin) h += `<button class="btn block finbtn" data-act="day-finish">✓ ${k === today() ? '오늘' : '이날'} 운동 마무리하기</button>`;
+    if (!d.fin && sets.some(s => !isCardioSet(s))) h += `<button class="btn block finbtn" data-act="day-finish">✓ ${k === today() ? '오늘' : '이날'} 운동 마무리하기</button>`;
   }
 
   if (sets.length && k === today()) h += `<div class="sec-h"><h2>다음 운동</h2></div>` + recCardHtml(k);
