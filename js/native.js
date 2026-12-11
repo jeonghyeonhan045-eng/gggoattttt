@@ -95,11 +95,12 @@ async function fillWatch() {
    Samsung Health writes each exercise the watch records (러닝, 걷기, 자전거, 등산) into Health Connect as a session.
    Runs, rides and hikes come in whether the watch or the phone recorded them; walks only when the watch saw them
    (Samsung marks the watch as the device, or the watch's heart rate covers it), so walking around with the phone stays out. Each comes in once (Health Connect id), lands on the
-   day it started as a cardio record, and one deleted here isn't brought back. Daily steps come along, watch-only too. */
+   day it started as a cardio record, and one deleted here isn't brought back. Daily steps come along (Samsung's daily total). */
 const HC_SPORT = { running: ['out-run', '러닝'], runningTreadmill: ['out-run', '트레드밀 러닝'], walking: ['out-run', '걷기'], hiking: ['out-hike', '등산'], cycling: ['out-bike', '자전거'], bikingStationary: ['out-bike', '실내 자전거'] };
 const isWatchSrc = x => x && (x.deviceType === 'watch' || /watch|SM-R\d/i.test(x.sourceName || ''));
 async function hcSyncRuns(manual) {
   const ok = (DB.settings.hc && DB.settings.hc.ok) || [];
+  if (hcOn() && !ok.includes('workouts')) { await hcSyncSteps(Date.now() - 14 * 864e5, Date.now()).catch(() => {}); if (DB.settings.hc) DB.settings.hc.runAt = Date.now(); save(); render(); }
   if (!hcOn() || !ok.includes('workouts')) { if (manual) toast('운동 기록 읽기 권한이 없어요. 권한 다시 받기를 눌러 주세요'); return 0; }
   if (state.hcBusy) return 0; state.hcBusy = true;
   const hc = DB.settings.hc, to = Date.now(), from = Math.max(to - 30 * 864e5, (hc.runAt || 0) - 2 * 864e5); // overlap 2 days: Samsung syncs late
@@ -137,15 +138,26 @@ async function hcSyncRuns(manual) {
     return added.length;
   } finally { state.hcBusy = false; }
 }
-/* steps per day: only what the watch counted when Samsung says which device it was; otherwise Samsung's own total */
+/* steps per day: Health Connect's own daily total (it merges phone + watch and drops duplicates by the source
+   priority set in Health Connect), which is the number Samsung Health and the watch face show.
+   Days are cut at local midnight: the buckets start where the range starts. Raw samples are the fallback. */
 async function hcSyncSteps(from, to) {
   const ok = (DB.settings.hc && DB.settings.hc.ok) || []; if (!ok.includes('steps')) return;
-  let L = []; try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit: 20000, ascending: true }); L = (r && r.samples) || []; } catch (e) { return; }
-  const sam = L.filter(x => /shealth|samsung/i.test(x.sourceId || x.sourceName || '')); if (sam.length) L = sam; // one source, or steps count twice
-  if (L.some(x => x.deviceType)) L = L.filter(isWatchSrc);
-  const by = {}; for (const x of L) { const k = toKey(new Date(Date.parse(x.startDate))); by[k] = (by[k] || 0) + (+x.value || 0); }
-  for (let k = toKey(new Date(from)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
+  const start = fromKey(toKey(new Date(from))).getTime(), by = {};
+  let got = false;
+  try {
+    const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
+    for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); got = true; }
+  } catch (e) { got = false; }
+  if (!got) {
+    let L = []; try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), limit: 20000, ascending: true }); L = (r && r.samples) || []; } catch (e) { return; }
+    const sam = L.filter(x => /shealth|samsung/i.test(x.sourceId || x.sourceName || '')); if (sam.length) L = sam; // one app's records, or steps count twice
+    for (const x of L) { const k = toKey(new Date(Date.parse(x.startDate))); by[k] = (by[k] || 0) + (+x.value || 0); }
+  }
+  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
+  state.stepsAt = Date.now();
 }
+function stepsMaybe() { if (P.Health && hcOn() && !state.hcBusy && Date.now() - (state.stepsAt || 0) > 5 * 60000) { state.stepsAt = Date.now(); hcSyncSteps(Date.now() - 2 * 864e5, Date.now()).then(() => { save(); if (state.tab === 'records') render(); }).catch(() => {}); } }
 if (P.Health) {
   setTimeout(() => { if (hcOn()) hcSyncRuns(false); }, 4000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && hcOn() && Date.now() - ((DB.settings.hc || {}).runAt || 0) > 10 * 60000) hcSyncRuns(false); });

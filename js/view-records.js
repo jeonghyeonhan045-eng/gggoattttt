@@ -128,6 +128,7 @@ function openCustomFood() {
    ===================================================================== */
 /* top of 기록: today's activity and this week's training time, in the read-at-a-glance style of a health app */
 function activityHtml() {
+  if (typeof stepsMaybe === 'function') setTimeout(stepsMaybe, 0);
   const t = today(), E = bodyEnergy(), x = dayExercise(t, E.bw), st = dayRO(t).steps || 0, hasSteps = hcOn() && ((DB.settings.hc || {}).ok || []).includes('steps');
   const mins = x.strMin + x.carMin, G = { st: 6000, min: 60, k: 300 };
   const rows = [hasSteps ? ['st', fmtInt(st), '걸음', st / G.st] : null, ['min', fmtInt(mins), '분', mins / G.min], ['k', fmtInt(x.total), 'kcal', x.total / G.k]].filter(Boolean);
