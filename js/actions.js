@@ -29,7 +29,7 @@ function addStrengthSet(e, w, u, r, rir) {
   // sets entered seconds apart = logging after the workout, so no rest timer
   // (workout mode and the watch are always live; supersets and drop sets come seconds apart, so the window is short and a running timer is left alone)
   const batch = !state.liveTap && Date.now() - (state.lastSetAt || 0) < 8000; state.lastSetAt = Date.now();
-  const rest = DB.settings.autoRest && isLive(state.date) && !batch;
+  const rest = DB.settings.autoRest && isLive(state.date) && !batch && !state.noRest;
   const rs = restFor(e.id), left = state.tapTs ? Math.round(rs - (Date.now() - state.tapTs) / 1000) : rs;
   if (rest && left > 5) timerStart(left);
   toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && isLive(state.date) ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
@@ -91,8 +91,17 @@ const ACT = {
       if (state.fx && state.fxBack) { state.fxBack = false; openFocus(); }
       return;
     }
+    if (state.gsBase && state.sheet && state.sheet.kind === 'picker') {
+      const base = state.gsBase, add = el.dataset.eq, d = day(state.date); state.gsBase = null;
+      if (add !== base) { d.gs = d.gs || []; let g = d.gs.find(x => x.includes(base)); if (!g) { g = [base]; d.gs.push(g); } d.gs = d.gs.map(x => x === g ? x : x.filter(y => y !== add)).filter(x => x.length >= (x === g ? 1 : 2)); if (!g.includes(add)) g.push(add); save(); }
+      openSetSheet(base); const g2 = gsOf(state.date, base) || [];
+      toast(`${g2.map(x => (eqById(x) || eqOrRecord(x) || {}).name || '').join(' → ')} 번갈아 하기`); render(); return;
+    }
     openSetSheet(el.dataset.eq);
   },
+  'gs-add': () => { const S = state.sheet; if (!S || !S.eq) return; state.gsBase = S.eq; openPicker(); $('#sheet-title').textContent = '같이 할 운동 고르기'; $('#sheet-k').textContent = `${(S.e || {}).name || ''}와 번갈아`; },
+  'gs-go': el => openSetSheet(el.dataset.eq),
+  'gs-off': () => { const S = state.sheet, d = day(state.date); if (!S || !d.gs) return; d.gs = d.gs.filter(g => !g.includes(S.eq)); if (!d.gs.length) delete d.gs; save(); refreshSetSheet(); render(); toast('따로 하기로 바꿨어요'); },
   'eq-more': el => { state.eqOpen[el.dataset.k] = true; renderEqList(); },
   'pk-type': el => { state.pkType = el.dataset.t || null; renderEqList(); const b = $('#sheet-body'); if (b) b.scrollTop = 0; },
   'set-unit': el => {
@@ -103,6 +112,7 @@ const ACT = {
   'apply-sugg': el => { for (const r of state.sheet.rows) { r.w = el.dataset.w === '' ? '' : +el.dataset.w; r.r = +el.dataset.r; } refreshSetSheet(); toast('추천 무게·횟수를 표에 넣었어요'); },
   'set-count': el => {
     const S = state.sheet, done = dayRO(state.date).sets.filter(x => x.eq === S.eq).length, want = Math.max(0, +el.dataset.n - done);
+    state.gsN = Object.assign({}, state.gsN, { [S.eq]: +el.dataset.n });
     while (S.rows.length > want) S.rows.pop();
     while (S.rows.length < want) S.rows.push(Object.assign({}, S.rows[S.rows.length - 1] || rowFrom(lastSetOfEq(S.eq), S.u)));
     refreshSetSheet();
@@ -120,7 +130,15 @@ const ACT = {
     S.rows.splice(i, 1);
     // a weight you changed carries to the next rows you haven't touched
     for (const nx of S.rows) { if (row.touched && !nx.touched) nx.w = w > 0 ? w : 0; if (!nx.rTouched && !(parseInt(nx.r, 10) > 0)) nx.r = r; }
-    addStrengthSet(e, w, S.u, r, null); state.openEq = e.id;
+    // done together with others: next one in the round with sets left, no rest until the round wraps around
+    const g = gsOf(state.date, e.id); let gsNext = null, gsWrap = false;
+    if (g) { const i = g.indexOf(e.id), left = id => gsLeft(state.date, id) - (id === e.id ? 1 : 0);
+      for (let j = 1; j <= g.length; j++) { const id = g[(i + j) % g.length]; if (left(id) > 0) { gsNext = id; gsWrap = (i + j) >= g.length; break; } } }
+    if (gsNext && !gsWrap) state.noRest = true;
+    addStrengthSet(e, w, S.u, r, null); state.openEq = e.id; state.noRest = false;
+    if (gsNext) { refreshSetSheet(); render(); const nn = (eqById(gsNext) || eqOrRecord(gsNext) || {}).name || '';
+      setTimeout(() => { if (state.sheet && state.sheet.kind === 'set' && state.sheet.eq === e.id) { openSetSheet(gsNext); toast(gsWrap ? `한 바퀴 끝 · 쉬고 다시 ${nn}` : `쉬지 말고 바로 ${nn}`); } }, 400);
+      return; }
     if (!S.rows.length) {
       const n = dayRO(state.date).sets.filter(x => x.eq === e.id).length;
       render();

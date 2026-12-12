@@ -1507,3 +1507,18 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .da-row { display: flex; justify-content: space-between; font-size: 13.5px; margin-top: 10px; color: var(--ink2); }
 .da-row b { color: var(--ink); font-weight: 700; }
 .da-note { font-size: 11.5px; color: var(--ink3); margin-top: 10px; }
+
+/* exercises done together (super / giant set) from the set table */
+.gs-add { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 4px 0 2px; padding: 11px 14px; border-radius: 16px; border: 1.5px dashed var(--line); background: none; color: var(--ink); text-align: left; }
+.gs-add b { font-size: 15px; color: var(--acc); }
+.gs-add span { font-size: 12.5px; color: var(--ink3); }
+.gs-bar { margin: 4px 0 2px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--acc) 8%, var(--card)); }
+.gs-h { display: flex; align-items: baseline; gap: 8px; }
+.gs-h b { font-size: 15px; } .gs-h span { font-size: 12.5px; color: var(--ink3); flex: 1; }
+.gs-chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+.gs-chips button { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.gs-chips button i { font-style: normal; font-size: 12px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--ink2); }
+.gs-chips button small { font-size: 12px; font-weight: 600; color: var(--ink3); }
+.gs-chips button.on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+.gs-chips button.on i { background: rgba(255,255,255,.25); color: inherit; } .gs-chips button.on small { color: inherit; opacity: .8; }
+.gs-chips .gs-plus { width: 38px; justify-content: center; padding: 8px 0; font-size: 18px; color: var(--acc); }

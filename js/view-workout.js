@@ -400,6 +400,20 @@ function fixStrip(s) {
 const tgSets = t => String(t).split('+').reduce((a, part) => { part = part.trim(); return a + (/^\d+\/\d+\/\d+/.test(part) ? 3 : parseInt(part, 10) || 0); }, 0) || 3;
 /* ---------- workout mode: one exercise at a time, big buttons, rest timer in the same screen ---------- */
 /* ---------- today only: swap an exercise, pair two into a superset (plan.ss = [[a, b], ...]) ---------- */
+/* exercises done together from the set table (super set = 2, giant set = 3+): day.gs = [[a, b, c], ...].
+   A set on one moves straight to the next with no rest; the rest comes after the last one of the round. */
+function gsOf(k, id) { const g = dayRO(k).gs; return g ? g.find(x => x.includes(id)) || null : null; }
+function gsLeft(k, id) { const done = (dayRO(k).sets || []).filter(s => s.eq === id).length; return ((state.gsN || {})[id] || targetFor(id).n) - done; }
+function gsBarHtml(k, e) {
+  const g = gsOf(k, e.id);
+  if (!g) return `<button class="gs-add" data-act="gs-add"><b>+ 다른 운동 같이하기</b><span>슈퍼세트·자이언트 세트: 쉬지 않고 번갈아</span></button>`;
+  const nm = id => (eqById(id) || eqOrRecord(id) || {}).name || '';
+  const kind = g.length >= 3 ? '자이언트 세트' : '슈퍼세트';
+  return `<div class="gs-bar"><div class="gs-h"><b>${kind}</b><span>${g.length}개 번갈아 · 마지막 뒤에만 휴식</span><button class="linkbtn" data-act="gs-off">풀기</button></div>
+    <div class="gs-chips">${g.map((id, i) => { const done = (dayRO(k).sets || []).filter(s => s.eq === id).length;
+      return `<button class="${id === e.id ? 'on' : ''}" data-act="gs-go" data-eq="${esc(id)}"><i>${i + 1}</i>${esc(nm(id))}<small>${done}세트</small></button>`; }).join('')}
+      ${g.length < 5 ? '<button class="gs-plus" data-act="gs-add" aria-label="운동 추가">+</button>' : ''}</div></div>`;
+}
 function ssPair(k, id) { const p = dayRO(k).plan; return p && p.ss ? p.ss.find(x => x.includes(id)) || null : null; }
 function ssPartner(k, id) { const g = ssPair(k, id); return g ? g.find(x => x !== id) : null; }
 function planSwap(k, from, to) {
@@ -1026,6 +1040,7 @@ function setSheetHtml(e) {
       <button class="btn sm ghost" style="margin-left:auto" data-act="eq-hist" data-eq="${esc(e.id)}">기록</button>
       <a class="btn sm ghost" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
       <button class="btn sm ghost" data-act="fav" data-eq="${esc(e.id)}">${fav ? '★' : '☆'} 즐겨찾기</button></div>
+    ${gsBarHtml(state.date, e)}
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>
