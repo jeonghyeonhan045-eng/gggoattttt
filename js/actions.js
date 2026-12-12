@@ -118,6 +118,18 @@ const ACT = {
     refreshSetSheet();
   },
   'row-add': () => { const S = state.sheet; S.rows.push(Object.assign({}, S.rows[S.rows.length - 1] || rowFrom(lastSetOfEq(S.eq), S.u))); refreshSetSheet(); },
+  // warm-ups: kept apart from the working sets (day.wu), so they never count as sets, volume, records or progress
+  'wu-add': () => { const S = state.sheet; if (!S) return; const e = S.e || eqOrRecord(S.eq), first = S.rows[0] || {}, fw = parseFloat(first.w);
+    const step = eqStepOf(e, S.u) || (S.u === 'lb' ? 5 : 2.5), n = (S.wrows || []).length + (dayRO(state.date).wu || []).filter(x => x.eq === S.eq).length;
+    const w = fw > 0 ? Math.max(0, Math.round(fw * (n ? 0.75 : 0.5) / step) * step) : '';
+    S.wrows = (S.wrows || []).concat([{ w, r: n ? 6 : 10 }]); refreshSetSheet(); },
+  'wu-check': el => { const S = state.sheet, i = +el.dataset.i, r0 = (S.wrows || [])[i]; if (!r0) return;
+    const e = S.e || eqOrRecord(S.eq), w = parseFloat(r0.w), r = parseInt(r0.r, 10);
+    if (!(r > 0)) { toast('횟수를 넣어주세요'); return; } if (wTooBig(w, S.u)) return;
+    const wv = w > 0 ? w : 0, d = day(state.date); d.wu = d.wu || [];
+    d.wu.push({ id: uid(), eq: e.id, name: e.name, w: wv, u: S.u, kg: r1(toKg(wv, S.u) * 100) / 100, r, t: Date.now() });
+    S.wrows.splice(i, 1); save(); refreshSetSheet(); render(); toast(`웜업 ${trimNum(wv)}${S.u} × ${r} · 세트 수엔 안 들어가요`); },
+  'wu-undo': el => { const d = day(state.date); d.wu = (d.wu || []).filter(x => x.id !== el.dataset.id); if (!d.wu.length) delete d.wu; save(); refreshSetSheet(); render(); },
   'row-del': () => { state.sheet.rows.pop(); refreshSetSheet(); },
   'row-check': el => {
     const S = state.sheet, i = +el.dataset.i, row = S.rows[i], e = S.e || eqOrRecord(S.eq);
@@ -571,6 +583,8 @@ const ON = {
   'gym-q': (el, ev) => { if (ev.type !== 'input') return; state.gymQ = el.value; const b = $('#gym-list'); if (b) b.innerHTML = gymListHtml(); },
   'eq-q': (el, ev) => { if (ev.type !== 'input') return; state.eqQ = el.value; renderEqList(); },
   'row-w': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.w = el.value; r.touched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
+  'wrow-w': el => { const S = state.sheet, r = S && S.wrows && S.wrows[+el.dataset.i]; if (r) r.w = el.value; },
+  'wrow-r': el => { const S = state.sheet, r = S && S.wrows && S.wrows[+el.dataset.i]; if (r) r.r = el.value; },
   'row-r': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.r = el.value; r.rTouched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
   'done-w': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const w = Math.max(0, parseFloat(el.value) || 0); if (wTooBig(w, x.u)) { el.value = trimNum(x.w); return; } x.w = w; x.kg = r1(toKg(w, x.u) * 100) / 100; save(); render(); },
   'done-r': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const r = parseInt(el.value, 10); if (r > 0 && r <= 300) { x.r = r; save(); render(); } },

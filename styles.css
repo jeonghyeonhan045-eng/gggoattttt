@@ -1522,3 +1522,9 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .gs-chips button.on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
 .gs-chips button.on i { background: rgba(255,255,255,.25); color: inherit; } .gs-chips button.on small { color: inherit; opacity: .8; }
 .gs-chips .gs-plus { width: 38px; justify-content: center; padding: 8px 0; font-size: 18px; color: var(--acc); }
+
+/* warm-up rows */
+.st-row.wu { background: none; }
+.st-row.wu .pv { color: var(--ink3); }
+.wub { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #f3a33a; color: #fff; font-size: 12px; font-weight: 800; }
+.st-row .wv { text-align: center; font-size: 17px; font-weight: 700; color: var(--ink2); }

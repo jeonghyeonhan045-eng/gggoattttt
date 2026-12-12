@@ -1048,6 +1048,14 @@ function setSheetHtml(e) {
     </div>
     <div class="settable">
       <div class="st-h"><span>세트</span><span>지난번</span><span>${S.u}</span><span>회</span><span>완료</span></div>
+      ${(dayRO(state.date).wu || []).filter(x => x.eq === e.id).map(x => `<div class="st-row done wu">
+        <span class="n"><b class="wub">W</b></span><span class="pv">웜업</span><span class="wv num">${+x.w > 0 ? esc(trimNum(x.w)) : '–'}</span><span class="wv num">${esc(x.r)}</span>
+        <button class="ck on" data-act="wu-undo" data-id="${esc(x.id)}" aria-label="웜업 완료 취소">✓</button></div>`).join('')}
+      ${(S.wrows || []).map((r, j) => `<div class="st-row wu">
+        <span class="n"><b class="wub">W</b></span><span class="pv">웜업</span>
+        <input type="number" inputmode="decimal" step="any" placeholder="${wPh}" value="${r.w === '' ? '' : esc(trimNum(r.w))}" data-on="wrow-w" data-i="${j}" aria-label="웜업 무게">
+        <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="wrow-r" data-i="${j}" aria-label="웜업 횟수">
+        <button class="ck" data-act="wu-check" data-i="${j}" aria-label="웜업 완료">✓</button></div>`).join('')}
       ${todays.map((s, i) => `<div class="st-row done">
         <span class="n">${i + 1}${prFlags().has(s.id) ? '<b class="prb">PR</b>' : ''}</span><span class="pv">${esc(prevTxt(i))}</span>
         <input type="number" inputmode="decimal" step="any" placeholder="${wPh}" value="${+s.w > 0 ? esc(trimNum(s.w)) : ''}" data-on="done-w" data-id="${esc(s.id)}" aria-label="${i + 1}세트 무게">
@@ -1059,7 +1067,7 @@ function setSheetHtml(e) {
         <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 횟수">
         <button class="ck" data-act="row-check" data-i="${j}" aria-label="${i + 1}세트 완료">✓</button></div>`; }).join('')}
     </div>
-    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-act="row-add">+ 세트 추가</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
