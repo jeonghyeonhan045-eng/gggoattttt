@@ -282,7 +282,11 @@ function musclesOfDay(k) {
   const shown = new Set([...top.filter((m, i) => i === 0 || (n[m] >= 3 && n[m] / ss.length >= 0.2) || (['팔', '어깨', '코어'].includes(m) && n[m] >= 4)), ...(d.done || [])]);
   return { auto, all: [...top.filter(m => shown.has(m)), ...MUSCLES.filter(m => shown.has(m) && !n[m])] };
 }
-function trainedDay(k) { const d = dayRO(k); return (d.sets && d.sets.length > 0) || (d.done && d.done.length > 0); }
+// a walk the watch picked up is daily movement, not a workout: it doesn't make the day a training day
+const isWalkImport = s => !!s.src && /걷기/.test(s.sport || '');
+// lifted today: decides whether the suggestion is for today or tomorrow (a run or walk leaves today's lifting open)
+function liftedDay(k) { const d = dayRO(k); return (d.sets || []).some(s => !isCardioSet(s)) || (d.done && d.done.length > 0); }
+function trainedDay(k) { const d = dayRO(k); return (d.sets || []).some(s => !isWalkImport(s)) || (d.done && d.done.length > 0); }
 
 function allFoods() { return memo('allFoods', () => DB.customFoods.concat(FOODS)); }
 function foodById(id) { return memo('foodMap', () => { const m = {}; for (const f of allFoods()) m[f.id] = f; return m; })[id]; }

@@ -227,7 +227,7 @@ function restPeekHtml(T) {
   return `<details class="restpeek"><summary>쉬면 뭐가 나올까</summary>${rows.join('')}</details>`;
 }
 function recCardHtml(k) {
-  const hasSets = (dayRO(k).sets || []).length > 0;
+  const hasSets = liftedDay(k); // cardio alone (a walk, a run) leaves today's lifting suggestion in place
   const T = hasSets ? addDays(k, 1) : k;
   if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span>${(g => `<button class="btn sm block ${g ? '' : 'primary'}" style="margin-top:8px" data-act="goal-open" data-t="${T}">${g ? `목표 ${Object.keys(g).length}개 잡음 · 고치기` : '지난번 보고 목표 잡기'}</button>`)(dayRO(T).plan.goal)}<button class="linkbtn small" style="margin-top:6px" data-act="plan-ics" data-t="${T}">캘린더에 넣기</button></section>`;
   if (DB.prog && !hasSets) return ''; // the program card already says what's next
@@ -380,7 +380,7 @@ function openDeloadRoutine() {
   const last = {}; for (const x of pastSessions(addDays(today(), 1), 42)) { const ms = dayLabelMs(x.k); if (ms && ms.main && !last[ms.main]) last[ms.main] = x.k; }
   const order = O ? O.orderSig.filter(m => last[m]) : Object.keys(last);
   for (const m of Object.keys(last)) if (!order.includes(m)) order.push(m);
-  const T = trainedDay(today()) ? addDays(today(), 1) : today();
+  const T = liftedDay(today()) ? addDays(today(), 1) : today();
   // start the list at the part that's up next
   const nx = (() => { try { const R = recommendNext(T); return R.own ? R.own.sig : R.best ? R.best.ms[0] : null; } catch (e) { return null; } })(), at = order.indexOf(nx);
   if (at > 0) order.push(...order.splice(0, at));

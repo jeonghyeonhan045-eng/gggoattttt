@@ -315,7 +315,7 @@ function viewWorkout() {
       <div style="min-width:0"><div class="small muted">진행 중 · ${esc(P0.name)}</div><div style="font-weight:800;font-size: 16px">오늘은 ${esc(nextDay.t)}</div>
       <div class="small muted" style="margin-top:2px">${new Set(nextDay.ex.map(x => x[0])).size}종목 · ${esc([...new Set(nextDay.ex.map(([id]) => (eqById(id) || {}).name).filter(Boolean))].slice(0, 3).join(', '))}…</div></div>
       <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, DB.prog.next)}">시작</button></div></section>` : ''}
-  ${!sets.length && !hasPlan && k === today() ? recCardHtml(k) : ''}
+  ${!liftedDay(k) && !hasPlan && k === today() ? recCardHtml(k) : ''}
   <div class="cta-row two ${sets.length && d.fin ? 'hidden' : ''}">
     <button class="btn ${!sets.length && !hasPlan && k === today() ? '' : 'primary'} big" data-act="picker-open"><span style="font-size: 20px;line-height:1">+</span> ${!sets.length && !hasPlan && k === today() ? '직접 고르기' : '운동 추가'}</button>
     <button class="btn big" data-act="routines-open"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg> 루틴</button>
@@ -361,7 +361,7 @@ function viewWorkout() {
     if (!d.fin && sets.some(s => !isCardioSet(s))) h += `<button class="btn block finbtn" data-act="day-finish">✓ ${k === today() ? '오늘' : '이날'} 운동 마무리하기</button>`;
   }
 
-  if (sets.length && k === today()) h += `<div class="sec-h"><h2>다음 운동</h2></div>` + recCardHtml(k);
+  if (liftedDay(k) && k === today()) h += `<div class="sec-h"><h2>다음 운동</h2></div>` + recCardHtml(k);
 
   // 2) rest timer
   // rest timer: one quiet row, presets open on tap (it runs by itself after each set anyway)

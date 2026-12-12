@@ -312,7 +312,7 @@ function glanceHtml(R, prog) {
   const C = restCycle(R, prog);
   if (C && !C.irregular) rows.push(['휴식', C.verdict.split(' — ')[0], C.lv]);
   // 5) next session
-  const N = recommendNext((dayRO(today()).sets || []).length ? addDays(today(), 1) : today()); // trained today → it's about tomorrow, like the card
+  const N = recommendNext(liftedDay(today()) ? addDays(today(), 1) : today()); // trained today → it's about tomorrow, like the card
   if (N && !N.first) rows.push(['다음', N.own ? `${N.rest ? '쉬거나 ' : ''}${N.own.l} (내 순서)` : N.best ? `${N.rest ? '쉬거나 ' : ''}${N.best.l}${N.addSh ? ' + 옆·뒤 어깨' : ''}` : '쉬는 날', 'info']);
   return `<section class="card glance">${rows.map(([k, v, lv]) => `<div class="gl"><span class="k">${k}</span><span class="status ${lv}">${ICON[lv]}</span><b class="${lv}">${esc(v)}</b></div>`).join('')}</section>`;
 }
