@@ -34,8 +34,8 @@ async function hcConnect() {
 }
 async function hcRead(type, from, to, limit = 1000) {
   if (!hcOn()) return [];
-  const key = `${type}|${from}|${to}`; if (HC.cache[key]) return HC.cache[key];
-  try { const r = await P.Health.readSamples({ dataType: type, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit, ascending: true }); return (HC.cache[key] = (r && r.samples) || []); }
+  const key = `${type}|${from}|${to}`, recent = to > Date.now() - 2 * 3600e3; if (!recent && HC.cache[key]) return HC.cache[key];
+  try { const r = await P.Health.readSamples({ dataType: type, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit, ascending: true }); const L = (r && r.samples) || []; if (!recent) HC.cache[key] = L; return L; }
   catch (e) { return []; }
 }
 /* the workout window: first set − 5 min to last set + 5 min (gaps over 20 min split it; the longest part counts) */
@@ -46,7 +46,7 @@ function sessionWindow(k) {
   return [best[0] - 5 * 60000, best[1] + 5 * 60000];
 }
 async function hcSession(k) {
-  const d = dayRO(k); if (d.watch) return d.watch;
+  const d = dayRO(k); if (d.watch && d.watch.avgHr) return d.watch; // a saved result without heart rate is retried (heart rate may arrive later)
   const w = sessionWindow(k); if (!w || !hcOn()) return null;
   const [hr, cal] = await Promise.all([hcRead('heartRate', w[0], w[1], 5000), hcRead('calories', w[0], w[1], 2000)]);
   const bpm = hr.map(x => +x.value).filter(v => v > 30 && v < 230);
@@ -56,7 +56,7 @@ async function hcSession(k) {
   if (pts.length >= 6) { const dd = day(k); dd.hr = dd.hr || []; const seen = new Set(dd.hr.map(x => x[0])); let add = 0; for (const x of pts) if (!seen.has(x[0])) { dd.hr.push(x); add++; } if (add) { save(); bump(); } }
   if (!bpm.length && !cal.length) return null;
   const out = { avgHr: bpm.length ? Math.round(bpm.reduce((a, b) => a + b, 0) / bpm.length) : null, maxHr: bpm.length ? Math.max(...bpm) : null, kcal: cal.length ? Math.round(cal.reduce((a, x) => a + (+x.value || 0), 0)) : null, n: bpm.length };
-  if (k !== today()) { day(k).watch = out; save(); } // a finished day doesn't change: keep it
+  if (k !== today() && out.n >= 20) { day(k).watch = out; save(); } // a finished day with real heart rate doesn't change: keep it
   return out;
 }
 /* last night: sleep between 6pm yesterday and noon today; resting heart rate today vs the 2 weeks before */
@@ -116,7 +116,7 @@ async function hcSyncRuns(manual) {
       if (mins < (w.workoutType === 'walking' ? 10 : 3)) continue; // Samsung's auto-detected 5-minute walks aren't workouts
       if (b > to - 3 * 60000) continue; // still being written: next time
       const hr = (await hcRead('heartRate', a, b, 5000)).filter(x => +x.value > 30 && +x.value < 230);
-      const wHr = hr.filter(isWatchSrc), cover = wHr.length ? (Date.parse(wHr[wHr.length - 1].startDate) - Date.parse(wHr[0].startDate)) / (b - a) : 0;
+      const wHr = hr, cover = wHr.length ? (Date.parse(wHr[wHr.length - 1].startDate) - Date.parse(wHr[0].startDate)) / (b - a) : 0;
       const onWatch = isWatchSrc(w) || (wHr.length >= 5 && cover >= 0.5);
       if (!onWatch && w.workoutType === 'walking') continue; // a walk with only the phone is just getting around, not a workout
       const k = toKey(new Date(a)), e = eqById(sp[0]); if (!e) continue;
@@ -210,6 +210,11 @@ async function hcSyncSteps(from, to) {
   if (ok.includes('calories')) try {
     const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
     for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)), v = Math.round(+((x.values || {}).sum ?? x.value) || 0); if (v > 0) day(k).akcal = v; }
+  } catch (e) {}
+  if (ok.includes('calories')) for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) try {
+    const a = fromKey(k).getTime(), r = await P.Health.readSamples({ dataType: 'calories', startDate: new Date(a).toISOString(), endDate: new Date(Math.min(to, a + 864e5)).toISOString(), limit: 5000 });
+    const W = ((r && r.samples) || []).filter(x => Date.parse(x.endDate) - Date.parse(x.startDate) >= 20 * 3600e3 && /shealth|samsung/i.test(`${x.sourceId || ''} ${x.sourceName || ''}`));
+    if (W.length) day(k).akcal = Math.round(Math.max(...W.map(x => +x.value || 0)));
   } catch (e) {}
   state.stepsAt = Date.now();
 }
@@ -358,8 +363,10 @@ async function hcDiag() {
   try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: iso(now - 7 * 864e5), endDate: iso(now), limit: 20000, ascending: true }); const S = (r && r.samples) || [], by = {};
     for (const x of S) { const k = x.sourceName || x.sourceId || '알 수 없음'; by[k] = (by[k] || 0) + 1; }
     L.push(`최근 7일 걸음 기록: ${S.length}개${S.length ? ` — ${Object.entries(by).map(([k, n]) => `${esc(k)} ${n}개`).join(', ')}` : ''}`);
-    if (S.length) L.push(`마지막 기록: ${esc(new Date(Date.parse(S[S.length - 1].endDate || S[S.length - 1].startDate)).toLocaleString('ko-KR'))}`);
+    if (S.length) L.push(`마지막 기록: ${esc(new Date(Math.max(...S.map(x => Date.parse(x.endDate || x.startDate) || 0))).toLocaleString('ko-KR'))}`);
   } catch (e) { L.push(`걸음 기록 읽기 실패: ${esc(String(e && e.message || e))}`); }
+  try { const r = await P.Health.readSamples({ dataType: 'calories', startDate: iso(mid), endDate: iso(now), limit: 5000 }); const C = (r && r.samples) || [], W = C.filter(x => Date.parse(x.endDate) - Date.parse(x.startDate) >= 20 * 3600e3);
+    L.push(`오늘 활동 칼로리 기록: ${C.length}개 · 삼성 하루 합계 ${W.length ? fmtInt(Math.round(Math.max(...W.map(x => +x.value || 0)))) + 'kcal (이 숫자를 씀)' : '없음'}`); } catch (e) { L.push('칼로리 읽기 실패'); }
   try { const r = await P.Health.readSamples({ dataType: 'heartRate', startDate: iso(now - 864e5), endDate: iso(now), limit: 5000 }); const H = (r && r.samples) || []; L.push(`최근 24시간 심박 기록: ${H.length}개${H.length ? ` (${esc([...new Set(H.map(x => x.sourceName || x.sourceId))].slice(0, 2).join(', '))})` : ''}`); } catch (e) { L.push('심박 읽기 실패'); }
   try {
     const w = await P.Health.queryWorkouts({ startDate: iso(now - 30 * 864e5), endDate: iso(now), limit: 200, ascending: false }); const W = (w && w.workouts) || [];
