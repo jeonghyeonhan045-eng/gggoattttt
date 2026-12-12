@@ -68,10 +68,21 @@ function activeSpan(ts) {
   return Math.round(m) + 2;
 }
 /* a run, ride or walk as four big numbers: time, distance, pace, heart rate (the kind of read-out a running app shows) */
+/* several walks (or runs) on one day as one: total time and distance, overall pace, time-weighted heart rate */
+function cardioMerge(L) {
+  if (L.length === 1) return L[0];
+  const mins = L.reduce((a, x) => a + (+x.mins || 0), 0), km = Math.round(L.reduce((a, x) => a + (+x.km || 0), 0) * 100) / 100;
+  const hrL = L.filter(x => x.hr && x.mins), hm = hrL.reduce((a, x) => a + +x.mins, 0);
+  const o = { sport: L[0].sport, type: L[0].type, mins, km: km || undefined, kcal: L.reduce((a, x) => a + (+x.kcal || 0), 0) || undefined, src: L.some(x => x.src === 'watch') ? 'watch' : L[0].src, n: L.length };
+  if (hm) o.hr = [Math.round(hrL.reduce((a, x) => a + x.hr[0] * x.mins, 0) / hm), Math.max(...hrL.map(x => x.hr[1]))];
+  return o;
+}
+const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const cardioLine = x => `${x.t ? hhmm(x.t) + ' ' : ''}${trimNum(x.mins)}분${x.km ? ` · ${trimNum(x.km)}km` : ''}${x.hr ? ` · ${x.hr[0]}bpm` : ''}`;
 function cardioTilesHtml(s) {
   const m = +s.mins || 0, hh = Math.floor(m / 60), time = hh ? `${hh}:${String(Math.round(m % 60)).padStart(2, '0')}` : `${trimNum(m)}`, run = /러닝|걷기|등산/.test(s.sport || s.type || '');
   const t = [['시간', time, hh ? '' : '분'], ['거리', s.km ? trimNum(s.km) : '–', s.km ? 'km' : ''], run ? ['페이스', s.km >= 0.3 && m ? paceOf(s) : '–', s.km >= 0.3 ? '/km' : ''] : ['속도', s.km && m ? trimNum(r1(s.km / (m / 60))) : '–', s.km ? 'km/h' : ''], ['심박수', s.hr ? s.hr[0] : '–', s.hr ? 'bpm' : '']];
-  return `<div class="ctiles">${t.map(([l, v, u]) => `<div><span>${l === '심박수' && s.hr ? '<i class="hrdot"></i>' : ''}${l}</span><b class="num">${v}<small>${u}</small></b></div>`).join('')}</div>${s.src ? `<div class="csrc">${s.src === 'watch' ? '갤럭시 워치' : '폰'} · 삼성 헬스에서 가져옴${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}${s.hr ? ` · 최고 심박 ${s.hr[1]}` : ''}</div>` : ''}`;
+  return `<div class="ctiles">${t.map(([l, v, u]) => `<div><span>${l === '심박수' && s.hr ? '<i class="hrdot"></i>' : ''}${l}</span><b class="num">${v}<small>${u}</small></b></div>`).join('')}</div>${s.src ? `<div class="csrc">${s.n ? `${s.n}번 합계 · ` : ''}${s.src === 'watch' ? '갤럭시 워치' : '폰'} · 삼성 헬스에서 가져옴${s.kcal ? ` · ${fmtInt(s.kcal)}kcal` : ''}${s.hr ? ` · 최고 심박 ${s.hr[1]}` : ''}</div>` : ''}`;
 }
 function sessionReport(k) {
   const d = dayRO(k), sets = d.sets || [], str = sets.filter(s => !isCardioSet(s));
@@ -335,12 +346,13 @@ function viewWorkout() {
           ${exIcon(e)}<div style="flex:1;min-width:0"><div class="t">${esc(e.name)}</div><div class="sl">${esc(/^(프리웨이트|내 기구|맨몸|케이블|모름)$/.test(e.brand || '') ? mName(f.m) : `${e.brand || ''} · ${mName(f.m)}`)}</div></div>
           <div class="r">${cardio ? `${trimNum(g.reduce((a, s) => a + (+s.mins || 0), 0))}분` : `${g.length}세트${vol ? `<br>${fmtInt(vol)}kg` : ''}`}</div>
         </div>
+        ${cardio && g.length > 1 ? Object.values(g.reduce((o, x) => ((o[x.sport || ''] = o[x.sport || ''] || []).push(x), o), {})).map(L => `<div class="csum"><b>${esc(L[0].sport || e.name)} 합계${L.length > 1 ? ` · ${L.length}번` : ''}</b>${cardioTilesHtml(cardioMerge(L))}</div>`).join('') : ''}
         ${g.map((s, i) => `<div class="setrow" ${cardio ? '' : `data-act="set-edit" data-eq="${esc(id)}" data-id="${esc(s.id)}"`}>
             <span class="n">${i + 1}</span>
-            <span class="w">${esc(cardio && s.src ? (s.sport || e.name) : fmtSetFull(s))}${flags.has(s.id) ? '<span class="prb">PR</span>' : ''}${s.rir != null ? ` <span class="small muted">RIR ${s.rir === 4 ? '4+' : s.rir}</span>` : ''}</span>
+            <span class="w">${esc(cardio && s.src ? `${s.sport || e.name} ${cardioLine(s)}` : fmtSetFull(s))}${flags.has(s.id) ? '<span class="prb">PR</span>' : ''}${s.rir != null ? ` <span class="small muted">RIR ${s.rir === 4 ? '4+' : s.rir}</span>` : ''}</span>
             <span class="e"></span>
             <button class="x" data-act="set-del" data-id="${esc(s.id)}" aria-label="세트 삭제">×</button>
-          </div>${cardio ? cardioTilesHtml(s) : ''}${fix && fix.id === s.id ? fixStrip(s) : ''}`).join('')}
+          </div>${cardio && g.length === 1 ? cardioTilesHtml(s) : ''}${fix && fix.id === s.id ? fixStrip(s) : ''}`).join('')}
         ${cardio ? `<button class="btn sm block addmore" data-act="open-set" data-eq="${esc(id)}">+ 기록 추가</button>`
           : `<div class="quickrow"><button class="btn primary" data-act="set-quick" data-eq="${esc(id)}">✓ 세트 끝 <span class="qs">${esc(fmtSetFull(g[g.length - 1]))}</span></button><button class="btn" data-act="open-set" data-eq="${esc(id)}">다르게</button></div>`}
       </div>`;

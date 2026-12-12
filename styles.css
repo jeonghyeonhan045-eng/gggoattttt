@@ -1528,3 +1528,6 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .st-row.wu .pv { color: var(--ink3); }
 .wub { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #f3a33a; color: #fff; font-size: 12px; font-weight: 800; }
 .st-row .wv { text-align: center; font-size: 17px; font-weight: 700; color: var(--ink2); }
+.csum { margin: 8px 0 4px; } .csum > b { font-size: 14px; }
+.clist { margin-top: 8px; font-size: 13px; color: var(--ink2); display: grid; gap: 3px; }
+.group .csum + .csum { margin-top: 12px; }

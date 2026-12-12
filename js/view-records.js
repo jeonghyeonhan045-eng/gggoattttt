@@ -243,7 +243,7 @@ function openDaySheet(k, keep) {
     h += `<div class="sec-h"><h2 style="font-size: 15px">운동</h2><span class="aside">${sets.filter(s => !isCardioSet(s)).length ? `${sets.filter(s => !isCardioSet(s)).length}세트` : ''}</span></div>`;
     for (const id of order) {
       const g = groups[id], e = eqById(id) || g[0];
-      h += isCardioSet(g[0]) ? g.map(s => `<div class="infobox"><b>${esc(s.sport || e.name)}</b>${cardioTilesHtml(s)}</div>`).join('')
+      h += isCardioSet(g[0]) ? Object.values(g.reduce((o, x) => ((o[x.sport || ''] = o[x.sport || ''] || []).push(x), o), {})).map(L => `<div class="infobox"><b>${esc(L[0].sport || e.name)}${L.length > 1 ? ` · ${L.length}번` : ''}</b>${cardioTilesHtml(cardioMerge(L))}${L.length > 1 ? `<div class="clist">${L.map(x => `<div>${esc(cardioLine(x))}</div>`).join('')}</div>` : ''}</div>`).join('')
         : `<div class="infobox"><div class="k">${esc(e.brand || '')} · ${esc(g[0].type || '')}</div><b>${esc(e.name)}</b><div class="small" style="margin-top:2px">${g.map(s => esc(fmtSetFull(s))).join(' / ')}</div></div>`;
     }
   }
