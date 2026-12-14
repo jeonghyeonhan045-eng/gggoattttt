@@ -1531,3 +1531,31 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .csum { margin: 8px 0 4px; } .csum > b { font-size: 14px; }
 .clist { margin-top: 8px; font-size: 13px; color: var(--ink2); display: grid; gap: 3px; }
 .group .csum + .csum { margin-top: 12px; }
+
+/* 7.21 — PR banner, finish PR card, recap, milestones, grouped picker, share codes */
+.prban { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, #d4a017 16%, var(--card)); border: 1px solid color-mix(in srgb, #d4a017 45%, transparent); }
+.prban svg { width: 26px; height: 26px; color: #c08a00; flex: 0 0 auto; }
+.prban div { flex: 1; min-width: 0; } .prban b { display: block; font-size: 14px; } .prban span { display: block; font-size: 12.5px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prban .x { background: none; border: 0; font-size: 18px; color: var(--ink3); padding: 4px; }
+.fin-pr, .fin-mile { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, #d4a017 12%, var(--card)); }
+.fin-pr > div, .fin-mile > div { flex: 1; min-width: 0; }
+.fin-pr span, .fin-mile span { display: block; font-size: 12px; color: var(--ink3); font-weight: 700; }
+.fin-pr b, .fin-mile b { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
+.fin-pr i, .fin-mile div > i { display: block; font-style: normal; font-size: 12.5px; color: var(--ink2); }
+.fin-mile { background: var(--card2); }
+.medal { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-block; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.35); }
+.recap, .miles { padding: 14px 16px; border-radius: 22px; }
+.rc-h { display: flex; align-items: center; gap: 8px; } .rc-h b { font-size: 15px; } .rc-h span { flex: 1; font-size: 12px; color: var(--ink3); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.rc-grid div { border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.rc-grid span { display: block; font-size: 11.5px; color: var(--ink3); font-weight: 600; }
+.rc-grid b { display: block; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-grid i { font-style: normal; font-size: 12.5px; color: var(--acc); font-weight: 700; }
+.rc-imgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .rc-imgs figure { margin: 0; } .rc-imgs img { width: 100%; border-radius: 12px; border: 1px solid var(--line); display: block; margin-bottom: 6px; }
+.mile { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .ml { flex: 1; min-width: 0; }
+.ml b { font-size: 14px; } .ml em { font-style: normal; font-size: 12.5px; color: var(--ink2); margin-left: 4px; }
+.ml .bar { display: block; height: 6px; border-radius: 3px; background: var(--card2); margin: 5px 0 3px; overflow: hidden; } .ml .bar i { display: block; height: 100%; border-radius: 3px; }
+.ml small { font-size: 11.5px; color: var(--ink3); }
+.eqfam { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 6px 0 2px; padding: 8px 4px; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; color: var(--ink); }
+.eqfam b { font-size: 14px; } .eqfam span { flex: 1; font-size: 12.5px; color: var(--ink3); } .eqfam i { font-style: normal; font-size: 12.5px; color: var(--acc); font-weight: 700; }
+.myrt .sendb { flex: 0 0 auto; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; color: var(--acc); margin-right: 4px; }

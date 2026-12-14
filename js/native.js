@@ -261,7 +261,8 @@ function wearState() {
 }
 function wearPush() {
   if (!P.WearBridge) return;
-  const s = JSON.stringify(wearState());
+  const st = wearState(), pb = state.prBanner; if (st.active && pb && Date.now() - pb.at < 60000) st.pr = `${pb.text}${pb.was ? ` (전 최고 ${pb.was})` : ''}`; // the watch buzzes once for a new best
+  const s = JSON.stringify(st);
   // resend unchanged state every few seconds too: a notification posted before permission was granted (or swiped away) comes back
   if (s === wearLast && Date.now() - wearSentAt < 5000) return; wearLast = s; wearSentAt = Date.now();
   P.WearBridge.sendState({ json: s }).catch(() => {});

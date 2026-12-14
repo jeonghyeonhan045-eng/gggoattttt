@@ -33,7 +33,9 @@ function addStrengthSet(e, w, u, r, rir) {
   const rs = restFor(e.id), left = state.tapTs ? Math.round(rs - (Date.now() - state.tapTs) / 1000) : rs;
   if (rest && left > 5) timerStart(left);
   toast(isPR ? `새 최고 기록 · ${fmtSetFull(set)}` : `${n}세트 기록${rest ? ` · 휴식 ${fmtSec(rs)}` : DB.settings.autoRest && batch && isLive(state.date) ? ' · 연달아 기록해서 휴식 타이머는 건너뜀' : ''}`);
-  if (isPR) haptic(120);
+  // a PR worth a moment: a banner in the set table (doesn't block the next set) and one buzz on the watch
+  if (isPR && meaningfulPR(e.id, state.date)) { state.prBanner = { eq: e.id, k: state.date, id: set.id, at: Date.now(), text: `${e.name} ${fmtSetFull(set)}`, was: before ? fmtSetFull(before) : '' }; haptic(260); if (typeof wearPush === 'function') try { wearPush(); } catch (x) {} }
+  else if (isPR) haptic(120);
   return set;
 }
 function findSet(id) { return (dayRO(state.date).sets || []).find(s => s.id === id); }
@@ -102,7 +104,7 @@ const ACT = {
   'gs-add': () => { const S = state.sheet; if (!S || !S.eq) return; state.gsBase = S.eq; openPicker(); $('#sheet-title').textContent = '같이 할 운동 고르기'; $('#sheet-k').textContent = `${(S.e || {}).name || ''}와 번갈아`; },
   'gs-go': el => openSetSheet(el.dataset.eq),
   'gs-off': () => { const S = state.sheet, d = day(state.date); if (!S || !d.gs) return; d.gs = d.gs.filter(g => !g.includes(S.eq)); if (!d.gs.length) delete d.gs; save(); refreshSetSheet(); render(); toast('따로 하기로 바꿨어요'); },
-  'eq-more': el => { state.eqOpen[el.dataset.k] = true; renderEqList(); },
+  'eq-more': el => { const k = el.dataset.k; state.eqOpen[k] = /^g/.test(k) ? !state.eqOpen[k] : true; renderEqList(); }, // a movement family opens and closes; the others only open
   'pk-type': el => { state.pkType = el.dataset.t || null; renderEqList(); const b = $('#sheet-body'); if (b) b.scrollTop = 0; },
   'set-unit': el => {
     const S = state.sheet, nu = el.dataset.u; if (S.u === nu) return;
@@ -551,6 +553,24 @@ const ACT = {
     save(); closeSheet(); render(); toast('목표를 저장했어요');
   },
   'export': () => exportData(),
+  'pr-share': () => { const b = state.prBanner; if (b) shareCanvas(prCardCanvas(b), `오운완_PR_${b.k}.png`, true); },
+  'pr-x': () => { state.prBanner = null; refreshSetSheet(); },
+  'recap-open': el => openRecap(el.dataset.ym),
+  'recap-share': el => { const R = monthRecap(el.dataset.ym), i = +el.dataset.i; shareCanvas(recapCanvas(R, i), `오운완_${R.ym}_${i + 1}.png`, true); },
+  'rt-send': el => { const r = el.dataset.id === 'today' ? null : DB.routines.find(x => x.id === el.dataset.id);
+    let list = r && r.list; if (!r) { const d = dayRO(state.date), seen = {}; list = []; for (const s of d.sets || []) { if (isCardioSet(s)) continue; if (!seen[s.eq]) { seen[s.eq] = []; list.push([s.eq]); } seen[s.eq].push(s); } for (const it of list) { const g = seen[it[0]]; it.push(`${g.length}×${Math.round(g.reduce((a, s) => a + (+s.r || 0), 0) / g.length)}`); } }
+    if (!list || !list.length) { toast('보낼 운동이 없어요'); return; }
+    shareText(routineCode(r ? r.name : `${shortDate(state.date)} 운동`, list), '오운완 루틴'); },
+  'gym-send': () => shareText(gymCode(), '오운완 헬스장 기구'),
+  'code-open': el => openCodeSheet(el.dataset.k),
+  'code-read': () => { const R = readCode(($('#code-in') || {}).value); const out = $('#code-out'); if (!R) { out.innerHTML = '<div class="small" style="color:var(--bad)">코드를 못 읽었어요 — OUNWAN-으로 시작하는 줄까지 통째로 붙여넣어 주세요</div>'; return; }
+    state.codeIn = R; out.innerHTML = codePreviewHtml(R); },
+  'code-apply': el => { const R = state.codeIn; if (!R) return; const { map, added } = mergeEq(R.data.eq);
+    if (R.kind === 'G') { if (Array.isArray(R.data.gym) && el.dataset.gym) DB.settings.gym = [...new Set((DB.settings.gym || []).concat(R.data.gym))]; save(); bump(); closeSheet(); render(); toast(`기구 ${added}개 추가 · 이미 있던 ${(R.data.eq || []).length - added}개는 그대로`); return; }
+    const list = (R.data.l || []).map(([id, tg]) => [map[id] || id, tg]).filter(([id]) => eqById(id) || eqOrRecord(id));
+    if (!list.length) { toast('이 앱에 없는 기구라서 못 불러왔어요'); return; }
+    if (el.dataset.save) { DB.routines.unshift({ id: uid(), name: String(R.data.n || '받은 루틴').slice(0, 20), list }); save(); toast('내 루틴에 저장했어요'); }
+    save(); bump(); closeSheet(); if (el.dataset.start) startPlan(list, String(R.data.n || '받은 루틴').slice(0, 20), null); render(); },
   'auto-bk': () => autoBackup(true).then(() => { if (state.sheet && state.sheet.kind === 'settings') openSettings(); }),
   'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
   'import': () => openSheet('백업 가져오기', '복원', `<button class="btn block" data-act="import-file">백업 파일 선택</button>

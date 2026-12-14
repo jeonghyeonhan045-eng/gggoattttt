@@ -204,6 +204,12 @@ function finishHtml(k) {
   const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-stats">${stats.map(([v, l]) => `<div><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div></div>
     ${ranked.length ? `<div class="bodymaps fin-maps fin-maps-top">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
       <div class="fin-rank">${ranked.slice(0, 5).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]}</span>`).join('')}</div>` : ''}
+    ${(() => { const mp = R.prs.filter(x => meaningfulPR(x.eq, k)); if (!mp.length) return '';
+      const top = mp.map(x => { let old = null; for (const y of allSets()) if (y.eq === x.eq && y.date < k && !isCardioSet(y) && better(y, old)) old = y; return { x, old, pct: old ? setE1(x) / Math.max(1, setE1(old)) - 1 : 0 }; }).sort((p, q) => q.pct - p.pct)[0];
+      state.prBanner = state.prBanner && state.prBanner.k === k ? state.prBanner : { eq: top.x.eq, k, id: top.x.id, at: 0, text: `${(eqById(top.x.eq) || top.x).name} ${fmtSetFull(top.x)}`, was: top.old ? fmtSetFull(top.old) : '' };
+      return `<div class="fin-pr"><div><span>오늘의 PR${mp.length > 1 ? ` · 외 ${mp.length - 1}개` : ''}</span><b>${esc((eqById(top.x.eq) || top.x).name)} ${esc(fmtSetFull(top.x))}</b>${top.old ? `<i>전 최고 ${esc(fmtSetFull(top.old))}${top.pct > 0 ? ` · +${Math.round(top.pct * 100)}%` : ''}</i>` : ''}</div><button class="btn sm" data-act="pr-share">PR 카드</button></div>`; })()}
+    ${(() => { const before = milestones(addDays(k, -1)), now = milestones(k), up = now.filter((M, i) => M.t > before[i].t);
+      return up.map(M => `<div class="fin-mile"><i class="medal" style="background:${TIERS[M.t][1]}"></i><div><span>새 등급</span><b>${esc(M.l)} ${TIERS[M.t][0]}</b><i>${trimNum(Math.round(M.v * 10) / 10)}${M.u} 달성</i></div></div>`).join(''); })()}
     ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
     ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
       <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(nextTxt(n0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
@@ -414,6 +420,112 @@ const tgSets = t => String(t).split('+').reduce((a, part) => { part = part.trim(
 /* ---------- today only: swap an exercise, pair two into a superset (plan.ss = [[a, b], ...]) ---------- */
 /* exercises done together from the set table (super set = 2, giant set = 3+): day.gs = [[a, b, c], ...].
    A set on one moves straight to the next with no rest; the rest comes after the last one of the round. */
+function prBannerHtml(e) {
+  const b = state.prBanner; if (!b || b.eq !== e.id || b.k !== state.date || Date.now() - b.at > 20 * 60000) return '';
+  return `<div class="prban"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>
+    <div><b>새 최고 기록</b><span>${esc(b.text)}${b.was ? ` · 전 최고 ${esc(b.was)}` : ''}</span></div><button class="btn sm" data-act="pr-share">공유</button><button class="x" data-act="pr-x" aria-label="닫기">×</button></div>`;
+}
+/* canvases for sharing (1080×1920 story) */
+function cvBase(H) {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = H || 1920; const g = c.getContext('2d');
+  const cs = getComputedStyle(document.documentElement), col = n => cs.getPropertyValue(n).trim() || '#111';
+  const C = { bg: col('--bg'), ink: col('--ink'), ink3: col('--ink3'), hi: col('--hi'), mark: col('--mark'), line: col('--line'), card: col('--card') };
+  const F = (w, sz) => `${w} ${sz}px Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+  g.fillStyle = C.bg; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = C.ink; g.font = F(800, 56); g.fillText('오운', 96, 200); const ow = g.measureText('오운').width; g.fillStyle = C.mark; g.fillText('완', 96 + ow, 200);
+  g.fillStyle = C.ink3; g.font = F(500, 30); g.textAlign = 'center'; g.fillText('ounwan-log.vercel.app', 540, 1780); g.textAlign = 'left';
+  return { c, g, C, F, col };
+}
+function prCardCanvas(b) {
+  const { c, g, C, F } = cvBase(), s = findSet(b.id) || allSets().find(x => x.id === b.id), e = eqById(b.eq) || {};
+  g.translate(0, 260);
+  g.fillStyle = C.ink3; g.font = F(600, 40); g.fillText(`${+b.k.slice(5, 7)}월 ${+b.k.slice(8, 10)}일 · 새 최고 기록`, 96, 520);
+  g.fillStyle = C.ink; g.font = F(800, 72); let nm = e.name || ''; while (g.measureText(nm).width > 888 && nm.length > 4) nm = nm.slice(0, -2) + '…'; g.fillText(nm, 96, 640);
+  g.fillStyle = C.hi; g.font = F(800, 150); g.fillText(s ? fmtSetFull(s) : b.text, 96, 850);
+  if (b.was) { g.fillStyle = C.ink3; g.font = F(600, 44); g.fillText(`전 최고 ${b.was}`, 96, 950); }
+  if (s) { let old = null; for (const x of allSets()) if (x.eq === s.eq && x.date < b.k && !isCardioSet(x) && better(x, old)) old = x;
+    if (old) { const pct = Math.round((setE1(s) / Math.max(1, setE1(old)) - 1) * 100); if (pct > 0) { g.fillStyle = C.mark; g.font = F(800, 64); g.fillText(`추정 최대 +${pct}%`, 96, 1080); } } }
+  return c;
+}
+function recapCanvas(R, i) {
+  const { c, g, C, F, col } = cvBase(), W = 1080, pad = 96;
+  // keep each card's content in the middle of the story frame
+  if (i === 0) g.translate(0, R.best ? 200 : 300); else if (i === 2) g.translate(0, Math.max(120, 420 - Math.min(7, R.prs.length) * 50)); else g.translate(0, 60);
+  g.fillStyle = C.ink3; g.font = F(700, 44); g.fillText(`${R.y}년 ${R.m}월의 오운완`, pad, 300);
+  if (i === 0) {
+    g.fillStyle = C.ink; g.font = F(800, 220); g.fillText(`${R.nDays}`, pad, 560); const w0 = g.measureText(`${R.nDays}`).width; g.font = F(700, 64); g.fillText('일 운동', pad + w0 + 20, 560);
+    const T = [[fmtInt(R.nSets), '세트'], [`${r1(R.vol / 1000)}톤`, '들어 올린 무게'], [`${R.prs.length}`, '최고 기록'], [`${R.streak}일`, '최장 연속']];
+    if (R.runKm) T[3] = [`${trimNum(R.runKm)}km`, '러닝'];
+    T.forEach(([v, l], j) => { const x = pad + (j % 2) * 444, y = 720 + Math.floor(j / 2) * 230; g.fillStyle = C.ink3; g.font = F(600, 36); g.fillText(l, x, y); g.fillStyle = C.ink; g.font = F(800, 92); g.fillText(v, x, y + 100); });
+    if (R.best) { g.fillStyle = C.ink3; g.font = F(600, 36); g.fillText('이달의 기록', pad, 1260); g.fillStyle = C.hi; g.font = F(800, 60); let t = `${R.best.name} ${fmtSetFull(R.best.s)}`; while (g.measureText(t).width > W - pad * 2 && t.length > 6) t = t.slice(0, -2) + '…'; g.fillText(t, pad, 1340);
+      if (R.best.pct > 0) { g.fillStyle = C.mark; g.font = F(700, 44); g.fillText(`전 최고보다 +${Math.round(R.best.pct * 100)}%`, pad, 1410); } }
+  } else if (i === 1) {
+    g.fillStyle = C.ink; g.font = F(800, 80); g.fillText('많이 쓴 부위', pad, 440);
+    const mx = Math.max(0, ...Object.values(R.reg)), sc = 2.6, bw = 140 * sc, gap = 40, x0 = (W - bw * 2 - gap) / 2;
+    drawBody(g, 'front', R.reg, mx, x0, 540, sc, col); drawBody(g, 'back', R.reg, mx, x0 + bw + gap, 540, sc, col);
+    if (R.topPart) { g.fillStyle = C.hi; g.font = F(800, 56); g.textAlign = 'center'; g.fillText(`${mName(R.topPart[0])} ${R.topPart[1]}세트로 제일 꾸준히`, W / 2, 1640); g.textAlign = 'left'; }
+  } else {
+    g.fillStyle = C.ink; g.font = F(800, 80); g.fillText('이달의 최고 기록', pad, 440);
+    const L = [...R.prs].map(s => { let old = null; for (const x of allSets()) if (x.eq === s.eq && x.date < s.date && !isCardioSet(x) && better(x, old)) old = x; return { s, pct: old ? setE1(s) / Math.max(1, setE1(old)) - 1 : 0 }; })
+      .sort((p, q) => q.pct - p.pct).filter((x, j, A) => A.findIndex(y => y.s.eq === x.s.eq) === j).slice(0, 7);
+    let y = 580;
+    if (!L.length) { g.fillStyle = C.ink3; g.font = F(600, 44); g.fillText('이번 달은 기록을 다지는 달이었어요', pad, y); }
+    for (const x of L) { const nm = (eqById(x.s.eq) || x.s).name; g.fillStyle = C.ink; g.font = F(700, 46); let t = nm; while (g.measureText(t).width > 620 && t.length > 4) t = t.slice(0, -2) + '…'; g.fillText(t, pad, y);
+      g.fillStyle = C.ink3; g.font = F(500, 38); g.fillText(fmtSetFull(x.s), pad, y + 56); if (x.pct > 0) { g.fillStyle = C.hi; g.font = F(800, 46); g.textAlign = 'right'; g.fillText(`+${Math.round(x.pct * 100)}%`, W - pad, y + 20); g.textAlign = 'left'; } y += 150; }
+  }
+  return c;
+}
+function recapStripHtml(ym) {
+  const R = monthRecap(ym); if (R.nDays < 2) return '';
+  const T = [
+    ['최고 갱신', R.best ? `${R.best.name}` : '–', R.best && R.best.pct > 0 ? `+${Math.round(R.best.pct * 100)}%` : `${R.prs.length}개`],
+    ['볼륨 최고인 날', R.maxDay ? shortDate(R.maxDay[0]) : '–', R.maxDay ? `${r1(R.maxDay[1] / 1000)}톤` : ''],
+    ['제일 꾸준한 부위', R.topPart ? mName(R.topPart[0]) : '–', R.topPart ? `${R.topPart[1]}세트` : ''],
+    R.runKm ? ['러닝', `${trimNum(R.runKm)}km`, ''] : ['최장 연속', `${R.streak}일`, '']];
+  return `<section class="card recap"><div class="rc-h"><b>${R.m}월 결산</b><span>${R.nDays}일 · ${fmtInt(R.nSets)}세트 · ${r1(R.vol / 1000)}톤</span><button class="btn sm" data-act="recap-open" data-ym="${R.ym}">공유 카드</button></div>
+    <div class="rc-grid">${T.map(([l, v, s]) => `<div><span>${l}</span><b>${esc(v)}</b>${s ? `<i>${esc(s)}</i>` : ''}</div>`).join('')}</div></section>`;
+}
+function openRecap(ym) {
+  const R = monthRecap(ym), imgs = [0, 1, 2].map(i => recapCanvas(R, i).toDataURL('image/jpeg', 0.85));
+  openSheet(`${R.m}월 결산`, '스토리 카드 3장', `<div class="rc-imgs">${imgs.map((u, i) => `<figure><img src="${u}" alt="${R.m}월 결산 ${i + 1}"><button class="btn sm block" data-act="recap-share" data-ym="${ym}" data-i="${i}">${i + 1}번 공유</button></figure>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">공유 → Instagram → 스토리를 고르면 꽉 찬 화면으로 올라가요.</div>`, { kind: 'recap' });
+}
+/* share codes: paste-in sheet */
+function openCodeSheet(k) {
+  state.codeIn = null;
+  openSheet(k === 'G' ? '헬스장 기구 받기' : '루틴 코드 받기', '받은 코드 붙여넣기', `<textarea id="code-in" rows="4" placeholder="카톡으로 받은 글을 통째로 붙여넣으세요 (OUNWAN-…)" style="width:100%"></textarea>
+    <button class="btn primary block" style="margin-top:8px" data-act="code-read">읽기</button><div id="code-out" style="margin-top:10px"></div>`, { kind: 'code' });
+}
+function codePreviewHtml(R) {
+  const eq = R.data.eq || [], key = e => norm(`${e.name}${e.brand || ''}`), have = eq.filter(d => allEq().some(e => key(e) === key(d))).length;
+  if (R.kind === 'G') return `<div class="infobox"><b>기구 ${eq.length}개</b><div class="small">${esc(eq.slice(0, 6).map(e => e.name).join(', '))}${eq.length > 6 ? ' …' : ''}</div><div class="small muted">새로 추가 ${eq.length - have}개 · 이미 있는 ${have}개는 그대로</div></div>
+    <button class="btn primary block" style="margin-top:8px" data-act="code-apply">기구 추가</button>${(R.data.gym || []).length ? `<button class="btn block" style="margin-top:6px" data-act="code-apply" data-gym="1">기구 추가 + 헬스장 체크 목록도 받기</button>` : ''}`;
+  const names = (R.data.l || []).map(([id, tg]) => { const d = eq.find(x => x.id === id), e = eqById(id); return `${(d || e || {}).name || '?'}${tg ? ` ${tg}` : ''}`; });
+  return `<div class="infobox"><b>${esc(R.data.n || '받은 루틴')}</b><div class="small" style="margin-top:4px;line-height:1.6">${names.map(esc).join('<br>')}</div>${eq.length ? `<div class="small muted" style="margin-top:4px">보낸 사람이 직접 추가한 기구 ${eq.length}개 포함 (새로 ${eq.length - have}개)</div>` : ''}</div>
+    <div class="grid2" style="margin-top:8px"><button class="btn" data-act="code-apply" data-save="1">내 루틴에 저장</button><button class="btn primary" data-act="code-apply" data-start="1" data-save="1">저장하고 시작</button></div>`;
+}
+/* picker: what I've used, grouped by movement; machines used once long ago fold away */
+function mineGroupedHtml(mine) {
+  const D = eqDays(), t = today(), month = t.slice(0, 7), U = eqUse();
+  const stale = e => !e.fav && !(DB.fav || []).includes(e.id) && (D[e.id] ? D[e.id].size : 0) <= 1 && (U[e.id] ? daysBetween(U[e.id].last, t) > 30 : !e.custom ? true : false);
+  const live = mine.filter(e => !stale(e)), old = mine.filter(stale);
+  const byT = {}; for (const e of live) (byT[typeOfEq(e)] = byT[typeOfEq(e)] || []).push(e);
+  const monthSets = id => allSets().filter(s => s.eq === id && s.date.startsWith(month)).length;
+  const groups = Object.entries(byT).sort((a, b) => byUse(a[1][0], b[1][0]));
+  state.eqOpen = state.eqOpen || {};
+  const lim = state.eqOpen['mine'] ? Infinity : 6;
+  let h = `<div class="eqgroup-h">최근에 한 운동<span>${live.length}</span></div>`;
+  for (const [T, L] of groups.slice(0, lim)) {
+    if (L.length === 1) { h += eqRow(L[0]); continue; }
+    const k = 'g' + T, open = state.eqOpen[k], n = L.reduce((a, e) => a + monthSets(e.id), 0);
+    h += `<button class="eqfam" data-act="eq-more" data-k="${esc(k)}"><b>${esc(tLabel(T))} 계열</b><span>기구 ${L.length}개${n ? ` · 이번 달 ${n}세트` : ''}</span><i>${open ? '접기' : '펼치기'}</i></button>`;
+    h += open ? L.map(eqRow).join('') : eqRow(L[0]);
+  }
+  if (groups.length > lim) h += `<button class="btn sm ghost block" style="margin-bottom:6px" data-act="eq-more" data-k="mine">${groups.length - lim}개 더 보기</button>`;
+  if (old.length) h += state.eqOpen['old'] ? `<div class="eqgroup-h">한 번 쓰고 한 달 넘게 안 쓴 기구<span>${old.length}</span></div>` + old.map(eqRow).join('')
+    : `<button class="btn sm ghost block" style="margin:4px 0 8px" data-act="eq-more" data-k="old">한 번 쓰고 안 쓰는 기구 ${old.length}개 보기</button>`;
+  return h;
+}
 function gsOf(k, id) { const g = dayRO(k).gs; return g ? g.find(x => x.includes(id)) || null : null; }
 function gsLeft(k, id) { const done = (dayRO(k).sets || []).filter(s => s.eq === id).length; return ((state.gsN || {})[id] || targetFor(id).n) - done; }
 function gsBarHtml(k, e) {
@@ -581,10 +693,12 @@ function routinesHtml() {
   if (TAB === 'mine') {
     h += DB.routines.length ? DB.routines.map(r => `<div class="myrt"><button class="main" data-act="my-start" data-id="${r.id}"><b>${esc(r.name)}</b>
         <div class="small muted">${r.list.length}종목 · ${esc(r.list.slice(0, 3).map(([id]) => (eqById(id) || {}).name).filter(Boolean).join(', '))}${r.list.length > 3 ? '…' : ''}</div></button>
-        <button class="x" data-act="my-del" data-id="${r.id}" aria-label="루틴 삭제">×</button></div>`).join('')
+        <button class="sendb" data-act="rt-send" data-id="${r.id}">보내기</button><button class="x" data-act="my-del" data-id="${r.id}" aria-label="루틴 삭제">×</button></div>`).join('')
       : '<div class="small muted" style="margin:4px 0 8px">저장한 루틴이 없어요.</div>';
     if (todays.length || (d.plan && d.plan.eqs && d.plan.eqs.length)) h += `<div class="row" style="margin-top:8px;gap:6px"><input id="rt-name" placeholder="예: 월요일 가슴·삼두" maxlength="20"><button class="btn" style="flex:0 0 auto" data-act="my-save">오늘 운동 저장</button></div>`;
     if (pastSessions(state.date, 1).length) h += `<button class="btn block ghost" style="margin-top:8px" data-act="routine-load">↻ 지난 운동 그대로 불러오기</button>`;
+    h += `<div class="grid2" style="margin-top:8px">${todays.some(s => !isCardioSet(s)) ? '<button class="btn" data-act="rt-send" data-id="today">오늘 운동 보내기</button>' : ''}<button class="btn" data-act="code-open" data-k="R">코드로 받기</button></div>
+      <div class="small muted" style="margin-top:6px">보내기 → 카톡으로 친구한테. 친구가 '코드로 받기'에 붙여넣으면 같은 루틴으로 시작해요 (직접 추가한 기구도 같이 가요).</div>`;
     return h;
   }
   // all: by body part, or every program by level
@@ -921,9 +1035,7 @@ function moveListHtml(all, M) {
   let h = '';
   const mine = all.filter(e => e.kind !== 'cardio' && (U[e.id] || e.custom) && (M === '전체' || e.m === M)).sort(byUse);
   if (mine.length) {
-    const lim = state.eqOpen['mine'] ? Infinity : 5;
-    h += `<div class="eqgroup-h">최근에 한 운동<span>${mine.length}</span></div>` + mine.slice(0, lim).map(eqRow).join('')
-      + (mine.length > lim ? `<button class="btn sm ghost block" style="margin-bottom:6px" data-act="eq-more" data-k="mine">${mine.length - lim}개 더 보기</button>` : '');
+    h += mineGroupedHtml(mine);
   }
   if (M === '전체') {
     // every part on one screen: its five best-known movements, the rest one tap away
@@ -1055,7 +1167,7 @@ function setSheetHtml(e) {
       <button class="btn sm ghost" style="margin-left:auto" data-act="eq-hist" data-eq="${esc(e.id)}">기록</button>
       <a class="btn sm ghost" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
       <button class="btn sm ghost" data-act="fav" data-eq="${esc(e.id)}">${fav ? '★' : '☆'} 즐겨찾기</button></div>
-    ${gsBarHtml(state.date, e)}
+    ${prBannerHtml(e)}${gsBarHtml(state.date, e)}
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>

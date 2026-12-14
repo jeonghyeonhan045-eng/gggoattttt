@@ -147,7 +147,7 @@ public class WearBridgePlugin extends Plugin {
         call.resolve(r);
     }
 
-    String lastJson = "{}", lastSig = "", lastAlertSig = "";
+    String lastJson = "{}", lastSig = "", lastAlertSig = "", lastPr = "";
 
     String post(Context c, String json) {
         lastJson = json;
@@ -196,6 +196,16 @@ public class WearBridgePlugin extends Plugin {
                 b.setOnlyAlertOnce(alertSig.equals(lastAlertSig));
                 nm.notify(ID_WORK, b.build()); lastSig = sig; lastAlertSig = alertSig;
             }
+            // a new personal best: one buzzing card on the watch (once per record)
+            String pr = s.optString("pr", "");
+            if (!pr.isEmpty() && !pr.equals(lastPr)) {
+                NotificationCompat.Builder pb = new NotificationCompat.Builder(c, CH_REST)
+                    .setSmallIcon(R.drawable.ic_stat_ounwan).setContentTitle("새 최고 기록").setContentText(pr)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH).setVibrate(new long[]{0, 120, 80, 120, 80, 260})
+                    .setAutoCancel(true).setTimeoutAfter(20000).setContentIntent(openApp(c));
+                try { nm.notify(ID_WORK + 7, pb.build()); } catch (SecurityException e) {}
+            }
+            lastPr = pr;
             // rest end: a separate high-priority notification so phone and watch vibrate
             String restLine = fin ? "" : s.optString("name") + " · " + load;
             if (resting && (restEnd != restAt || !restLine.equals(lastRestLine))) { schedRest(c, restEnd, restLine); nm.cancel(ID_REST); }

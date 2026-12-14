@@ -323,3 +323,83 @@ function weightTrend() {
   const d = den ? num / den * 7 : 0;
   return { cur, d, pct: d / my * 100 };
 }
+
+/* ===== 7.21: recap, milestones, meaningful PRs ===== */
+// days each piece of equipment was used (strength), for "is this PR meaningful" and the grouped picker
+function eqDays() { return memo('eqDays', () => { const d = {}; for (const s of allSets()) { if (isCardioSet(s)) continue; (d[s.eq] = d[s.eq] || new Set()).add(s.date); } return d; }); }
+// a PR worth celebrating: on equipment done on 3+ earlier days (a second-ever session always "beats" the first)
+function meaningfulPR(eqId, k) { const S = eqDays()[eqId]; if (!S) return false; let n = 0; for (const x of S) if (x < k) n++; return n >= 3; }
+// a run (not a walk): watch/phone runs, treadmill, or a typed-in run
+const isRunSet = s => isCardioSet(s) && !isWalkImport(s) && (/러닝|달리기|트레드밀/.test(s.sport || '') || (!s.sport && /run|tread/i.test(s.eq || '') && +s.km > 0));
+function monthRecap(ym) {
+  const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate(), a = `${ym}-01`, b = `${ym}-${String(last).padStart(2, '0')}`;
+  const all = setsBetween(a, b), str = all.filter(s => !isCardioSet(s)), runs = all.filter(isRunSet);
+  const days = [...new Set(str.map(s => s.date))].sort(), vol = str.reduce((x, s) => x + setKg(s) * (+s.r || 0), 0);
+  const byDay = {}; for (const s of str) byDay[s.date] = (byDay[s.date] || 0) + setKg(s) * (+s.r || 0);
+  const maxDay = Object.entries(byDay).sort((p, q) => q[1] - p[1])[0] || null;
+  // PRs that mean something, and the biggest jump over the old best
+  const flags = prFlags(), prs = str.filter(s => flags.has(s.id) && meaningfulPR(s.eq, s.date));
+  let best = null;
+  for (const s of prs) { let old = null; for (const x of allSets()) if (x.eq === s.eq && x.date < s.date && !isCardioSet(x) && better(x, old)) old = x;
+    const pct = old ? setE1(s) / Math.max(1, setE1(old)) - 1 : 0; if (!best || pct > best.pct) best = { s, old, pct, name: (eqById(s.eq) || s).name }; }
+  const mv = muscleVolume(str).direct, topPart = STRENGTH_MUSCLES.map(k => [k, mv[k]]).sort((p, q) => q[1] - p[1])[0];
+  let streak = 0, run = 0, prev = null; for (const k of [...new Set(all.filter(s => !isWalkImport(s)).map(s => s.date))].sort()) { run = prev && addDays(prev, 1) === k ? run + 1 : 1; streak = Math.max(streak, run); prev = k; }
+  return { ym, y, m, a, b, days, nDays: days.length, nSets: str.length, vol, maxDay, prs, best, topPart: topPart && topPart[1] ? topPart : null, streak,
+    runKm: Math.round(runs.reduce((x, s) => x + (+s.km || 0), 0) * 10) / 10, reg: regionTotals(a, b) };
+}
+// all-time milestones, bronze → diamond, on three tracks
+const TIERS = [['브론즈', '#b87333'], ['실버', '#9aa4ad'], ['골드', '#d4a017'], ['플래티넘', '#3fb1a3'], ['다이아', '#4f7cff']];
+const MILES = [
+  { id: 'vol', l: '누적 볼륨', u: '톤', steps: [10, 50, 100, 250, 500], val: L => L.filter(s => !isCardioSet(s)).reduce((x, s) => x + setKg(s) * (+s.r || 0), 0) / 1000 },
+  { id: 'days', l: '운동한 날', u: '일', steps: [10, 30, 60, 100, 200], val: L => new Set(L.filter(s => !isWalkImport(s)).map(s => s.date)).size },
+  { id: 'run', l: '누적 러닝', u: 'km', steps: [10, 50, 100, 300, 500], val: L => L.filter(isRunSet).reduce((x, s) => x + (+s.km || 0), 0) },
+];
+function milestones(upto) {
+  const L = upto ? allSets().filter(s => s.date <= upto) : allSets();
+  return MILES.map(M => { const v = M.val(L); let t = -1; M.steps.forEach((x, i) => { if (v >= x) t = i; });
+    const next = M.steps[t + 1]; return { ...M, v, t, next, frac: next ? Math.min(1, (v - (t >= 0 ? M.steps[t] : 0)) / (next - (t >= 0 ? M.steps[t] : 0))) : 1 }; });
+}
+// share any canvas: native share sheet in the app, the browser's share or a download on the web
+async function shareCanvas(c, name, story) {
+  const url = c.toDataURL('image/png');
+  if (isNative && P.Filesystem && P.Share) {
+    try { const r = await P.Filesystem.writeFile({ path: name, data: url.split(',')[1], directory: 'CACHE' }); await P.Share.share({ files: [r.uri], dialogTitle: '공유' }); if (story) toast('Instagram → 스토리를 고르면 꽉 찬 화면으로 올라가요'); return; }
+    catch (e) { if (/cancel/i.test(String(e && e.message || e))) return; }
+  }
+  const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const blob = new Blob([u8], { type: 'image/png' });
+  try { const file = new File([blob], name, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; } } catch (e) {}
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('이미지를 저장했어요');
+}
+async function shareText(text, title) {
+  if (isNative && P.Share) { try { await P.Share.share({ title: title || '오운완', text, dialogTitle: '보내기' }); return; } catch (e) { if (/cancel/i.test(String(e && e.message || e))) return; } }
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('복사했어요 — 카톡에 붙여넣어 보내세요'); } catch (e) { toast('복사하지 못했어요'); }
+}
+/* share codes: a routine or a gym's machines as one line of text (no server). Custom machines travel with the routine. */
+const b64e = s => btoa(unescape(encodeURIComponent(s))), b64d = s => decodeURIComponent(escape(atob(s)));
+function eqDef(e) { return { id: e.id, name: e.name, brand: e.brand || '', m: e.m, type: e.type || typeOfEq(e), unit: DB.eqUnit[e.id] || undefined }; }
+function routineCode(name, list) {
+  const custom = list.map(([id]) => (DB.customEq || []).find(e => e.id === id)).filter(Boolean).map(eqDef);
+  return `오운완 루틴 「${name}」 — 오운완 앱 → 루틴 → 코드로 받기에 붙여넣으세요\nOUNWAN-R1:${b64e(JSON.stringify({ n: name, l: list, eq: custom }))}`;
+}
+function gymCode() {
+  const L = (DB.customEq || []).map(eqDef);
+  return `오운완 헬스장 기구 ${L.length}개 — 오운완 앱 → 설정 → 내 헬스장 → 코드로 받기에 붙여넣으세요\nOUNWAN-G1:${b64e(JSON.stringify({ eq: L, gym: DB.settings.gym || [] }))}`;
+}
+// add the sender's machines (matching ones by name + brand are reused), return old id → my id
+function mergeEq(defs) {
+  const map = {}, key = e => norm(`${e.name}${e.brand || ''}`); let added = 0;
+  for (const d of defs || []) {
+    if (!d || !d.name || !d.m) continue;
+    const hit = allEq().find(e => key(e) === key(d));
+    if (hit) { map[d.id] = hit.id; continue; }
+    const id = 'c' + uid(); DB.customEq.push({ id, name: String(d.name).slice(0, 40), brand: String(d.brand || '').slice(0, 30), m: d.m, type: d.type, custom: true });
+    if (d.unit === 'kg' || d.unit === 'lb') DB.eqUnit[id] = d.unit; map[d.id] = id; added++;
+  }
+  return { map, added };
+}
+function readCode(text) {
+  const m = String(text || '').match(/OUNWAN-([RG])1:([A-Za-z0-9+/=]+)/); if (!m) return null;
+  try { return { kind: m[1], data: JSON.parse(b64d(m[2])) }; } catch (e) { return null; }
+}

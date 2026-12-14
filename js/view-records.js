@@ -127,6 +127,13 @@ function openCustomFood() {
    9. VIEW — 기록 (calendar)
    ===================================================================== */
 /* top of 기록: today's activity and this week's training time, in the read-at-a-glance style of a health app */
+function milesHtml() {
+  const L = milestones(); if (!L.some(M => M.v > 0)) return '';
+  return `<section class="card miles"><div class="rc-h"><b>누적 등급</b><span>브론즈 → 실버 → 골드 → 플래티넘 → 다이아</span></div>${L.map(M => `<div class="mile">
+    <i class="medal" style="background:${M.t >= 0 ? TIERS[M.t][1] : 'var(--line)'}"></i><div class="ml"><b>${esc(M.l)} <em>${M.t >= 0 ? TIERS[M.t][0] : '도전 중'}</em></b>
+    <span class="bar"><i style="width:${(M.frac * 100).toFixed(1)}%;background:${M.next ? TIERS[Math.min(4, M.t + 1)][1] : TIERS[4][1]}"></i></span>
+    <small>${trimNum(Math.round(M.v * 10) / 10)}${M.u}${M.next ? ` · ${TIERS[M.t + 1][0]}까지 ${trimNum(Math.round((M.next - M.v) * 10) / 10)}${M.u}` : ' · 최고 등급'}</small></div></div>`).join('')}</section>`;
+}
 function activityHtml() {
   if (typeof stepsMaybe === 'function') setTimeout(stepsMaybe, 0);
   const t = today(), E = bodyEnergy(), x = dayExercise(t, E.bw), st = dayRO(t).steps || 0, hasSteps = hcOn() && ((DB.settings.hc || {}).ok || []).includes('steps');
@@ -149,7 +156,7 @@ function activityHtml() {
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
-  let h = `${activityHtml()}<section class="card"><div class="calhead">
+  let h = `${activityHtml()}${recapStripHtml(state.calM)}${milesHtml()}<section class="card"><div class="calhead">
       <button class="iconbtn" data-act="cal-move" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h2>${y}년 ${m}월</h2>
       <button class="iconbtn" data-act="cal-move" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button></div>

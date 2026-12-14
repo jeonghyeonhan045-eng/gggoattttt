@@ -30,6 +30,8 @@ function openSettings(focus) {
       <div class="note">체중 기준 대략적인 시작값이에요. 칼로리는 체중×30(유지)에 목표별 배수(살 빼기 80% · 체형 바꾸기 95% · 천천히 증량 107% · 빠르게 증량 115%), 단백질은 살 빼기·체형 바꾸기 1.8g/kg, 바프 컷팅 2.0g/kg, 나머지 1.6g/kg, 지방 0.9g/kg, 나머지는 탄수화물. 2–3주 체중 변화를 보고 조정하세요.</div></div>
     <button class="btn primary block" style="margin-top:12px" data-act="st-save-goals">목표 저장</button>` : ''}
 
+    <div class="grid2" style="margin:10px 0 4px"><button class="btn sm" data-act="gym-send"${(DB.customEq || []).length ? '' : ' disabled'}>내 기구 ${(DB.customEq || []).length}개 보내기</button><button class="btn sm" data-act="code-open" data-k="G">기구 코드로 받기</button></div>
+    <div class="small muted" style="margin-bottom:10px">같은 헬스장 친구는 받기만 하면 기구 등록을 안 해도 돼요.</div>
     <div class="sec-h"><h2 style="font-size: 15px">내 헬스장</h2><span class="aside">${(DB.settings.gym || []).length}개 체크</span></div>
     <button class="btn block" data-act="gym-open">헬스장 머신 등록·수정</button>
     <div class="sec-h"><h2 style="font-size: 15px">기능 설명</h2><span class="aside">누르면 펼쳐져요</span></div>
@@ -45,13 +47,20 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.20.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.21.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.21', items: [
+    '기록 탭: 이번 달 결산 — 최고 갱신·볼륨 최고인 날·제일 꾸준한 부위, "공유 카드"로 인스타 스토리 3장.',
+    '누적 등급: 볼륨·운동한 날·러닝(걷기 제외) 브론즈 → 실버 → 골드 → 플래티넘 → 다이아.',
+    '새 최고 기록: 3번 넘게 한 기구에서 나오면 세트 표에 배너 + 워치 진동, 마무리 화면에 PR 카드.',
+    '운동 고르기: 같은 동작 기구는 "체스트 프레스 계열"로 묶이고, 한 번 쓰고 안 쓰는 기구는 접혀요.',
+    '루틴·헬스장 기구를 코드로 친구한테 보내기/받기 (루틴 → 내 루틴, 설정 → 내 헬스장).',
+  ] },
   { v: '7.20', items: [
     '자동 백업: 일주일에 한 번 내 파일 → Documents → 오운완 폴더에 저장돼요(최근 4개). 앱을 지워도 남아요.',
     '2주 넘게 안 한 운동은 바로 무게를 올리지 않고, 지난 무게로 다시 확인하자고 해요.',
