@@ -456,13 +456,16 @@ function fxTarget(id) {
   const d = dayRO(state.date), tg = d.plan && d.plan.tg && d.plan.tg[id], prev = prevSessionOfEq(id, state.date);
   return { tg, n: tg ? tgSets(tg) : prev ? prev.sets.length : 3, prev };
 }
+/* the set that stands for last time's work: the weight done for the most sets (ties → heavier) — not a warm-up, not a lone heavy single */
+function workSetOf(L) { const S = L.filter(x => !isCardioSet(x)); if (!S.length) return L[0] || null; const n = {}; for (const x of S) { const k = Math.round(setKg(x) * 10); n[k] = (n[k] || 0) + 1; }
+  return S.reduce((a, x) => { const ka = Math.round(setKg(a) * 10), kx = Math.round(setKg(x) * 10); return n[kx] > n[ka] || (n[kx] === n[ka] && kx > ka) ? x : a; }, S[0]); }
 function fxPrefill() {
   const F = state.fx, id = fxList()[F.i]; if (!id) return;
   const e = eqById(id) || eqOrRecord(id), u = unitFor(id), todays = (dayRO(state.date).sets || []).filter(s => s.eq === id);
   const { prev } = fxTarget(id), last = todays[todays.length - 1], plan = dayRO(state.date).plan, dlx = plan && plan.dl && plan.dl[id];
   const gl = goalOf(state.date, id);
   const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
-  const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? prev.sets.filter(x => !isCardioSet(x)).reduce((a, x) => setKg(x) > setKg(a) ? x : a, prev.sets[0]) : null);
+  const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? workSetOf(prev.sets) : null);
   const tgR = plan && plan.tg && plan.tg[id] ? +((String(plan.tg[id]).match(/[×x]\s*(\d+)/) || [])[1] || 0) : 0;
   F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : isBarbell(e) ? (u === 'lb' ? 45 : 20) : 0; F.r = src ? +src.r || tgR || 10 : tgR || 10; F.sg = sg;
 }
@@ -1211,15 +1214,17 @@ function progressionHint(e, prev, u) {
   if (gap < 14 || !(h.kind === 'up' || h.kind === 'reps')) return h;
   const ss = prev.sets.filter(x => !isCardioSet(x)), top = ss.reduce((a, x) => setKg(x) > setKg(a) ? x : a, ss[0]);
   const w = h.kind === 'up' && !isAssist(e) ? r1(h.w - eqStepOf(e, u)) : h.w;
-  return { kind: 'hold', w, r: +top.r || h.r, gap, why: `${gap}일 만이에요. 지난번 무게로 ${+top.r || h.r}회를 다시 확인하고, 잘 되면 다음번에 올려요 (첫 세트는 2~3회 남기고 감 잡기).` };
+  const rr = repRange(e, [+top.r || h.r]) || [1, 99], r = Math.max(rr[0], (+top.r || h.r) - 1); // a rep of room on the first day back
+  return { kind: 'hold', w, r, gap, why: `이 운동은 ${gap}일 만이에요. 지난번 무게로 ${r}회 정도 다시 확인하고, 잘 되면 다음번에 올려요 (첫 세트는 2~3회 남기고 감 잡기).` };
 }
 /* one heavy top set and lighter back-off sets: progress the top set, leave the back-offs as they were */
 function topSetHint(e, prev, u, ss, top) {
   if (!top || ss.length < 2 || !(+top.r > 0)) return null;
   const rr = repRange(e, [+top.r]); if (!rr) return null; const [lo, hi] = rr;
   const wNow = r1(fromKg(setKg(top), u)), step = eqStepOf(e, u), r = +top.r;
-  if (r >= hi && !isAssist(e)) return { kind: 'up', w: r1(wNow + step), r: lo, top: true, why: `탑세트 ${trimNum(wNow)}${u}×${r} — 한 단계 올려 ${lo}회부터. 백오프 세트는 지난번 그대로.` };
-  return { kind: 'reps', w: wNow, r: Math.min(hi, r + 1), top: true, why: `탑세트 ${trimNum(wNow)}${u}×${r} → ${Math.min(hi, r + 1)}회를 노려보세요. 백오프 세트는 지난번 그대로.` };
+  const rir = top.rir != null ? +top.rir : null; // a grinder (RIR 0) at the top of the range waits a session; an easy one (2+) can go up early
+  if (!isAssist(e) && ((r >= hi && (rir == null || rir >= 1)) || (rir != null && rir >= 2 && r >= lo))) return { kind: 'up', w: r1(wNow + step), r: lo, top: true, why: `가장 무거운 세트 ${trimNum(wNow)}${u}×${r}${rir != null ? ` (RIR ${rir})` : ''} — 한 단계 올려 ${lo}회부터. 나머지 세트는 지난번 그대로.` };
+  return { kind: 'reps', w: wNow, r: Math.min(hi, r + 1), top: true, why: `가장 무거운 세트 ${trimNum(wNow)}${u}×${r} → ${Math.min(hi, r + 1)}회를 노려보세요. 나머지 세트는 지난번 그대로.` };
 }
 function progressionCore(e, prev, u) {
   if (!prev) return null;

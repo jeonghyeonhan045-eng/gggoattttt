@@ -45,7 +45,7 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.20.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.20.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
@@ -68,18 +68,25 @@ async function autoBackup(force) {
   const A = DB.settings.autoBk || {};
   if (!force && A.at && Date.now() - A.at < 6.5 * 864e5) return false;
   if (!Object.keys(DB.days || {}).length) return false;
+  let dir = '오운완', name = '';
   try {
     try { const ps = await P.Filesystem.checkPermissions(); if (ps && ps.publicStorage && ps.publicStorage !== 'granted' && force) await P.Filesystem.requestPermissions(); } catch (e) {} // Android 8–10 only
     let eye = {}; try { eye = await eyeAll(); } catch (e) {}
     const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), auto: true, db: DB, photos: PHOTOS, eye });
-    const dir = '오운완', name = `ounwan-auto-${today()}.json`;
+    const hm = (d => `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`)(new Date());
+    name = `ounwan-auto-${today()}-${hm}.json`; // time in the name: a second run the same day never overwrites the first
     await P.Filesystem.writeFile({ path: `${dir}/${name}`, data, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
-    try { const L = ((await P.Filesystem.readdir({ path: dir, directory: 'DOCUMENTS' })).files || []).map(f => f.name || f).filter(n => /^ounwan-auto-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+    // read it back and parse it before trusting it (and before any old copy is deleted)
+    const back = await P.Filesystem.readFile({ path: `${dir}/${name}`, directory: 'DOCUMENTS', encoding: 'utf8' });
+    const txt = typeof back.data === 'string' ? back.data : ''; if (txt.length !== data.length) throw new Error('backup size mismatch');
+    const chk = JSON.parse(txt); if (!chk || !chk.db || !chk.db.days) throw new Error('backup unreadable');
+    try { const L = ((await P.Filesystem.readdir({ path: dir, directory: 'DOCUMENTS' })).files || []).map(f => f.name || f).filter(n => /^ounwan-auto-\d{4}-\d{2}-\d{2}(-\d{4,6})?\.json$/.test(n)).sort();
       for (const n of L.slice(0, Math.max(0, L.length - 4))) await P.Filesystem.deleteFile({ path: `${dir}/${n}`, directory: 'DOCUMENTS' }).catch(() => {}); } catch (e) {}
     DB.settings.autoBk = { at: Date.now(), name, mb: Math.round(data.length / 1e5) / 10 }; DB.settings.lastBackup = today(); save();
     if (force) toast(`백업 저장됨 · 내 파일 → Documents → 오운완 · ${name}`);
     return true;
   } catch (e) {
+    if (name) await P.Filesystem.deleteFile({ path: `${dir}/${name}`, directory: 'DOCUMENTS' }).catch(() => {}); // don't leave a broken copy behind
     DB.settings.autoBk = Object.assign({}, A, { err: String(e && e.message || e).slice(0, 80), errAt: Date.now() }); save();
     if (force) toast('자동 백업을 못 했어요 — 백업 내보내기로 직접 저장해 주세요');
     return false;
