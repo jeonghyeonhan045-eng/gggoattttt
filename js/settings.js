@@ -38,18 +38,53 @@ function openSettings(focus) {
     <section class="card">${watchSettingsHtml()}</section>
     <div class="sec-h"><h2 style="font-size: 15px">데이터</h2></div>
     <div class="grid2"><button class="btn" data-act="export">백업 내보내기</button><button class="btn" data-act="import">백업 가져오기</button></div>${lsGet('ironlog_v2_before_import') ? `<button class="linkbtn small" style="margin-top:6px" data-act="import-undo">가져오기 전으로 되돌리기 (${shortDate(new Date(+lsGet('ironlog_v2_before_import_at') || Date.now()).toISOString().slice(0, 10))} 가져오기)</button>` : ''}
+    ${isNative ? (() => { const A = DB.settings.autoBk || {}; return `<div class="infobox" style="margin-top:10px"><div class="k">자동 백업 · 일주일에 한 번</div>${A.at ? `마지막 ${new Date(A.at).getMonth() + 1}/${new Date(A.at).getDate()} · ${esc(A.name || '')}` : '아직 없어요'}${A.err && (!A.at || A.errAt > A.at) ? `<div class="small" style="color:var(--bad)">마지막 시도 실패 — 백업 내보내기로 직접 저장해 주세요</div>` : ''}<div class="small muted">내 파일 → Documents → 오운완 폴더에 최근 4개를 남겨요. 앱을 지워도 남아요. 복원: 백업 가져오기에서 그 파일 선택.</div><button class="btn sm" style="margin-top:8px" data-act="auto-bk">지금 저장</button></div>`; })() : ''}
     <div class="note">기록은 이 기기에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 꼭 저장하세요. 인바디 사진도 백업에 포함돼요.</div>
     <button class="btn block danger ghost" style="margin-top:14px" data-act="reset">모든 데이터 초기화</button>
     <details class="more" style="margin-top:14px"><summary>추천 근거 (연구 ${REFS.length}편)</summary>
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.19.3 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.20.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
+/* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
+const NOTES = [
+  { v: '7.20', items: [
+    '자동 백업: 일주일에 한 번 내 파일 → Documents → 오운완 폴더에 저장돼요(최근 4개). 앱을 지워도 남아요.',
+    '2주 넘게 안 한 운동은 바로 무게를 올리지 않고, 지난 무게로 다시 확인하자고 해요.',
+    '탑세트 1개 + 가벼운 세트 구성도 다음 목표가 나와요(탑세트만 올리고 나머지는 그대로).',
+    '세트 표: + 다른 운동 같이하기(슈퍼·자이언트 세트), + 웜업(W) 줄 — 웜업은 세트 수·볼륨에서 빠져요.',
+    '삼성 헬스: 걸음·활동 칼로리·러닝이 달력과 오늘 활동에 들어와요. 안 들어오면 설정 → 연결 상태 확인.',
+  ] },
+];
 const markBackup = () => { DB.settings.lastBackup = today(); save(); };
+/* a copy of everything, once a week, in the phone's Documents/오운완 folder (Android app). Survives deleting the app;
+   bring it back with 백업 가져오기 → 내 파일 → Documents → 오운완. Keeps the newest 4. */
+async function autoBackup(force) {
+  if (!isNative || !P.Filesystem) return false;
+  const A = DB.settings.autoBk || {};
+  if (!force && A.at && Date.now() - A.at < 6.5 * 864e5) return false;
+  if (!Object.keys(DB.days || {}).length) return false;
+  try {
+    try { const ps = await P.Filesystem.checkPermissions(); if (ps && ps.publicStorage && ps.publicStorage !== 'granted' && force) await P.Filesystem.requestPermissions(); } catch (e) {} // Android 8–10 only
+    let eye = {}; try { eye = await eyeAll(); } catch (e) {}
+    const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), auto: true, db: DB, photos: PHOTOS, eye });
+    const dir = '오운완', name = `ounwan-auto-${today()}.json`;
+    await P.Filesystem.writeFile({ path: `${dir}/${name}`, data, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+    try { const L = ((await P.Filesystem.readdir({ path: dir, directory: 'DOCUMENTS' })).files || []).map(f => f.name || f).filter(n => /^ounwan-auto-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+      for (const n of L.slice(0, Math.max(0, L.length - 4))) await P.Filesystem.deleteFile({ path: `${dir}/${n}`, directory: 'DOCUMENTS' }).catch(() => {}); } catch (e) {}
+    DB.settings.autoBk = { at: Date.now(), name, mb: Math.round(data.length / 1e5) / 10 }; DB.settings.lastBackup = today(); save();
+    if (force) toast(`백업 저장됨 · 내 파일 → Documents → 오운완 · ${name}`);
+    return true;
+  } catch (e) {
+    DB.settings.autoBk = Object.assign({}, A, { err: String(e && e.message || e).slice(0, 80), errAt: Date.now() }); save();
+    if (force) toast('자동 백업을 못 했어요 — 백업 내보내기로 직접 저장해 주세요');
+    return false;
+  }
+}
 async function exportData() {
   let eye = {}; try { eye = await eyeAll(); } catch (e) {}
   const data = JSON.stringify({ app: 'ironlog', exported: new Date().toISOString(), db: DB, photos: PHOTOS, eye });

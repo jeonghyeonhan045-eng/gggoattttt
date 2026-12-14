@@ -4,14 +4,35 @@ on:
     branches: [main]
     paths: ['js/**', 'data.js', 'anatomy.js', 'styles.css', 'index.html', 'native/**', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      stable:
+        description: '친구들 앱에 업데이트로 내보내기(안정 버전)'
+        type: boolean
+        default: true
 permissions:
   contents: write
 concurrency:
   group: apk
   cancel-in-progress: true
 jobs:
-  build:
+  # nothing reaches anyone's phone unless the data-safety and recommendation tests pass
+  test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/test_storage.py
+      - run: python tests/test_logic.py
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      # only a commit marked [stable] (or a manual run) becomes the version friends' apps update to;
+      # every other push is a test build (pre-release) the in-app updater and the download link ignore
+      STABLE: ${{ contains(github.event.head_commit.message, '[stable]') || (github.event_name == 'workflow_dispatch' && inputs.stable) }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,7 +71,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          name: 오운완 ${{ env.VER }} (안드로이드 + 워치)
+          name: 오운완 ${{ env.VER }} (안드로이드 + 워치)${{ env.STABLE != 'true' && ' · 테스트 빌드' || '' }}
+          prerelease: ${{ env.STABLE != 'true' }}
           body: |
             **폰 앱 받기 → 아래 Assets에서 ounwan.apk 누르기**
 
@@ -59,7 +81,7 @@ jobs:
           files: |
             ounwan.apk
             ounwan-watch.apk
-          make_latest: true
+          make_latest: ${{ env.STABLE == 'true' && 'true' || 'false' }}
       - name: Keep the build log when it fails
         if: failure()
         run: |

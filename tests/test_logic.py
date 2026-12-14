@@ -116,6 +116,11 @@ def main():
         sw = pg.evaluate("""()=>{ closeSheet(); const e=eqById('fw-pushup'), k=addDays(today(),-2); day(k).sets=[0,1,2].map(j=>({id:'p'+j,eq:e.id,name:e.name,m:e.m,type:typeOfEq(e),w:0,kg:0,u:'kg',r:20,date:k,t:Date.parse(k)+j*1e5}));
           day(today()).plan={from:today(),eqs:[e.id],tg:{},label:'t'}; save(); bump(); openFocus(); const b=document.querySelector('[data-act=fx-next-var]'); if(!b) return null; ACT['fx-next-var'](b); return [fxList()[state.fx.i], state.fx.r] }""")
         check('variation swap: one tap to the harder move', sw is not None and sw[0] == 'bw-declinepush' and sw[1] > 0, sw)
+        gp = pg.evaluate("""()=>{ state.date=today(); const e=eqById('fw-bench'), mk=(d,L)=>({date:d,sets:L.map(([w,r])=>({eq:e.id,w,kg:w,u:'kg',r}))});
+          const a=progressionHint(e,mk(addDays(today(),-3),[[60,12],[60,12],[60,12]]),'kg'), b=progressionHint(e,mk(addDays(today(),-20),[[60,12],[60,12],[60,12]]),'kg'),
+            c=progressionHint(e,mk(addDays(today(),-3),[[100,5],[80,8],[80,8]]),'kg'); return [a&&a.kind, b&&[b.kind,b.w], c&&[c.kind,c.w,c.r]] }""")
+        check('progression: back after 2+ weeks holds the weight', gp[0] == 'up' and gp[1] == ['hold', 60], gp)
+        check('progression: top set + back-offs still gets a target', gp[2] is not None and gp[2][1] >= 100 and gp[2][2] >= 5, gp)
         check('new checks: no script errors', not errs, errs)
         pg.close()
         b.close()

@@ -230,7 +230,7 @@ function finishHtml(k) {
     ${k === today() ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">다음 운동</h2></div>${recCardHtml(k)}` : ''}
     ${(() => { const days = Object.keys(DB.days).filter(trainedDay).length, lb = DB.settings.lastBackup, since = lb ? daysBetween(lb, today()) : null;
       const ios = iosBrowser(), due = ios ? days >= 3 && (since == null || since >= 7) : days >= 12 && (since == null || since >= 30);
-      return !isNative && due ? `<div class="infobox" style="margin-top:12px"><div class="k">백업</div>기록이 ${days}일치 쌓였어요${lb ? ` (마지막 백업 ${since}일 전)` : ''}. ${ios ? 'Safari에서 쓰고 있어서 7일 동안 안 열면 기록이 지워질 수 있어요. 홈 화면에 추가해서 쓰고, 백업 코드도 저장해 두세요.' : '기록은 이 브라우저에만 있어서 폰을 바꾸거나 인터넷 기록을 지우면 사라질 수 있어요.'}<button class="btn sm block" style="margin-top:8px" data-act="export">백업 코드 저장하기</button></div>` : ''; })()}
+      return due ? `<div class="infobox" style="margin-top:12px"><div class="k">백업</div>기록이 ${days}일치 쌓였어요${lb ? ` (마지막 백업 ${since}일 전)` : ''}. ${ios ? 'Safari에서 쓰고 있어서 7일 동안 안 열면 기록이 지워질 수 있어요. 홈 화면에 추가해서 쓰고, 백업 코드도 저장해 두세요.' : '기록은 이 브라우저에만 있어서 폰을 바꾸거나 인터넷 기록을 지우면 사라질 수 있어요.'}<button class="btn sm block" style="margin-top:8px" data-act="export">백업 코드 저장하기</button></div>` : ''; })()}
     ${k === state.date && d.fin ? `<div class="grid2" style="margin-top:14px"><button class="btn" data-act="day-resume">이어서 하기</button><button class="btn primary" data-act="sheet-close">완료</button></div>` : `<button class="btn primary block" style="margin-top:14px" data-act="sheet-close">닫기</button>`}`;
 }
 /* the body heat map drawn straight onto a canvas (same shapes as the on-screen map) */
@@ -462,7 +462,7 @@ function fxPrefill() {
   const { prev } = fxTarget(id), last = todays[todays.length - 1], plan = dayRO(state.date).plan, dlx = plan && plan.dl && plan.dl[id];
   const gl = goalOf(state.date, id);
   const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
-  const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? prev.sets[0] : null);
+  const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? prev.sets.filter(x => !isCardioSet(x)).reduce((a, x) => setKg(x) > setKg(a) ? x : a, prev.sets[0]) : null);
   const tgR = plan && plan.tg && plan.tg[id] ? +((String(plan.tg[id]).match(/[×x]\s*(\d+)/) || [])[1] || 0) : 0;
   F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : isBarbell(e) ? (u === 'lb' ? 45 : 20) : 0; F.r = src ? +src.r || tgR || 10 : tgR || 10; F.sg = sg;
 }
@@ -1203,14 +1203,32 @@ function goalCountTxt(k) {
   const ids = Object.keys(g).filter(id => p.eqs.includes(id)); if (!ids.length) return '';
   return `목표 ${ids.filter(id => goalMet(k, id)).length}/${ids.length} 달성`;
 }
+/* back after 2+ weeks on this lift: no increase; redo the last weight and see how it goes (no automatic cut —
+   strength mostly holds over a few weeks). Applied on top of whatever the rules below suggest. */
 function progressionHint(e, prev, u) {
+  const h = progressionCore(e, prev, u); if (!h || !prev || !prev.date) return h;
+  const gap = Math.round((fromKey(state.date || today()) - fromKey(prev.date)) / 864e5);
+  if (gap < 14 || !(h.kind === 'up' || h.kind === 'reps')) return h;
+  const ss = prev.sets.filter(x => !isCardioSet(x)), top = ss.reduce((a, x) => setKg(x) > setKg(a) ? x : a, ss[0]);
+  const w = h.kind === 'up' && !isAssist(e) ? r1(h.w - eqStepOf(e, u)) : h.w;
+  return { kind: 'hold', w, r: +top.r || h.r, gap, why: `${gap}일 만이에요. 지난번 무게로 ${+top.r || h.r}회를 다시 확인하고, 잘 되면 다음번에 올려요 (첫 세트는 2~3회 남기고 감 잡기).` };
+}
+/* one heavy top set and lighter back-off sets: progress the top set, leave the back-offs as they were */
+function topSetHint(e, prev, u, ss, top) {
+  if (!top || ss.length < 2 || !(+top.r > 0)) return null;
+  const rr = repRange(e, [+top.r]); if (!rr) return null; const [lo, hi] = rr;
+  const wNow = r1(fromKg(setKg(top), u)), step = eqStepOf(e, u), r = +top.r;
+  if (r >= hi && !isAssist(e)) return { kind: 'up', w: r1(wNow + step), r: lo, top: true, why: `탑세트 ${trimNum(wNow)}${u}×${r} — 한 단계 올려 ${lo}회부터. 백오프 세트는 지난번 그대로.` };
+  return { kind: 'reps', w: wNow, r: Math.min(hi, r + 1), top: true, why: `탑세트 ${trimNum(wNow)}${u}×${r} → ${Math.min(hi, r + 1)}회를 노려보세요. 백오프 세트는 지난번 그대로.` };
+}
+function progressionCore(e, prev, u) {
   if (!prev) return null;
   { const bw = prev.sets.filter(x => !isCardioSet(x) && !(setKg(x) > 0) && +x.r > 0); if (bw.length >= 2 && bw.length === prev.sets.filter(x => !isCardioSet(x)).length) return bwHint(e, bw); }
   const ss = prev.sets.filter(x => !isCardioSet(x) && setKg(x) > 0);
   if (ss.length < 2) return null;
   const topKg = Math.max(...ss.map(setKg));
   const work = ss.filter(x => Math.abs(setKg(x) - topKg) < 0.01);
-  if (work.length < 2) return null;
+  if (work.length < 2) return topSetHint(e, prev, u, ss, work[0]);
   const reps = work.map(x => +x.r), minR = Math.min(...reps), maxR = Math.max(...reps);
   const rirs = work.filter(x => x.rir != null).map(x => +x.rir);
   const rir = rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null;
