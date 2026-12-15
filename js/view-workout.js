@@ -1526,12 +1526,16 @@ const KO_NUM = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱',
 const EN_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 // recorded voices: ElevenLabs voice-library voices (credited in settings); the phone's speech voice is the fallback
 const TC_VOICES = [
-  { id: 'mko', l: '남자 코치', pack: 'mko', lang: 'ko-KR', rate: 1.0, pitch: 0.8, go: '가자', goal: '목표 달성!', more: '하나 더!', n: i => KO_NUM[i] || String(i) },
-  { id: 'fko', l: '여자 코치', pack: 'fko', lang: 'ko-KR', rate: 1.0, pitch: 1.1, go: '시작', goal: '목표 달성!', more: '좋아요, 더 가요', n: i => KO_NUM[i] || String(i) },
-  { id: 'en', l: '남자 코치 (영어)', pack: 'en', lang: 'en-US', rate: 0.95, pitch: 0.6, go: "Let's go!", goal: "That's the target! Keep pushing!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
-  { id: 'fen', l: '여자 코치 (영어)', pack: 'fen', lang: 'en-US', rate: 1.0, pitch: 1.1, go: "Let's go", goal: "That's the target!", more: 'One more', n: i => EN_NUM[i] || String(i) },
+  { id: 'sko', l: 'Sekou · 한국어', pack: 'sko', lang: 'ko-KR', rate: 1.0, pitch: 0.7, go: '가자!', goal: '목표! 아직 안 끝났다!', more: '하나 더!', n: i => KO_NUM[i] || String(i) },
+  { id: 'sen', l: 'Sekou · 영어', pack: 'sen', lang: 'en-US', rate: 0.95, pitch: 0.6, go: "Let's go!", goal: "That's the target!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
+  { id: 'mko', l: 'Frank · 한국어', pack: 'mko', lang: 'ko-KR', rate: 1.0, pitch: 0.8, go: '가자', goal: '목표 달성!', more: '하나 더!', n: i => KO_NUM[i] || String(i) },
+  { id: 'en', l: 'Frank · 영어', pack: 'en', lang: 'en-US', rate: 0.95, pitch: 0.6, go: "Let's go!", goal: "That's the target! Keep pushing!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
+  { id: 'fko', l: 'Christina · 한국어', pack: 'fko', lang: 'ko-KR', rate: 1.0, pitch: 1.1, go: '시작', goal: '목표 달성!', more: '좋아요, 더 가요', n: i => KO_NUM[i] || String(i) },
+  { id: 'fen', l: 'Christina · 영어', pack: 'fen', lang: 'en-US', rate: 1.0, pitch: 1.1, go: "Let's go", goal: "That's the target!", more: 'One more', n: i => EN_NUM[i] || String(i) },
+  { id: 'jko', l: 'Jessica · 한국어', pack: 'jko', lang: 'ko-KR', rate: 1.0, pitch: 1.15, go: '시작!', goal: '목표 달성!', more: '좋아요, 더 가요!', n: i => KO_NUM[i] || String(i) },
+  { id: 'jen', l: 'Jessica · 영어', pack: 'jen', lang: 'en-US', rate: 1.0, pitch: 1.15, go: "Let's go!", goal: "That's the target!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
   { id: 'coach', l: '폰 기본 음성', lang: 'ko-KR', rate: 1.0, pitch: 1.0, go: '시작', goal: '목표 달성', more: '좋아요, 더 가요', n: i => KO_NUM[i] || String(i) },
-  { id: 'beep', l: '삑 소리만', beep: true },
+  { id: 'beep', l: '삑 소리만 (메트로놈)', beep: true },
 ];
 const tcVoice = () => TC_VOICES.find(v => v.id === DB.settings.tcVoice) || TC_VOICES[0];
 const tcTempo = id => (DB.eqTempo || {})[id] || [2, 0, 1];

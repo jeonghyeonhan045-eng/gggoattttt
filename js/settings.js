@@ -47,15 +47,15 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
-  { v: '7.25', items: [
-    '페이스메이커 목소리를 실제 녹음 목소리로 바꿨어요: 남자 코치 · 여자 코치 (한국어/영어). 운동 탭 목소리 카드에서 골라요.',
+  { v: '7.25.1', items: [
+    '페이스메이커 목소리를 실제 녹음 목소리로 바꿨어요: Sekou · Frank · Christina · Jessica (각각 한국어/영어). 운동 탭 목소리 카드에서 골라요.',
   ] },
   { v: '7.24', items: [
     '업데이트 버튼을 누르면 그 순간 가장 최신 버전을 받아요 (중간 버전을 거치지 않아요).',
