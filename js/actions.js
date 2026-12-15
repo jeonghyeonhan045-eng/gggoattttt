@@ -571,7 +571,9 @@ const ACT = {
     if (!list.length) { toast('이 앱에 없는 기구라서 못 불러왔어요'); return; }
     if (el.dataset.save) { DB.routines.unshift({ id: uid(), name: String(R.data.n || '받은 루틴').slice(0, 20), list }); save(); toast('내 루틴에 저장했어요'); }
     save(); bump(); closeSheet(); if (el.dataset.start) startPlan(list, String(R.data.n || '받은 루틴').slice(0, 20), null); render(); },
-  'tc-start': () => tcStart(0),
+  'tc-start': () => { if (state.tcTry) { clearTimeout(state.tcTry); state.tcTry = null; } tcStart(0); },
+  'tc-preview': () => tcPreview(),
+  'tc-voice-go': () => { if (state.tcTry) { clearTimeout(state.tcTry); state.tcTry = null; } closeSheet(); state.tab = 'workout'; state.voicePresets = true; render(); setTimeout(() => { const c = $('#voice-card'); if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60); },
   'side-tog': () => { const S = state.sheet; if (!S) return; DB.eqSide = DB.eqSide || {}; if (DB.eqSide[S.eq]) delete DB.eqSide[S.eq]; else DB.eqSide[S.eq] = true; save(); refreshSetSheet(); toast(sideOn(S.eq) ? '왼쪽·오른쪽 횟수를 따로 적어요 — 목표는 약한 쪽 기준' : '좌우 따로 끔'); },
   'voice-presets': () => { state.voicePresets = !state.voicePresets; render(); },
   'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)} ${v.goal}`); },

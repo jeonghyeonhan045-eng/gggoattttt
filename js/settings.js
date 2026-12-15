@@ -47,14 +47,15 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.23.2 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.23.3 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
-  { v: '7.23.2', items: [
+  { v: '7.23.3', items: [
+    '세트 화면 페이스메이커에 "템포 듣기" — 시작 전에 2회만 미리 들어봐요. 목소리는 운동 탭 카드에서 바꿔요.',
     '템포를 0.5초 단위로 맞출 수 있어요. 풀업처럼 올라가는 게 먼저인 운동도 맞게 "가기·멈춤·돌아오기"로 바꿨어요.',
     '좌우 따로: 세트 표 kg/lb 옆 "좌우 따로"를 켜면 왼쪽·오른쪽 횟수를 따로 적어요. 다음 목표는 약한 쪽 기준이에요.',
     '페이스메이커도 좌우 따로면 왼쪽을 다 센 뒤 "오른쪽"으로 넘어가서 다시 세요.',

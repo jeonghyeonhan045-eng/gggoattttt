@@ -375,7 +375,7 @@ function viewWorkout() {
       <div class="row" style="gap:6px"><button class="btn sm" data-act="timer-presets">바꾸기</button><button class="btn primary sm" data-act="timer-start" data-s="${S.rest}">시작</button></div></div>
     ${state.timerPresets ? `<div class="presets">${[45, 60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${s === S.rest ? 'on' : ''}" data-act="rest-default" data-s="${s}">${fmtSec(s)}</button>`).join('')}</div>` : ''}
   </section>`;
-  { const v = tcVoice(); h += `<section class="card timercard slim"><div class="row between"><div><div class="small muted">페이스메이커 (숫자 세기) 목소리</div><div class="tlabel" style="font-size:20px">${esc(v.l)}</div></div>
+  { const v = tcVoice(); h += `<section class="card timercard slim" id="voice-card"><div class="row between"><div><div class="small muted">페이스메이커 (숫자 세기) 목소리</div><div class="tlabel" style="font-size:20px">${esc(v.l)}</div></div>
       <div class="row" style="gap:6px"><button class="btn sm" data-act="voice-presets">바꾸기</button><button class="btn sm" data-act="voice-try">듣기</button></div></div>
     ${state.voicePresets ? `<div class="presets">${TC_VOICES.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div>` : ''}</section>`; }
 
@@ -1573,6 +1573,14 @@ function tcTick() {
   if (T.phase === 'down') tcBeep(440, 90, 0.12); else if (T.phase === 'up') tcBeep(620, 90, 0.12);
   T.until = Date.now() + dur * 1000; tcRender(); T.h = setTimeout(tcTick, dur * 1000);
 }
+function tcPreview() {
+  clearTimeout(state.tcTry); if (state.tcTry) { state.tcTry = null; tcRender(); return; }
+  const S = state.sheet; if (!S) return; const [d, h, u] = tcTempo(S.eq), v = tcVoice();
+  try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
+  const steps = []; for (let n = 1; n <= 2; n++) { if (d) steps.push([d, () => tcBeep(440, 90, 0.14)]); if (h) steps.push([h, () => {}]); steps.push([u, () => tcBeep(620, 90, 0.14)]); steps.push([0, () => { tcSay(v.n(n)); if (v.beep) tcBeep(880, 120, 0.25); }]); }
+  let k = 0; const go = () => { if (k >= steps.length) { state.tcTry = null; tcRender(); return; } const [sec, f] = steps[k++]; f(); state.tcTry = setTimeout(go, sec * 1000); };
+  state.tcTry = 1; tcRender(); go();
+}
 function tcStop(record) {
   const T = state.tc; if (!T) return;
   if (record && T.side === 'L') { clearTimeout(T.h); T.cL = T.count; T.side = 'R'; T.count = 0; T.phase = 'prep'; T.left = 3; T.paused = false; tcRender(); tcTick(); return; } // left done → right side
@@ -1594,7 +1602,7 @@ function tcCardHtml(e) {
   const sub = `1회당 ${per}초 · 가기 ${tp[0]}초${tp[1] ? ` · 멈춤 ${tp[1]}초` : ''} · 돌아오기 ${tp[2]}초`;
   const presets = `<div class="tc-pre">${TC_PRESETS.map(([l, t]) => `<button class="${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l}</button>`).join('')}<button class="${state.tcEdit ? 'on' : ''}" data-act="tc-edit">직접</button></div>`;
   const steps = state.tcEdit ? `<div class="tc-steps">${['가기', '멈춤', '돌아오기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
-  const voice = `<div class="tc-voice"><span>목소리</span><div>${TC_VOICES.map(x => `<button class="${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div></div>`;
+  const voice = `<div class="tc-foot"><button class="tc-try ${state.tcTry ? 'on' : ''}" data-act="tc-preview">${state.tcTry ? '■ 그만 듣기' : '▶ 템포 듣기'}</button><button class="linkbtn" data-act="tc-voice-go">목소리 ${esc(v.l)} · 바꾸기</button></div>`;
   const rr = timerRemain(), rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
   if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
