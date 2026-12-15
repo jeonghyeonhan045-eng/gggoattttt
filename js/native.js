@@ -8,7 +8,7 @@ const isNative = !!(Cap && typeof Cap.isNativePlatform === 'function' && Cap.isN
 const P = {};
 // No bundler: create plugin proxies explicitly (capacitor.js provides registerPlugin)
 if (isNative && typeof Cap.registerPlugin === 'function') {
-  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics', 'Health', 'WearBridge']) {
+  for (const n of ['App', 'LocalNotifications', 'Filesystem', 'Share', 'Haptics', 'Health', 'WearBridge', 'TextToSpeech']) {
     try { if (!Cap.isPluginAvailable || Cap.isPluginAvailable(n)) P[n] = Cap.registerPlugin(n); } catch (e) {}
   }
 }

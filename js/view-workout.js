@@ -1194,8 +1194,9 @@ function setSheetHtml(e) {
         <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 횟수">
         <button class="ck" data-act="row-check" data-i="${j}" aria-label="${i + 1}세트 완료">✓</button></div>`; }).join('')}
     </div>
-    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${S.rows.length ? '<button class="btn sm primary" data-act="tc-start">▶ 템포로 하기</button>' : ''}<button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
+    ${S.rows.length ? tempoBarHtml(e) : ''}
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
     ${musclePeekHtml(e.name, type, e.m, false, gripOf(e))}</div>
@@ -1514,4 +1515,95 @@ function openCustomEq(id) {
       <div id="ce-musc">${musclePeekHtml(name, ex ? ex.type : auto, m, false, null, ex && ex.reg) || '<div class="small muted">이름을 넣으면 어느 부위를 쓰는지 그림으로 보여드려요.</div>'}</div></div>
     <button class="btn primary block" style="margin-top:14px;padding:13px" data-act="ce-save">${ex ? '저장' : '추가하기'}</button>
     ${ex ? `<button class="btn block danger ghost" style="margin-top:8px" data-act="ce-del" data-id="${esc(ex.id)}">이 기구 삭제 (기록은 유지)</button>` : ''}`, state.sheet);
+}
+
+/* ===== tempo counter (페이스메이커): counts the reps out loud at a set tempo, up to the target and past it.
+   It can't see the bar — it's a metronome you lift to. Tap anywhere to stop; the count you reached is recorded. ===== */
+const TC_PRESETS = [['보통', [2, 0, 1]], ['느리게', [3, 1, 1]], ['빠르게', [1, 0, 1]], ['네거티브', [4, 0, 1]]];
+const KO_NUM = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열하나', '열둘', '열셋', '열넷', '열다섯', '열여섯', '열일곱', '열여덟', '열아홉', '스물'];
+const EN_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+// voices are original characters made from the phone's own speech voice (speed, pitch and words) — not anyone's real voice
+const TC_VOICES = [
+  { id: 'coach', l: '기본 코치', lang: 'ko-KR', rate: 1.0, pitch: 1.0, go: '시작', goal: '목표 달성', more: '좋아요, 더 가요', n: i => KO_NUM[i] || String(i) },
+  { id: 'hype', l: '헬창 형님', lang: 'ko-KR', rate: 1.15, pitch: 0.7, go: '가자!', goal: '목표! 아직 안 끝났다!', more: '하나 더!', n: i => (KO_NUM[i] || String(i)) + '!' },
+  { id: 'drill', l: '조교', lang: 'ko-KR', rate: 1.3, pitch: 0.85, go: '실시!', goal: '목표 완료! 버텨!', more: '포기하지 마!', n: i => (KO_NUM[i] || String(i)) + '!' },
+  { id: 'calm', l: '차분한 코치', lang: 'ko-KR', rate: 0.85, pitch: 1.25, go: '천천히 시작할게요', goal: '잘했어요', more: '호흡 유지', n: i => KO_NUM[i] || String(i) },
+  { id: 'en', l: '보디빌더 (영어)', lang: 'en-US', rate: 0.95, pitch: 0.55, go: "Let's go!", goal: "That's the target! Keep pushing!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
+  { id: 'beep', l: '삑 소리만', beep: true },
+];
+const tcVoice = () => TC_VOICES.find(v => v.id === DB.settings.tcVoice) || TC_VOICES[0];
+const tcTempo = id => (DB.eqTempo || {})[id] || [2, 0, 1];
+let tcAudio = null;
+function tcBeep(f, ms, vol) {
+  try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); const o = tcAudio.createOscillator(), g = tcAudio.createGain(), t = tcAudio.currentTime;
+    o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(vol || 0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (ms || 120) / 1000); o.connect(g); g.connect(tcAudio.destination); o.start(t); o.stop(t + (ms || 120) / 1000 + 0.02); } catch (e) {}
+}
+function tcSay(text) {
+  const v = tcVoice(); if (v.beep || !text) return;
+  if (isNative && P.TextToSpeech) { P.TextToSpeech.speak({ text, lang: v.lang, rate: v.rate, pitch: v.pitch, volume: 1, queueStrategy: 0 }).catch(() => {}); return; }
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = v.lang; u.rate = v.rate; u.pitch = v.pitch; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+}
+function tcStart(i) {
+  const S = state.sheet; if (!S || S.kind !== 'set') return; const row = S.rows[i]; if (!row) return;
+  const target = parseInt(row.r, 10) || 10;
+  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, t0: Date.now() };
+  try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { state.tcLock = l; }).catch(() => {}); } catch (e) {}
+  tcRender(); tcTick();
+}
+// one step = one second of prep, or one phase of a rep (down / hold / up)
+function tcTick() {
+  const T = state.tc; if (!T || T.paused) return; clearTimeout(T.h);
+  const [d, h, u] = tcTempo(T.eq), v = tcVoice();
+  if (T.phase === 'prep') {
+    if (T.left > 0) { tcBeep(660, 90, 0.18); T.left--; tcRender(); T.h = setTimeout(tcTick, 1000); return; }
+    tcSay(v.go); T.phase = d ? 'down' : h ? 'hold' : 'up';
+  } else if (T.phase === 'down') T.phase = h ? 'hold' : 'up';
+  else if (T.phase === 'hold') T.phase = 'up';
+  else if (T.phase === 'up') {
+    T.count++;
+    if (T.count === T.target) { tcSay(v.goal); tcBeep(990, 380, 0.3); haptic(400); }
+    else if (T.count > T.target) { tcSay(v.beep ? '' : `${v.n(T.count)}`); tcBeep(880, 140, 0.25); }
+    else { tcSay(v.n(T.count)); if (v.beep) tcBeep(880, 120, 0.25); else haptic(40); }
+    T.phase = d ? 'down' : h ? 'hold' : 'up';
+  }
+  const dur = { down: d, hold: h, up: u }[T.phase] || 1;
+  if (T.phase === 'down') tcBeep(440, 90, 0.12); else if (T.phase === 'up') tcBeep(620, 90, 0.12);
+  T.until = Date.now() + dur * 1000; tcRender(); T.h = setTimeout(tcTick, dur * 1000);
+}
+function tcStop(record) {
+  const T = state.tc; if (!T) return; clearTimeout(T.h); state.tc = null;
+  try { if (state.tcLock) state.tcLock.release(); } catch (e) {} state.tcLock = null;
+  try { if (P.TextToSpeech) P.TextToSpeech.stop().catch(() => {}); else speechSynthesis.cancel(); } catch (e) {}
+  const el = document.getElementById('tempo'); if (el) el.remove();
+  const S = state.sheet;
+  if (record && T.count > 0 && S && S.kind === 'set' && S.eq === T.eq && S.rows[T.i]) {
+    S.rows[T.i].r = T.count; const [d, h, u] = tcTempo(T.eq);
+    state.tcLast = { eq: T.eq, tut: Math.round(T.count * (d + h + u)) };
+    state.lastSetAt = 0; ACT['row-check']({ dataset: { i: String(T.i), zok: '1' } });
+    toast(`${T.count}회 기록 · ${T.count >= T.target ? '목표 달성' : `목표 ${T.target}회`} · 긴장 시간 ${state.tcLast.tut}초`);
+  } else refreshSetSheet();
+}
+function tcRender() {
+  const T = state.tc; if (!T) return; let el = document.getElementById('tempo');
+  if (!el) { el = document.createElement('div'); el.id = 'tempo'; el.className = 'tempo'; document.body.appendChild(el);
+    el.addEventListener('click', ev => { if (ev.target.closest('button')) return; tcStop(true); }); }
+  const tp = tcTempo(T.eq), v = tcVoice(), e = eqOrRecord(T.eq) || {}, over = T.count >= T.target;
+  const ph = T.phase === 'prep' ? '준비' : T.paused ? '멈춤' : { down: '내려요', hold: '멈춰요', up: '올려요' }[T.phase];
+  el.className = `tempo ${over ? 'over' : ''} ${T.phase}`;
+  el.innerHTML = `<div class="tc-top"><b>${esc(e.name || '')}</b><span>${tp.join('-')} 템포 · ${esc(v.l)}</span><button class="tc-x" data-tc="cancel" aria-label="기록 안 하고 닫기">×</button></div>
+    <div class="tc-mid"><div class="tc-ph">${ph}</div><div class="tc-n num">${T.phase === 'prep' ? T.left || '시작' : T.count}</div><div class="tc-goal">${T.phase === 'prep' ? `목표 ${T.target}회` : over ? `목표 ${T.target}회 달성 · 더 하면 계속 세어요` : `목표 ${T.target}회`}</div></div>
+    <div class="tc-bot"><div class="tc-adj"><button data-tc="minus">−1</button><button data-tc="pause">${T.paused ? '계속' : '일시정지'}</button><button data-tc="plus">+1</button></div>
+    <div class="tc-hint">화면 아무 데나 누르면 끝 · ${T.count}회로 기록</div></div>`;
+  el.querySelectorAll('[data-tc]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const k = b.dataset.tc, X = state.tc; if (!X) return;
+    if (k === 'cancel') tcStop(false); else if (k === 'minus') { X.count = Math.max(0, X.count - 1); tcRender(); } else if (k === 'plus') { X.count++; tcRender(); }
+    else if (k === 'pause') { X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else tcRender(); } });
+}
+function tempoBarHtml(e) {
+  const tp = tcTempo(e.id), v = tcVoice();
+  return `<details class="tc-set"><summary>템포 ${tp.join('-')} · ${esc(v.l)}</summary>
+    <div class="chips" style="margin-top:8px">${TC_PRESETS.map(([l, t]) => `<button class="chip ${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l} ${t.join('-')}</button>`).join('')}</div>
+    <div class="tc-steps">${['내리기', '멈춤', '올리기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>
+    <div class="chips" style="margin-top:8px">${TC_VOICES.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div>
+    <div class="small muted" style="margin-top:6px">숫자는 폰이 세는 박자예요 — 실제 동작을 보진 못해요. 박자에 맞춰 하고, 끝나면 화면을 누르면 그 횟수로 기록돼요.</div></details>`;
 }

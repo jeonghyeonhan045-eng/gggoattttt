@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Android wrapper for 오운완 (Capacitor). The web app lives in the repo root; native/prep.mjs copies it into www.",
   "dependencies": {
+    "@capacitor-community/text-to-speech": "8.0.2",
     "@capacitor/android": "8.3.8",
     "@capacitor/app": "8.1.2",
     "@capacitor/cli": "8.3.8",

@@ -571,6 +571,10 @@ const ACT = {
     if (!list.length) { toast('이 앱에 없는 기구라서 못 불러왔어요'); return; }
     if (el.dataset.save) { DB.routines.unshift({ id: uid(), name: String(R.data.n || '받은 루틴').slice(0, 20), list }); save(); toast('내 루틴에 저장했어요'); }
     save(); bump(); closeSheet(); if (el.dataset.start) startPlan(list, String(R.data.n || '받은 루틴').slice(0, 20), null); render(); },
+  'tc-start': () => tcStart(0),
+  'tc-tempo': el => { DB.eqTempo = DB.eqTempo || {}; DB.eqTempo[state.sheet.eq] = el.dataset.t.split(',').map(Number); save(); refreshSetSheet(true); },
+  'tc-step': el => { DB.eqTempo = DB.eqTempo || {}; const t = tcTempo(state.sheet.eq).slice(), j = +el.dataset.j; t[j] = Math.max(j === 1 ? 0 : 1, Math.min(8, t[j] + +el.dataset.d)); DB.eqTempo[state.sheet.eq] = t; save(); refreshSetSheet(true); },
+  'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); refreshSetSheet(true); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)}`); },
   'auto-bk': () => autoBackup(true).then(() => { if (state.sheet && state.sheet.kind === 'settings') openSettings(); }),
   'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
   'import': () => openSheet('백업 가져오기', '복원', `<button class="btn block" data-act="import-file">백업 파일 선택</button>
