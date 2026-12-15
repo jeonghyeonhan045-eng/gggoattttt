@@ -531,7 +531,7 @@ function gsOf(k, id) { const g = dayRO(k).gs; return g ? g.find(x => x.includes(
 function gsLeft(k, id) { const done = (dayRO(k).sets || []).filter(s => s.eq === id).length; return ((state.gsN || {})[id] || targetFor(id).n) - done; }
 function gsBarHtml(k, e) {
   const g = gsOf(k, e.id);
-  if (!g) return `<button class="gs-add" data-act="gs-add"><b>+ 다른 운동 같이하기</b><span>슈퍼세트·자이언트 세트: 쉬지 않고 번갈아</span></button>`;
+  if (!g) return `<button class="gs-add" data-act="gs-add"><b>+ 슈퍼세트 (다른 운동 같이하기)</b><span>2~3개 운동을 쉬지 않고 번갈아</span></button>`;
   const nm = id => (eqById(id) || eqOrRecord(id) || {}).name || '';
   const kind = g.length >= 3 ? '자이언트 세트' : '슈퍼세트';
   return `<div class="gs-bar"><div class="gs-h"><b>${kind}</b><span>${g.length}개 번갈아 · 마지막 뒤에만 휴식</span><button class="linkbtn" data-act="gs-off">풀기</button></div>
@@ -1087,6 +1087,11 @@ function openSetSheet(eqId, editId) {
   const u = unitFor(eqId);
   state.sheet = { kind: 'set', eq: eqId, e, u, fromPicker, rows: [] };
   buildRows(e);
+  const d0 = dayRO(state.date);
+  if (!editId && state.date === today() && !(d0.sets || []).some(x => !isCardioSet(x) && !isWalkImport(x)) && !(d0.wu || []).length && state.sheet.rows.length) {
+    const S = state.sheet, fw = parseFloat((S.rows[0] || {}).w), step = eqStepOf(e, u) || (u === 'lb' ? 5 : 2.5);
+    S.wrows = [{ w: fw > 0 ? Math.max(0, Math.round(fw * 0.5 / step) * step) : '', r: 10 }]; // day's first exercise: one warm-up set first
+  }
   openSheet(e.brand, e.name, setSheetHtml(e), state.sheet);
 }
 /* the set table: rows still to do, prefilled from last session (set by set), the plan target, or today's last set */
@@ -1150,7 +1155,7 @@ function setSheetHtml(e) {
   const prevTxt = i => { if (!prev) return '–'; const p = prev.sets[i]; return !p ? '–' : +p.w > 0 ? `${trimNum(p.u === S.u ? p.w : r1(fromKg(setKg(p), S.u)))}×${p.r}` : `${p.r}${isTimed(e) ? '초' : '회'}`; };
   const wPh = e.bw || BW_NEXT[e.id] ? '맨몸' : '0';
   const note = (DB.eqNote || {})[e.id] || '', showNote = !!note || S.noteOpen;
-  const showTc = !!(state.tc && state.tc.eq === e.id) || S.tcOpen || !!(DB.eqTempo || {})[e.id], gsOn = !!gsOf(state.date, e.id), side = sideOn(e.id);
+  const showTc = !!(state.tc && state.tc.eq === e.id) || S.tcOpen || !DB.settings.tcFold, gsOn = !!gsOf(state.date, e.id), side = sideOn(e.id);
   let top = '';
   if (sg) top += `<div class="infobox sugg ${sg.kind}"><div class="row between" style="gap:8px">
       <div><div class="k">오늘 추천</div><b class="num">${esc(sgTxt(sg, S.u, e))}</b><div class="small muted" style="margin-top:2px">${esc(sg.why)}</div></div>
@@ -1176,7 +1181,7 @@ function setSheetHtml(e) {
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>
-      ${side ? `<button class="sidetog on" data-act="side-tog" title="왼쪽·오른쪽 따로 기록">좌우 따로</button>` : ''}<div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
+      ${side ? `<button class="sidetog on" data-act="side-tog" title="왼쪽·오른쪽 따로 기록">유니래터럴 (좌우 따로)</button>` : ''}<div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
     </div>
     <div class="settable">
       <div class="st-h"><span>세트</span><span>지난번</span><span>${S.u}</span><span>회</span><span>완료</span></div>
@@ -1184,7 +1189,7 @@ function setSheetHtml(e) {
         <span class="n"><b class="wub">W</b></span><span class="pv">웜업</span><span class="wv num">${+x.w > 0 ? esc(trimNum(x.w)) : '–'}</span><span class="wv num">${esc(x.r)}</span>
         <button class="ck on" data-act="wu-undo" data-id="${esc(x.id)}" aria-label="웜업 완료 취소">✓</button></div>`).join('')}
       ${(S.wrows || []).map((r, j) => `<div class="st-row wu">
-        <span class="n"><b class="wub">W</b></span><span class="pv">웜업</span>
+        <span class="n"><b class="wub">W</b></span><button class="pv wu-x" data-act="wrow-del" data-i="${j}" aria-label="웜업 줄 지우기">웜업 ✕</button>
         <input type="number" inputmode="decimal" step="any" placeholder="${wPh}" value="${r.w === '' ? '' : esc(trimNum(r.w))}" data-on="wrow-w" data-i="${j}" aria-label="웜업 무게">
         <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="wrow-r" data-i="${j}" aria-label="웜업 횟수">
         <button class="ck" data-act="wu-check" data-i="${j}" aria-label="웜업 완료">✓</button></div>`).join('')}
@@ -1201,10 +1206,10 @@ function setSheetHtml(e) {
     </div>
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
-    ${(() => { const chips = [S.rows.length && !showTc ? '<button data-act="tc-open">▶ 페이스메이커</button>' : '', !gsOn ? '<button data-act="gs-add">+ 같이하기</button>' : '', !side ? '<button data-act="side-tog">좌우 따로</button>' : '', !showNote ? '<button data-act="note-open">메모</button>' : ''].filter(Boolean);
+    ${(() => { const chips = [S.rows.length && !showTc ? '<button data-act="tc-open">▶ 페이스메이커 (숫자 세기)</button>' : '', !gsOn ? '<button data-act="gs-add">+ 슈퍼세트 (같이하기)</button>' : '', !side ? '<button data-act="side-tog">유니래터럴 (좌우 따로)</button>' : '', !showNote ? '<button data-act="note-open">메모</button>' : ''].filter(Boolean);
       if (!chips.length) return '';
       const nDay = trainedDays(), nEq = new Set(dayRO(state.date).sets.map(x => x.eq)).size;
-      const hint = S.rows.length && !showTc && nDay >= 3 ? hintHtml('h_tc', '같은 템포로 숫자를 세줘요 — <b>▶ 페이스메이커</b>') : !gsOn && nEq >= 4 ? hintHtml('h_gs', '쉬는 시간 줄이려면 두 운동을 묶어보세요 — <b>+ 같이하기</b>') : '';
+      const hint = S.rows.length && !showTc && nDay >= 3 ? hintHtml('h_tc', '같은 템포로 숫자를 세줘요 — <b>▶ 페이스메이커 (숫자 세기)</b>') : !gsOn && nEq >= 4 ? hintHtml('h_gs', '쉬는 시간 줄이려면 두 운동을 번갈아 해보세요 — <b>+ 슈퍼세트 (같이하기)</b>') : '';
       return `${hint}<div class="tools"><span>도구</span>${chips.join('')}</div>`; })()}
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
@@ -1625,7 +1630,7 @@ function tcCardHtml(e) {
   const voice = `<div class="tc-foot"><button class="tc-try ${state.tcTry ? 'on' : ''}" data-act="tc-preview">${state.tcTry ? '■ 그만 듣기' : '▶ 템포 듣기'}</button><button class="linkbtn" data-act="tc-voice-go">목소리 ${esc(v.l)} · 바꾸기</button></div>`;
   tcPackLoad(tcVoice()); // decode the recorded voice ahead of the first count
   const rr = null, rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
-  if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
+  if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="linkbtn tc-fold" data-act="tc-fold">접기</button><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
   const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : T.phase === 'hold' ? '멈춤' : '', over = T.count >= T.target;
   return `<div class="tc-card run ${over ? 'over' : ''} ${T.phase}"><div class="tc-h"><b>${esc(e.name)}${T.side ? ` · ${T.side === 'L' ? '왼쪽' : '오른쪽'}` : ''}</b><span class="tc-badge">${over ? '목표 달성' : '운동 중'}</span></div>
