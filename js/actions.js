@@ -224,6 +224,8 @@ const ACT = {
     if (!state.upd || state.updBusy) return;
     if (P.WearBridge.selfUpdate == null) return;
     state.updBusy = '받는 중…'; render();
+    try { await checkUpdate(false); } catch (e) {} // a newer build may have come out since the banner appeared: always take the newest
+    if (!state.upd) { state.updBusy = null; render(); return; }
     try {
       const r = await P.WearBridge.selfUpdate({ url: state.upd.url });
       if (r && r.state === 'needPermission') toast('"이 출처 허용"을 켜고 돌아와서 업데이트를 다시 눌러 주세요');

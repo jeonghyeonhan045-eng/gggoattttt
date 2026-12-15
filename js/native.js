@@ -334,7 +334,7 @@ async function checkUpdate(manual) {
 }
 if (P.WearBridge) {
   setTimeout(() => checkUpdate(false), 3000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.updAt || 0) > 3600e3) { state.updAt = Date.now(); checkUpdate(false); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.updAt || 0) > 60e3) { state.updAt = Date.now(); checkUpdate(false); } });
   try { P.WearBridge.addListener('updProgress', d => { state.updBusy = `받는 중 ${d.pct}%`; const b = document.querySelector('[data-act="app-update"]'); if (b) b.textContent = state.updBusy; }); } catch (e) {}
 }
 /* raw Health Connect data for the last 7 days, to see what the watch actually sends before building imports on it */
