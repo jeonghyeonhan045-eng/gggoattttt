@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '..'), www = join(here, 'www');
 rmSync(www, { recursive: true, force: true }); mkdirSync(www, { recursive: true });
-for (const f of ['index.html', 'styles.css', 'js', 'data.js', 'anatomy.js', 'capacitor.js', 'manifest.webmanifest', 'icons', 'tess']) {
+for (const f of ['index.html', 'styles.css', 'js', 'data.js', 'anatomy.js', 'capacitor.js', 'manifest.webmanifest', 'icons', 'tess', 'voice']) {
   if (existsSync(join(root, f))) cpSync(join(root, f), join(www, f), { recursive: true });
 }
 // the Capacitor runtime that matches the native side (the repo's capacitor.js is an older copy for the web build)

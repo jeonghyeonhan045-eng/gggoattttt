@@ -578,7 +578,7 @@ const ACT = {
   'tc-voice-go': () => { if (state.tcTry) { clearTimeout(state.tcTry); state.tcTry = null; } closeSheet(); state.tab = 'workout'; state.voicePresets = true; render(); setTimeout(() => { const c = $('#voice-card'); if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60); },
   'side-tog': () => { const S = state.sheet; if (!S) return; DB.eqSide = DB.eqSide || {}; if (DB.eqSide[S.eq]) delete DB.eqSide[S.eq]; else DB.eqSide[S.eq] = true; save(); refreshSetSheet(); toast(sideOn(S.eq) ? '왼쪽·오른쪽 횟수를 따로 적어요 — 목표는 약한 쪽 기준' : '좌우 따로 끔'); },
   'voice-presets': () => { state.voicePresets = !state.voicePresets; render(); },
-  'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)} ${v.goal}`); },
+  'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcPackLoad(v).then(() => tcSaySeq([v.n(1), v.n(2), v.n(3), v.goal])); },
   'tc-pause': () => { const X = state.tc; if (!X) return; X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else { tcRender(); const n = !state.tcEar && $('#tc-num'); if (n) { n.focus(); n.select(); } } },
   'tc-rest-add': () => { timerAdd(15); tcRender(); },
   'tc-rest-skip': () => { timerStop(); tcRender(); },
@@ -588,7 +588,7 @@ const ACT = {
   'tc-edit': () => { state.tcEdit = !state.tcEdit; tcRender(); },
   'tc-tempo': el => { DB.eqTempo = DB.eqTempo || {}; DB.eqTempo[state.sheet.eq] = el.dataset.t.split(',').map(Number); save(); tcRender(); },
   'tc-step': el => { DB.eqTempo = DB.eqTempo || {}; const t = tcTempo(state.sheet.eq).slice(), j = +el.dataset.j; t[j] = Math.max(j === 1 ? 0 : 0.5, Math.min(8, t[j] + el.dataset.d * 0.5)); DB.eqTempo[state.sheet.eq] = t; save(); tcRender(); },
-  'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); tcRender(); if (!state.sheet) render(); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)}`); },
+  'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); tcRender(); if (!state.sheet) render(); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else { try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} tcPackLoad(v).then(() => tcSaySeq([v.n(1), v.n(2), v.n(3)])); } },
   'auto-bk': () => autoBackup(true).then(() => { if (state.sheet && state.sheet.kind === 'settings') openSettings(); }),
   'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
   'import': () => openSheet('백업 가져오기', '복원', `<button class="btn block" data-act="import-file">백업 파일 선택</button>

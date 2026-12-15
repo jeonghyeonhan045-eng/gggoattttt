@@ -1530,7 +1530,7 @@ const TC_VOICES = [
   { id: 'hype', l: '헬창 형님', lang: 'ko-KR', rate: 1.15, pitch: 0.7, go: '가자!', goal: '목표! 아직 안 끝났다!', more: '하나 더!', n: i => (KO_NUM[i] || String(i)) + '!' },
   { id: 'drill', l: '조교', lang: 'ko-KR', rate: 1.3, pitch: 0.85, go: '실시!', goal: '목표 완료! 버텨!', more: '포기하지 마!', n: i => (KO_NUM[i] || String(i)) + '!' },
   { id: 'calm', l: '차분한 코치', lang: 'ko-KR', rate: 0.85, pitch: 1.25, go: '천천히 시작할게요', goal: '잘했어요', more: '호흡 유지', n: i => KO_NUM[i] || String(i) },
-  { id: 'en', l: '보디빌더 (영어)', lang: 'en-US', rate: 0.95, pitch: 0.55, go: "Let's go!", goal: "That's the target! Keep pushing!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
+  { id: 'en', l: '보디빌더 (영어)', pack: 'en', lang: 'en-US', rate: 0.95, pitch: 0.55, go: "Let's go!", goal: "That's the target! Keep pushing!", more: 'One more!', n: i => EN_NUM[i] || String(i) },
   { id: 'beep', l: '삑 소리만', beep: true },
 ];
 const tcVoice = () => TC_VOICES.find(v => v.id === DB.settings.tcVoice) || TC_VOICES[0];
@@ -1540,15 +1540,40 @@ function tcBeep(f, ms, vol) {
   try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); const o = tcAudio.createOscillator(), g = tcAudio.createGain(), t = tcAudio.currentTime;
     o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(vol || 0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (ms || 120) / 1000); o.connect(g); g.connect(tcAudio.destination); o.start(t); o.stop(t + (ms || 120) / 1000 + 0.02); } catch (e) {}
 }
+/* recorded voice packs (voice/<pack>/n1..n30, go, left, right, goal, more): real voice clips, the phone's speech voice only as a fallback */
+const TC_KEYS = [...Array(30)].map((_, i) => 'n' + (i + 1)).concat(['go', 'left', 'right', 'goal', 'more']);
+const tcPacks = {};
+function tcPackLoad(v) {
+  if (!v || !v.pack) return Promise.resolve();
+  if (tcPacks[v.pack]) return tcPacks[v.pack].ready;
+  const P = { buf: {} }; tcPacks[v.pack] = P;
+  try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return (P.ready = Promise.resolve()); }
+  P.ready = Promise.all(TC_KEYS.map(k => fetch(`voice/${v.pack}/${k}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => tcAudio.decodeAudioData(b, ok, no))).then(b => { P.buf[k] = b; }).catch(() => {})));
+  return P.ready;
+}
+function tcKeyOf(v, text) {
+  for (let i = 1; i <= 30; i++) if (v.n(i) === text) return 'n' + i;
+  if (text === v.go) return 'go'; if (text === v.goal) return 'goal'; if (text === v.more) return 'more';
+  if (/^(왼쪽|Left side)$/.test(text)) return 'left'; if (/^(오른쪽|Right side)$/.test(text)) return 'right';
+  return null;
+}
+let tcSrc = null;
+function tcClip(v, text) {
+  const P = v.pack && tcPacks[v.pack], k = P && tcKeyOf(v, text), b = k && P.buf[k]; if (!b) return false;
+  try { if (tcAudio.state === 'suspended') tcAudio.resume(); if (tcSrc) try { tcSrc.stop(); } catch (e) {}
+    const s = tcAudio.createBufferSource(); s.buffer = b; s.connect(tcAudio.destination); s.start(); tcSrc = s; return true; } catch (e) { return false; }
+}
+function tcSaySeq(list, gap) { list.forEach((t, i) => setTimeout(() => tcSay(t), i * (gap || 750))); }
 function tcSay(text) {
   const v = tcVoice(); if (v.beep || !text) return;
+  if (v.pack) { if (tcClip(v, text)) return; tcPackLoad(v); }
   if (isNative && P.TextToSpeech) { P.TextToSpeech.speak({ text, lang: v.lang, rate: v.rate, pitch: v.pitch, volume: 1, queueStrategy: 0 }).catch(() => {}); return; }
   try { const u = new SpeechSynthesisUtterance(text); u.lang = v.lang; u.rate = v.rate; u.pitch = v.pitch; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
 }
 function tcStart(i) {
   const S = state.sheet; if (!S || S.kind !== 'set') return; const row = S.rows[i]; if (!row) return;
   const target = parseInt(row.r, 10) || 10;
-  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null }; tcKeys(true);
+  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null }; tcKeys(true); tcPackLoad(tcVoice());
   try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { state.tcLock = l; }).catch(() => {}); } catch (e) {}
   tcRender(); tcTick();
@@ -1603,6 +1628,7 @@ function tcCardHtml(e) {
   const presets = `<div class="tc-pre">${TC_PRESETS.map(([l, t]) => `<button class="${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l}</button>`).join('')}<button class="${state.tcEdit ? 'on' : ''}" data-act="tc-edit">직접</button></div>`;
   const steps = state.tcEdit ? `<div class="tc-steps">${['가기', '멈춤', '돌아오기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
   const voice = `<div class="tc-foot"><button class="tc-try ${state.tcTry ? 'on' : ''}" data-act="tc-preview">${state.tcTry ? '■ 그만 듣기' : '▶ 템포 듣기'}</button><button class="linkbtn" data-act="tc-voice-go">목소리 ${esc(v.l)} · 바꾸기</button></div>`;
+  tcPackLoad(tcVoice()); // decode the recorded voice ahead of the first count
   const rr = timerRemain(), rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
   if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;

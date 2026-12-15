@@ -47,13 +47,16 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.24.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.25', items: [
+    '페이스메이커 "보디빌더 (영어)" 목소리가 실제 녹음 목소리로 바뀌었어요 (기계음 아님). 한국어 목소리도 곧 바뀌어요.',
+  ] },
   { v: '7.24', items: [
     '업데이트 버튼을 누르면 그 순간 가장 최신 버전을 받아요 (중간 버전을 거치지 않아요).',
     '이어폰 버튼 한 번 누르면 페이스메이커 일시정지 / 계속 (폰 앱, 숫자 세는 동안만). 음악 앱을 같이 틀어두면 버튼이 음악 쪽으로 갈 수 있어요.',
