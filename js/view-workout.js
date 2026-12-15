@@ -208,8 +208,6 @@ function finishHtml(k) {
       const top = mp.map(x => { let old = null; for (const y of allSets()) if (y.eq === x.eq && y.date < k && !isCardioSet(y) && better(y, old)) old = y; return { x, old, pct: old ? setE1(x) / Math.max(1, setE1(old)) - 1 : 0 }; }).sort((p, q) => q.pct - p.pct)[0];
       state.prBanner = state.prBanner && state.prBanner.k === k ? state.prBanner : { eq: top.x.eq, k, id: top.x.id, at: 0, text: `${(eqById(top.x.eq) || top.x).name} ${fmtSetFull(top.x)}`, was: top.old ? fmtSetFull(top.old) : '' };
       return `<div class="fin-pr"><div><span>오늘의 PR${mp.length > 1 ? ` · 외 ${mp.length - 1}개` : ''}</span><b>${esc((eqById(top.x.eq) || top.x).name)} ${esc(fmtSetFull(top.x))}</b>${top.old ? `<i>전 최고 ${esc(fmtSetFull(top.old))}${top.pct > 0 ? ` · +${Math.round(top.pct * 100)}%` : ''}</i>` : ''}</div><button class="btn sm" data-act="pr-share">PR 카드</button></div>`; })()}
-    ${(() => { const before = milestones(addDays(k, -1)), now = milestones(k), up = now.filter((M, i) => M.t > before[i].t);
-      return up.map(M => `<div class="fin-mile"><i class="medal" style="background:${TIERS[M.t][1]}"></i><div><span>새 등급</span><b>${esc(M.l)} ${TIERS[M.t][0]}</b><i>${trimNum(Math.round(M.v * 10) / 10)}${M.u} 달성</i></div></div>`).join(''); })()}
     ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
     ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
       <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(nextTxt(n0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>

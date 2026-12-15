@@ -156,7 +156,7 @@ function activityHtml() {
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
-  let h = `${activityHtml()}${recapStripHtml(state.calM)}${milesHtml()}<section class="card"><div class="calhead">
+  let h = `${activityHtml()}${recapStripHtml(state.calM)}<section class="card"><div class="calhead">
       <button class="iconbtn" data-act="cal-move" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h2>${y}년 ${m}월</h2>
       <button class="iconbtn" data-act="cal-move" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button></div>

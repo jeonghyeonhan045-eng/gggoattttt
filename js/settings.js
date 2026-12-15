@@ -47,14 +47,15 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.3 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.4 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
-  { v: '7.25.3', items: [
+  { v: '7.25.4', items: [
+    '누적 등급(브론즈·실버·골드)은 없앴어요.',
     '앱 아이콘을 새로 바꿨어요 — 초록 완료 링 + 덤벨 + 체크.',
     '페이스메이커 목소리를 실제 녹음 목소리로 바꿨어요: Sekou · Frank · Christina · Jessica (각각 한국어/영어). 운동 탭 목소리 카드에서 골라요.',
   ] },
@@ -75,7 +76,6 @@ const NOTES = [
   ] },
   { v: '7.21', items: [
     '기록 탭: 이번 달 결산 — 최고 갱신·볼륨 최고인 날·제일 꾸준한 부위, "공유 카드"로 인스타 스토리 3장.',
-    '누적 등급: 볼륨·운동한 날·러닝(걷기 제외) 브론즈 → 실버 → 골드 → 플래티넘 → 다이아.',
     '새 최고 기록: 3번 넘게 한 기구에서 나오면 세트 표에 배너 + 워치 진동, 마무리 화면에 PR 카드.',
     '운동 고르기: 같은 동작 기구는 "체스트 프레스 계열"로 묶이고, 한 번 쓰고 안 쓰는 기구는 접혀요.',
     '루틴·헬스장 기구를 코드로 친구한테 보내기/받기 (루틴 → 내 루틴, 설정 → 내 헬스장).',
