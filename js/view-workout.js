@@ -1517,7 +1517,7 @@ function openCustomEq(id) {
     ${ex ? `<button class="btn block danger ghost" style="margin-top:8px" data-act="ce-del" data-id="${esc(ex.id)}">이 기구 삭제 (기록은 유지)</button>` : ''}`, state.sheet);
 }
 
-/* ===== tempo counter (페이스메이커): counts the reps out loud at a set tempo, up to the target and past it.
+/* ===== tempo counter (페이스메이커), released 7.22.0: counts the reps out loud at a set tempo, up to the target and past it.
    It can't see the bar — it's a metronome you lift to. Tap anywhere to stop; the count you reached is recorded. ===== */
 const TC_PRESETS = [['보통', [2, 0, 1]], ['느리게', [3, 1, 1]], ['빠르게', [1, 0, 1]], ['네거티브', [4, 0, 1]]];
 const KO_NUM = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열하나', '열둘', '열셋', '열넷', '열다섯', '열여섯', '열일곱', '열여덟', '열아홉', '스물'];
