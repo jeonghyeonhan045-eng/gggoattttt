@@ -55,7 +55,7 @@ function openSettings(focus) {
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
   { v: '7.25', items: [
-    '페이스메이커 "보디빌더 (영어)" 목소리가 실제 녹음 목소리로 바뀌었어요 (기계음 아님). 한국어 목소리도 곧 바뀌어요.',
+    '페이스메이커 목소리를 실제 녹음 목소리로 바꿨어요: 남자 코치 · 여자 코치 (한국어/영어). 운동 탭 목소리 카드에서 골라요.',
   ] },
   { v: '7.24', items: [
     '업데이트 버튼을 누르면 그 순간 가장 최신 버전을 받아요 (중간 버전을 거치지 않아요).',
