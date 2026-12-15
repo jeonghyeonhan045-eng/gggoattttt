@@ -9,6 +9,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.view.KeyEvent;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.core.app.ActivityCompat;
@@ -45,6 +51,51 @@ public class WearBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() { if (instance == this) instance = null; }
+
+    // earphone button while the rep counter runs: one press = pause / resume
+    private MediaSession media;
+    @PluginMethod
+    public void mediaKeys(PluginCall call) {
+        final boolean on = call.getBoolean("on", false);
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                if (on) {
+                    if (media == null) {
+                        media = new MediaSession(getContext(), "ounwan-counter");
+                        media.setCallback(new MediaSession.Callback() {
+                            @Override public boolean onMediaButtonEvent(Intent i) {
+                                KeyEvent k = i.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                                if (k == null) return false;
+                                int c = k.getKeyCode();
+                                if (c != KeyEvent.KEYCODE_HEADSETHOOK && c != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && c != KeyEvent.KEYCODE_MEDIA_PLAY && c != KeyEvent.KEYCODE_MEDIA_PAUSE) return false;
+                                if (k.getAction() == KeyEvent.ACTION_DOWN && k.getRepeatCount() == 0) notifyListeners("mediaButton", new JSObject());
+                                return true;
+                            }
+                        });
+                    }
+                    media.setPlaybackState(new PlaybackState.Builder()
+                        .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
+                        .setState(PlaybackState.STATE_PLAYING, 0, 1f).build());
+                    media.setActive(true);
+                    silentBlip(); // Android hands the button to the app that last played sound
+                } else if (media != null) {
+                    media.setActive(false); media.release(); media = null;
+                }
+            } catch (Exception e) {}
+        });
+        call.resolve();
+    }
+    private void silentBlip() {
+        try {
+            int rate = 22050, n = rate / 5;
+            AudioTrack t = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 2).build();
+            t.write(new short[n], 0, n); t.play();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> { try { t.release(); } catch (Exception e) {} }, 600);
+        } catch (Exception e) {}
+    }
 
     @PluginMethod
     public void sendState(PluginCall call) {

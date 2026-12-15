@@ -577,7 +577,7 @@ const ACT = {
   'side-tog': () => { const S = state.sheet; if (!S) return; DB.eqSide = DB.eqSide || {}; if (DB.eqSide[S.eq]) delete DB.eqSide[S.eq]; else DB.eqSide[S.eq] = true; save(); refreshSetSheet(); toast(sideOn(S.eq) ? '왼쪽·오른쪽 횟수를 따로 적어요 — 목표는 약한 쪽 기준' : '좌우 따로 끔'); },
   'voice-presets': () => { state.voicePresets = !state.voicePresets; render(); },
   'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)} ${v.goal}`); },
-  'tc-pause': () => { const X = state.tc; if (!X) return; X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else { tcRender(); const n = $('#tc-num'); if (n) { n.focus(); n.select(); } } },
+  'tc-pause': () => { const X = state.tc; if (!X) return; X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else { tcRender(); const n = !state.tcEar && $('#tc-num'); if (n) { n.focus(); n.select(); } } },
   'tc-rest-add': () => { timerAdd(15); tcRender(); },
   'tc-rest-skip': () => { timerStop(); tcRender(); },
   'tc-adj': el => { const X = state.tc; if (!X) return; X.count = Math.max(0, X.count + +el.dataset.d); tcRender(); },

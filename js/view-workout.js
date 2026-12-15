@@ -1548,7 +1548,7 @@ function tcSay(text) {
 function tcStart(i) {
   const S = state.sheet; if (!S || S.kind !== 'set') return; const row = S.rows[i]; if (!row) return;
   const target = parseInt(row.r, 10) || 10;
-  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null };
+  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null }; tcKeys(true);
   try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { state.tcLock = l; }).catch(() => {}); } catch (e) {}
   tcRender(); tcTick();
@@ -1584,7 +1584,7 @@ function tcPreview() {
 function tcStop(record) {
   const T = state.tc; if (!T) return;
   if (record && T.side === 'L') { clearTimeout(T.h); T.cL = T.count; T.side = 'R'; T.count = 0; T.phase = 'prep'; T.left = 3; T.paused = false; tcRender(); tcTick(); return; } // left done → right side
- clearTimeout(T.h); state.tc = null;
+ clearTimeout(T.h); state.tc = null; tcKeys(false);
   try { if (state.tcLock) state.tcLock.release(); } catch (e) {} state.tcLock = null;
   try { if (P.TextToSpeech) P.TextToSpeech.stop().catch(() => {}); else speechSynthesis.cancel(); } catch (e) {}
   const S = state.sheet;
@@ -1616,3 +1616,6 @@ function tcCardHtml(e) {
     <div class="tc-ctl"><button data-act="tc-pause">${T.paused ? '계속' : '일시정지'}</button><button data-act="tc-adj" data-d="-1">−1</button><button data-act="tc-adj" data-d="1">+1</button><button class="end" data-act="tc-end">${T.side === 'L' ? `왼쪽 끝 · 오른쪽으로 (${T.count}회)` : `종료 · ${T.side === 'R' ? `왼${T.cL}/오${T.count}` : `${T.count}회`} 기록`}</button></div>
     <button class="linkbtn tc-cancel" data-act="tc-cancel">기록 안 하고 취소</button></div>`;
 }
+
+/* earphone button (one press) pauses / resumes the counter — phone app only */
+function tcKeys(on) { try { if (P.WearBridge && P.WearBridge.mediaKeys) P.WearBridge.mediaKeys({ on }).catch(() => {}); } catch (e) {} }

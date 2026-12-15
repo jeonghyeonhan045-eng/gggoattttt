@@ -313,6 +313,7 @@ function wearAct(a) {
 }
 if (P.WearBridge) {
   try { P.WearBridge.addListener('watchAction', d => wearAction(d && d.json)); } catch (e) {}
+  try { P.WearBridge.addListener('mediaButton', () => { if (state.tc && ACT['tc-pause']) { state.tcEar = 1; ACT['tc-pause'](); state.tcEar = 0; haptic(60); tcBeep(state.tc.paused ? 330 : 660, 160, 0.3); } }); } catch (e) {}
   const pull = () => P.WearBridge.pullActions().then(r => { let q = []; try { q = JSON.parse(r.actions || '[]'); } catch (e) {} q.forEach(wearAction); }).catch(() => {});
   setTimeout(pull, 1200);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
