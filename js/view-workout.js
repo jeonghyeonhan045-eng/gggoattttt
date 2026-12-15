@@ -1595,7 +1595,8 @@ function tcCardHtml(e) {
   const presets = `<div class="tc-pre">${TC_PRESETS.map(([l, t]) => `<button class="${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l}</button>`).join('')}<button class="${state.tcEdit ? 'on' : ''}" data-act="tc-edit">직접</button></div>`;
   const steps = state.tcEdit ? `<div class="tc-steps">${['내릴 때', '멈춤', '올릴 때'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
   const voice = `<div class="tc-voice"><span>목소리</span><div>${TC_VOICES.map(x => `<button class="${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div></div>`;
-  if (!T) return `<div class="tc-card idle"><div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
+  const rr = timerRemain(), rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
+  if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
   const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : { down: '내려요', hold: '멈춰요', up: '올려요' }[T.phase], over = T.count >= T.target;
   return `<div class="tc-card run ${over ? 'over' : ''} ${T.phase}"><div class="tc-h"><b>${esc(e.name)}${T.side ? ` · ${T.side === 'L' ? '왼쪽' : '오른쪽'}` : ''}</b><span class="tc-badge">${over ? '목표 달성' : '운동 중'}</span></div>
@@ -1603,6 +1604,7 @@ function tcCardHtml(e) {
     <div class="tc-ph">${ph}</div>
     <div class="tc-bar"><i style="width:${Math.min(100, T.count / T.target * 100)}%"></i></div>
     <div class="tc-sub">${sub} · ${esc(v.l)}${over ? ' · 더 하면 계속 세어요' : ''}</div>
+    ${T.paused ? `<div class="tc-num"><span>${T.side ? (T.side === 'L' ? '왼쪽' : '오른쪽') + ' ' : ''}몇 회 했어요?</span><input id="tc-num" type="number" inputmode="numeric" min="0" value="${T.count}" data-on="tc-num" aria-label="횟수 직접 입력"><button class="btn primary sm" data-act="tc-end">${T.side === 'L' ? '오른쪽으로' : '이 숫자로 기록'}</button></div>` : ''}
     <div class="tc-ctl"><button data-act="tc-pause">${T.paused ? '계속' : '일시정지'}</button><button data-act="tc-adj" data-d="-1">−1</button><button data-act="tc-adj" data-d="1">+1</button><button class="end" data-act="tc-end">${T.side === 'L' ? `왼쪽 끝 · 오른쪽으로 (${T.count}회)` : `종료 · ${T.side === 'R' ? `왼${T.cL}/오${T.count}` : `${T.count}회`} 기록`}</button></div>
     <button class="linkbtn tc-cancel" data-act="tc-cancel">기록 안 하고 취소</button></div>`;
 }

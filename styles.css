@@ -1602,3 +1602,11 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .sidetog.on { background: color-mix(in srgb, var(--acc) 14%, var(--card)); color: var(--acc); border-color: color-mix(in srgb, var(--acc) 40%, transparent); }
 .st-row .lr2 { display: flex; gap: 4px; min-width: 0; } .st-row .lr2 input { min-width: 0; width: 100%; padding-left: 4px; padding-right: 4px; }
 .st-row .lr { text-align: center; font-size: 18px; font-weight: 800; } .st-row .lr i { font-style: normal; color: var(--ink3); margin: 0 2px; }
+
+.tc-rest { margin: -2px 0 12px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--acc) 9%, var(--card)); }
+.tc-rest > div:first-child { display: flex; align-items: baseline; justify-content: space-between; } .tc-rest span { font-size: 13px; color: var(--ink2); font-weight: 700; }
+.tc-rest b { font-size: 30px; font-weight: 900; color: var(--acc); }
+.tc-rest > i { display: block; height: 5px; border-radius: 9px; background: var(--line); margin: 6px 0 8px; overflow: hidden; } .tc-rest > i > i { display: block; height: 100%; background: var(--acc); }
+.tc-rest-b { display: flex; gap: 6px; } .tc-rest-b button { flex: 1; border: 0; border-radius: 10px; padding: 9px; font-weight: 800; background: var(--card); color: var(--ink); }
+.tc-num { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; } .tc-num span { font-size: 13.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+.tc-num input { flex: 1; min-width: 0; font-size: 22px; font-weight: 900; text-align: center; padding: 8px; border-radius: 12px; border: 2px solid var(--acc); background: var(--card); color: var(--ink); }
