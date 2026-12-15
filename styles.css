@@ -1610,3 +1610,5 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .tc-rest-b { display: flex; gap: 6px; } .tc-rest-b button { flex: 1; border: 0; border-radius: 10px; padding: 9px; font-weight: 800; background: var(--card); color: var(--ink); }
 .tc-num { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; } .tc-num span { font-size: 13.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
 .tc-num input { flex: 1; min-width: 0; font-size: 22px; font-weight: 900; text-align: center; padding: 8px; border-radius: 12px; border: 2px solid var(--acc); background: var(--card); color: var(--ink); }
+
+.tc-ph:empty::before { content: '\00a0'; }

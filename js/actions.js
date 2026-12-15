@@ -583,7 +583,7 @@ const ACT = {
   'tc-cancel': () => tcStop(false),
   'tc-edit': () => { state.tcEdit = !state.tcEdit; tcRender(); },
   'tc-tempo': el => { DB.eqTempo = DB.eqTempo || {}; DB.eqTempo[state.sheet.eq] = el.dataset.t.split(',').map(Number); save(); tcRender(); },
-  'tc-step': el => { DB.eqTempo = DB.eqTempo || {}; const t = tcTempo(state.sheet.eq).slice(), j = +el.dataset.j; t[j] = Math.max(j === 1 ? 0 : 1, Math.min(8, t[j] + +el.dataset.d)); DB.eqTempo[state.sheet.eq] = t; save(); tcRender(); },
+  'tc-step': el => { DB.eqTempo = DB.eqTempo || {}; const t = tcTempo(state.sheet.eq).slice(), j = +el.dataset.j; t[j] = Math.max(j === 1 ? 0 : 0.5, Math.min(8, t[j] + el.dataset.d * 0.5)); DB.eqTempo[state.sheet.eq] = t; save(); tcRender(); },
   'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); tcRender(); if (!state.sheet) render(); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)}`); },
   'auto-bk': () => autoBackup(true).then(() => { if (state.sheet && state.sheet.kind === 'settings') openSettings(); }),
   'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },

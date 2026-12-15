@@ -1521,7 +1521,7 @@ function openCustomEq(id) {
 
 /* ===== tempo counter (페이스메이커), released 7.22.0: counts the reps out loud at a set tempo, up to the target and past it.
    It can't see the bar — it's a metronome you lift to. Tap anywhere to stop; the count you reached is recorded. ===== */
-const TC_PRESETS = [['보통', [2, 0, 1]], ['느리게', [3, 1, 1]], ['빠르게', [1, 0, 1]], ['네거티브', [4, 0, 1]]];
+const TC_PRESETS = [['보통', [2, 0, 1]], ['느리게', [3, 1, 1]], ['빠르게', [1, 0, 1]], ['아주 느리게', [4, 0, 1]]];
 const KO_NUM = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열하나', '열둘', '열셋', '열넷', '열다섯', '열여섯', '열일곱', '열여덟', '열아홉', '스물'];
 const EN_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 // voices are original characters made from the phone's own speech voice (speed, pitch and words) — not anyone's real voice
@@ -1591,14 +1591,14 @@ function tcRender() { const el = document.getElementById('tc-card'), S = state.s
 function tcCardHtml(e) {
   const T = state.tc && state.tc.eq === e.id ? state.tc : null, tp = tcTempo(e.id), v = tcVoice(), per = tp[0] + tp[1] + tp[2];
   const S = state.sheet, target = T ? T.target : parseInt((S && S.rows[0] || {}).r, 10) || 10;
-  const sub = `1회당 ${per}초 · 내릴 때 ${tp[0]}초${tp[1] ? ` · 멈춤 ${tp[1]}초` : ''} · 올릴 때 ${tp[2]}초`;
+  const sub = `1회당 ${per}초 · 가기 ${tp[0]}초${tp[1] ? ` · 멈춤 ${tp[1]}초` : ''} · 돌아오기 ${tp[2]}초`;
   const presets = `<div class="tc-pre">${TC_PRESETS.map(([l, t]) => `<button class="${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l}</button>`).join('')}<button class="${state.tcEdit ? 'on' : ''}" data-act="tc-edit">직접</button></div>`;
-  const steps = state.tcEdit ? `<div class="tc-steps">${['내릴 때', '멈춤', '올릴 때'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
+  const steps = state.tcEdit ? `<div class="tc-steps">${['가기', '멈춤', '돌아오기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
   const voice = `<div class="tc-voice"><span>목소리</span><div>${TC_VOICES.map(x => `<button class="${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div></div>`;
   const rr = timerRemain(), rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
   if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
-  const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : { down: '내려요', hold: '멈춰요', up: '올려요' }[T.phase], over = T.count >= T.target;
+  const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : T.phase === 'hold' ? '멈춤' : '', over = T.count >= T.target;
   return `<div class="tc-card run ${over ? 'over' : ''} ${T.phase}"><div class="tc-h"><b>${esc(e.name)}${T.side ? ` · ${T.side === 'L' ? '왼쪽' : '오른쪽'}` : ''}</b><span class="tc-badge">${over ? '목표 달성' : '운동 중'}</span></div>
     <div class="tc-big num">${String(T.count).padStart(2, '0')} <i>/ ${T.target}</i></div>
     <div class="tc-ph">${ph}</div>
