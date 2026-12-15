@@ -145,6 +145,7 @@ function closeSheet() {
   if (!state.sheet) return;
   if (state.sheet.kind === 'eyecam') eyeCamStop();
   if (state.sheet.kind === 'picker') state.gsBase = null; // picked nothing to pair
+  if (state.tc && typeof tcStop === 'function') tcStop(false); // closing the table stops the counting
   const wasFocus = state.sheet.kind === 'focus';
   if (wasFocus) wakeOff();
   state.sheet = null;

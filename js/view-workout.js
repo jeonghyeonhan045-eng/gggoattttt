@@ -1167,7 +1167,7 @@ function setSheetHtml(e) {
       <button class="btn sm ghost" style="margin-left:auto" data-act="eq-hist" data-eq="${esc(e.id)}">기록</button>
       <a class="btn sm ghost" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
       <button class="btn sm ghost" data-act="fav" data-eq="${esc(e.id)}">${fav ? '★' : '☆'} 즐겨찾기</button></div>
-    ${prBannerHtml(e)}${gsBarHtml(state.date, e)}
+    ${prBannerHtml(e)}${S.rows.length ? `<div id="tc-card">${tcCardHtml(e)}</div>` : ''}${gsBarHtml(state.date, e)}
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>
@@ -1194,9 +1194,8 @@ function setSheetHtml(e) {
         <input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 횟수">
         <button class="ck" data-act="row-check" data-i="${j}" aria-label="${i + 1}세트 완료">✓</button></div>`; }).join('')}
     </div>
-    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${S.rows.length ? '<button class="btn sm primary" data-act="tc-start">▶ 템포로 하기</button>' : ''}<button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
-    ${S.rows.length ? tempoBarHtml(e) : ''}
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
     ${musclePeekHtml(e.name, type, e.m, false, gripOf(e))}</div>
@@ -1546,7 +1545,7 @@ function tcSay(text) {
 function tcStart(i) {
   const S = state.sheet; if (!S || S.kind !== 'set') return; const row = S.rows[i]; if (!row) return;
   const target = parseInt(row.r, 10) || 10;
-  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, t0: Date.now() };
+  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false };
   try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { state.tcLock = l; }).catch(() => {}); } catch (e) {}
   tcRender(); tcTick();
@@ -1556,14 +1555,14 @@ function tcTick() {
   const T = state.tc; if (!T || T.paused) return; clearTimeout(T.h);
   const [d, h, u] = tcTempo(T.eq), v = tcVoice();
   if (T.phase === 'prep') {
-    if (T.left > 0) { tcBeep(660, 90, 0.18); T.left--; tcRender(); T.h = setTimeout(tcTick, 1000); return; }
+    if (T.left > 0) { tcBeep(660, 90, 0.18); if (!v.beep) tcSay(v.n(T.left)); T.left--; tcRender(); T.h = setTimeout(tcTick, 1000); return; }
     tcSay(v.go); T.phase = d ? 'down' : h ? 'hold' : 'up';
   } else if (T.phase === 'down') T.phase = h ? 'hold' : 'up';
   else if (T.phase === 'hold') T.phase = 'up';
   else if (T.phase === 'up') {
     T.count++;
     if (T.count === T.target) { tcSay(v.goal); tcBeep(990, 380, 0.3); haptic(400); }
-    else if (T.count > T.target) { tcSay(v.beep ? '' : `${v.n(T.count)}`); tcBeep(880, 140, 0.25); }
+    else if (T.count > T.target) { tcSay(v.beep ? '' : v.n(T.count)); tcBeep(880, 140, 0.25); }
     else { tcSay(v.n(T.count)); if (v.beep) tcBeep(880, 120, 0.25); else haptic(40); }
     T.phase = d ? 'down' : h ? 'hold' : 'up';
   }
@@ -1575,35 +1574,30 @@ function tcStop(record) {
   const T = state.tc; if (!T) return; clearTimeout(T.h); state.tc = null;
   try { if (state.tcLock) state.tcLock.release(); } catch (e) {} state.tcLock = null;
   try { if (P.TextToSpeech) P.TextToSpeech.stop().catch(() => {}); else speechSynthesis.cancel(); } catch (e) {}
-  const el = document.getElementById('tempo'); if (el) el.remove();
   const S = state.sheet;
   if (record && T.count > 0 && S && S.kind === 'set' && S.eq === T.eq && S.rows[T.i]) {
     S.rows[T.i].r = T.count; const [d, h, u] = tcTempo(T.eq);
-    state.tcLast = { eq: T.eq, tut: Math.round(T.count * (d + h + u)) };
     state.lastSetAt = 0; ACT['row-check']({ dataset: { i: String(T.i), zok: '1' } });
-    toast(`${T.count}회 기록 · ${T.count >= T.target ? '목표 달성' : `목표 ${T.target}회`} · 긴장 시간 ${state.tcLast.tut}초`);
+    toast(`${T.count}회 기록 · ${T.count >= T.target ? '목표 달성' : `목표 ${T.target}회`} · 긴장 시간 ${Math.round(T.count * (d + h + u))}초`);
   } else refreshSetSheet();
 }
-function tcRender() {
-  const T = state.tc; if (!T) return; let el = document.getElementById('tempo');
-  if (!el) { el = document.createElement('div'); el.id = 'tempo'; el.className = 'tempo'; document.body.appendChild(el);
-    el.addEventListener('click', ev => { if (ev.target.closest('button')) return; tcStop(true); }); }
-  const tp = tcTempo(T.eq), v = tcVoice(), e = eqOrRecord(T.eq) || {}, over = T.count >= T.target;
-  const ph = T.phase === 'prep' ? '준비' : T.paused ? '멈춤' : { down: '내려요', hold: '멈춰요', up: '올려요' }[T.phase];
-  el.className = `tempo ${over ? 'over' : ''} ${T.phase}`;
-  el.innerHTML = `<div class="tc-top"><b>${esc(e.name || '')}</b><span>${tp.join('-')} 템포 · ${esc(v.l)}</span><button class="tc-x" data-tc="cancel" aria-label="기록 안 하고 닫기">×</button></div>
-    <div class="tc-mid"><div class="tc-ph">${ph}</div><div class="tc-n num">${T.phase === 'prep' ? T.left || '시작' : T.count}</div><div class="tc-goal">${T.phase === 'prep' ? `목표 ${T.target}회` : over ? `목표 ${T.target}회 달성 · 더 하면 계속 세어요` : `목표 ${T.target}회`}</div></div>
-    <div class="tc-bot"><div class="tc-adj"><button data-tc="minus">−1</button><button data-tc="pause">${T.paused ? '계속' : '일시정지'}</button><button data-tc="plus">+1</button></div>
-    <div class="tc-hint">화면 아무 데나 누르면 끝 · ${T.count}회로 기록</div></div>`;
-  el.querySelectorAll('[data-tc]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const k = b.dataset.tc, X = state.tc; if (!X) return;
-    if (k === 'cancel') tcStop(false); else if (k === 'minus') { X.count = Math.max(0, X.count - 1); tcRender(); } else if (k === 'plus') { X.count++; tcRender(); }
-    else if (k === 'pause') { X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else tcRender(); } });
-}
-function tempoBarHtml(e) {
-  const tp = tcTempo(e.id), v = tcVoice();
-  return `<details class="tc-set"><summary>템포 ${tp.join('-')} · ${esc(v.l)}</summary>
-    <div class="chips" style="margin-top:8px">${TC_PRESETS.map(([l, t]) => `<button class="chip ${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l} ${t.join('-')}</button>`).join('')}</div>
-    <div class="tc-steps">${['내리기', '멈춤', '올리기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>
-    <div class="chips" style="margin-top:8px">${TC_VOICES.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div>
-    <div class="small muted" style="margin-top:6px">숫자는 폰이 세는 박자예요 — 실제 동작을 보진 못해요. 박자에 맞춰 하고, 끝나면 화면을 누르면 그 횟수로 기록돼요.</div></details>`;
+// only the card is redrawn each beat — the rest of the set table (and anything being typed) stays put
+function tcRender() { const el = document.getElementById('tc-card'), S = state.sheet; if (!el || !S) return; const e = S.e || eqOrRecord(S.eq); if (e) el.innerHTML = tcCardHtml(e); }
+function tcCardHtml(e) {
+  const T = state.tc && state.tc.eq === e.id ? state.tc : null, tp = tcTempo(e.id), v = tcVoice(), per = tp[0] + tp[1] + tp[2];
+  const S = state.sheet, target = T ? T.target : parseInt((S && S.rows[0] || {}).r, 10) || 10;
+  const sub = `1회당 ${per}초 · 내릴 때 ${tp[0]}초${tp[1] ? ` · 멈춤 ${tp[1]}초` : ''} · 올릴 때 ${tp[2]}초`;
+  const presets = `<div class="tc-pre">${TC_PRESETS.map(([l, t]) => `<button class="${t.join() === tp.join() ? 'on' : ''}" data-act="tc-tempo" data-t="${t.join(',')}">${l}</button>`).join('')}<button class="${state.tcEdit ? 'on' : ''}" data-act="tc-edit">직접</button></div>`;
+  const steps = state.tcEdit ? `<div class="tc-steps">${['내릴 때', '멈춤', '올릴 때'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
+  const voice = `<div class="tc-voice"><span>목소리</span><div>${TC_VOICES.map(x => `<button class="${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div></div>`;
+  if (!T) return `<div class="tc-card idle"><div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
+    <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
+  const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : { down: '내려요', hold: '멈춰요', up: '올려요' }[T.phase], over = T.count >= T.target;
+  return `<div class="tc-card run ${over ? 'over' : ''} ${T.phase}"><div class="tc-h"><b>${esc(e.name)}</b><span class="tc-badge">${over ? '목표 달성' : '운동 중'}</span></div>
+    <div class="tc-big num">${String(T.count).padStart(2, '0')} <i>/ ${T.target}</i></div>
+    <div class="tc-ph">${ph}</div>
+    <div class="tc-bar"><i style="width:${Math.min(100, T.count / T.target * 100)}%"></i></div>
+    <div class="tc-sub">${sub} · ${esc(v.l)}${over ? ' · 더 하면 계속 세어요' : ''}</div>
+    <div class="tc-ctl"><button data-act="tc-pause">${T.paused ? '계속' : '일시정지'}</button><button data-act="tc-adj" data-d="-1">−1</button><button data-act="tc-adj" data-d="1">+1</button><button class="end" data-act="tc-end">종료 · ${T.count}회 기록</button></div>
+    <button class="linkbtn tc-cancel" data-act="tc-cancel">기록 안 하고 취소</button></div>`;
 }
