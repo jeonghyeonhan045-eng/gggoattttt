@@ -360,6 +360,17 @@ function milestones(upto) {
     const next = M.steps[t + 1]; return { ...M, v, t, next, frac: next ? Math.min(1, (v - (t >= 0 ? M.steps[t] : 0)) / (next - (t >= 0 ? M.steps[t] : 0))) : 1 }; });
 }
 // share any canvas: native share sheet in the app, the browser's share or a download on the web
+/* save a canvas as a picture: phone gallery (Pictures/오운완) in the app, download on the web */
+async function saveCanvas(c, name) {
+  const url = c.toDataURL('image/png');
+  if (isNative && P.WearBridge && P.WearBridge.saveImage) {
+    try { await P.WearBridge.saveImage({ data: url.split(',')[1], name }); toast('갤러리에 저장했어요 (사진 › 오운완)'); return true; } catch (e) {}
+    return shareCanvas(c, name, false); // older phones / no gallery access: share sheet instead
+  }
+  const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'image/png' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('이미지를 저장했어요');
+  return true;
+}
 async function shareCanvas(c, name, story) {
   const url = c.toDataURL('image/png');
   if (isNative && P.Filesystem && P.Share) {

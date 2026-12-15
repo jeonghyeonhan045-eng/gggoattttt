@@ -227,7 +227,7 @@ function finishHtml(k) {
       ${fb.map(([lv, t, dd, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(dd)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}` : ''}`;
   return `${topHtml}
     <details class="fold fin-more"${state.finOpen ? ' open' : ''}><summary><span class="fm-t">상세 운동 분석<i>${esc(peek)}</i></span><span class="fm-c"></span></summary>${detail}</details>
-    ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">이미지로 공유</button></div>` : ''}
+    ${R.str.length ? `<div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="share-img" data-k="${k}" data-story="1">인스타 스토리로</button><button class="btn" data-act="share-img" data-k="${k}">${isNative ? '이미지 저장' : '이미지로 공유'}</button></div>` : ''}
     <div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">오늘 컨디션</h2><span class="aside">디로딩 판단에 쓰여요 · 선택</span></div>
     <div class="scale">${[1, 2, 3, 4, 5].map(n => `<button class="${c.cond === n ? 'on' : ''}" data-act="fin-cond" data-v="${n}">${n}</button>`).join('')}</div>
     <div class="note" style="margin-top:4px">1 = 매우 힘듦 · 5 = 아주 좋음</div>
@@ -281,6 +281,8 @@ function shareImage(k, story) {
   if (R.cmp.length > rows.length) { g.fillStyle = ink3; g.font = F(500, 30); g.fillText(`외 ${R.cmp.length - rows.length}종목`, pad, y); }
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = ink3; g.font = F(500, story ? 30 : 26); g.textAlign = story ? 'center' : 'right'; g.fillText('ounwan-log.vercel.app', story ? W / 2 : W - pad, H - (story ? 140 : 48)); g.textAlign = 'left';
+  const name0 = `오운완_${k}${story ? '_story' : ''}.png`;
+  if (isNative) { if (story) shareCanvas(c, name0, true); else saveCanvas(c, name0); return; } // the app's web view has no web share / downloads
   // made synchronously (toDataURL, not toBlob) so the share still counts as part of the tap — iPhone Safari refuses it otherwise
   const bin = atob(c.toDataURL('image/png').split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const blob = new Blob([u8], { type: 'image/png' }), name = `오운완_${k}${story ? '_story' : ''}.png`;
@@ -1179,12 +1181,12 @@ function setSheetHtml(e) {
     ${prBannerHtml(e)}<div id="rest-box">${restBoxHtml()}</div>${S.rows.length && showTc ? `<div id="tc-card">${tcCardHtml(e)}</div>` : ''}${gsOn ? gsBarHtml(state.date, e) : ''}
     ${showNote ? `<input class="fx-note" style="margin:0 0 10px" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc(note)}" data-on="eq-note" data-eq="${esc(e.id)}">` : ''}
     ${top}
-    <div class="row between" style="margin-top:12px;gap:8px">
+    <div class="row between cntrow" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>
-      ${side ? `<button class="sidetog on" data-act="side-tog" title="왼쪽·오른쪽 따로 기록">유니래터럴 (좌우 따로)</button>` : ''}<div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
+      ${side ? `<button class="sidetog on" data-act="side-tog" title="유니래터럴 (좌우 따로) 끄기">좌우 따로 ✓</button>` : ''}<div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
     </div>
-    <div class="settable">
-      <div class="st-h"><span>세트</span><span>지난번</span><span>${S.u}</span><span>회</span><span>완료</span></div>
+    <div class="settable ${side ? 'lr-on' : ''}">
+      <div class="st-h"><span>세트</span><span>지난번</span><span>${S.u}</span><span>${side ? '왼 / 오' : '회'}</span><span>완료</span></div>
       ${(dayRO(state.date).wu || []).filter(x => x.eq === e.id).map(x => `<div class="st-row done wu">
         <span class="n"><b class="wub">W</b></span><span class="pv">웜업</span><span class="wv num">${+x.w > 0 ? esc(trimNum(x.w)) : '–'}</span><span class="wv num">${esc(x.r)}</span>
         <button class="ck on" data-act="wu-undo" data-id="${esc(x.id)}" aria-label="웜업 완료 취소">✓</button></div>`).join('')}

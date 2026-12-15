@@ -10,6 +10,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.media.AudioAttributes;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import java.io.OutputStream;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.session.MediaSession;
@@ -51,6 +54,27 @@ public class WearBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() { if (instance == this) instance = null; }
+
+    // save a picture into the phone's gallery (Pictures/오운완) — Android 10+ needs no permission for this
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        String data = call.getString("data", ""), name = call.getString("name", "ounwan.png");
+        if (Build.VERSION.SDK_INT < 29) { call.reject("old-android"); return; }
+        try {
+            byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+            v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/오운완");
+            v.put(MediaStore.Images.Media.IS_PENDING, 1);
+            android.content.ContentResolver cr = getContext().getContentResolver();
+            Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) { call.reject("insert-failed"); return; }
+            try (OutputStream os = cr.openOutputStream(uri)) { os.write(bytes); }
+            v.clear(); v.put(MediaStore.Images.Media.IS_PENDING, 0); cr.update(uri, v, null, null);
+            JSObject r = new JSObject(); r.put("uri", uri.toString()); call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
 
     // earphone button while the rep counter runs: one press = pause / resume
     private MediaSession media;
