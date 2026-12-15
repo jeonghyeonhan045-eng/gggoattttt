@@ -513,7 +513,7 @@ function renderTimer() {
   const r = timerRemain();
   const active = r != null;
   const fr = $('#fx-rest-t'); if (fr) { if (r == null) fxRender(); else fr.textContent = fmtSec(Math.ceil(r)); }
-  const tr = $('#tc-rest-t'); if (tr) { if (r == null) tcRender(); else { tr.textContent = fmtSec(Math.ceil(r)); const tp = $('#tc-rest-p'); if (tp) tp.style.width = `${Math.min(100, (1 - r / (DB.timer.dur || 1)) * 100)}%`; } } else if (r != null && $('#tc-card .tc-card.idle')) tcRender();
+  const tr = $('#tc-rest-t'); if (tr) { if (r == null) restRender(); else { tr.textContent = fmtSec(Math.ceil(r)); const tp = $('#tc-rest-p'); if (tp) tp.style.width = `${Math.min(100, (1 - r / (DB.timer.dur || 1)) * 100)}%`; } } else if (r != null && $('#rest-box') && !$('#rest-box').innerHTML) restRender();
   const st = $('#sheet-timer');
   if (st) {
     const show = active && state.sheet && (state.sheet.kind === 'set' || state.sheet.kind === 'cardio');

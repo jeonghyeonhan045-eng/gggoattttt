@@ -1616,3 +1616,12 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .tc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .tc-try { border: 0; border-radius: 999px; padding: 9px 14px; font-weight: 800; font-size: 14px; background: color-mix(in srgb, var(--acc) 12%, var(--card)); color: var(--acc); }
 .tc-try.on { background: var(--acc); color: #fff; } .tc-foot .linkbtn { font-size: 13px; padding: 0; }
+
+/* getting-started hints, tools row, analysis gate */
+.hint1 { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; padding: 9px 12px; border-radius: 12px; background: var(--acc-soft); font-size: 13.5px; color: var(--ink2); }
+.hint1 span { flex: 1; } .hint1 button { border: 0; background: none; color: var(--ink3); font-size: 15px; padding: 2px 4px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.tools > span { font-size: 12px; color: var(--ink3); font-weight: 700; margin-right: 2px; }
+.tools button { border: 1px solid var(--line); background: var(--card); color: var(--ink2); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
+.gate .k { font-size: 12px; color: var(--ink3); font-weight: 700; } .gate b { display: block; font-size: 22px; margin: 4px 0 8px; }
+.gate .bar { height: 8px; border-radius: 9px; background: var(--line); overflow: hidden; margin-bottom: 8px; } .gate .bar i { display: block; height: 100%; background: var(--acc); }

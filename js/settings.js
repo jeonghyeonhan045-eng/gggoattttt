@@ -47,13 +47,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.25.7 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.26.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.26', items: [
+    '세트 표가 단순해졌어요: 무게·횟수 표가 위로, 페이스메이커·같이하기·좌우 따로·메모는 표 아래 "도구" 줄로. 쓰고 있거나 켜둔 건 그대로 위에 보여요.',
+    '휴식 시간은 세트 표 위에 따로 크게 떠요 (+15초 · 바로 시작).',
+    '처음 쓰는 사람용 안내를 3단계로 줄였어요. 기존 사용자에겐 안 떠요.',
+  ] },
   { v: '7.25.7', items: [
     '앱 아이콘을 다듬었어요.',
     '누적 등급(브론즈·실버·골드)은 없앴어요.',

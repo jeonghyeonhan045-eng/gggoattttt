@@ -101,7 +101,7 @@ const ACT = {
     }
     openSetSheet(el.dataset.eq);
   },
-  'gs-add': () => { const S = state.sheet; if (!S || !S.eq) return; state.gsBase = S.eq; openPicker(); $('#sheet-title').textContent = '같이 할 운동 고르기'; $('#sheet-k').textContent = `${(S.e || {}).name || ''}와 번갈아`; },
+  'gs-add': () => { const S = state.sheet; if (!S || !S.eq) return; markSeen('h_gs'); state.gsBase = S.eq; openPicker(); $('#sheet-title').textContent = '같이 할 운동 고르기'; $('#sheet-k').textContent = `${(S.e || {}).name || ''}와 번갈아`; },
   'gs-go': el => openSetSheet(el.dataset.eq),
   'gs-off': () => { const S = state.sheet, d = day(state.date); if (!S || !d.gs) return; d.gs = d.gs.filter(g => !g.includes(S.eq)); if (!d.gs.length) delete d.gs; save(); refreshSetSheet(); render(); toast('따로 하기로 바꿨어요'); },
   'eq-more': el => { const k = el.dataset.k; state.eqOpen[k] = /^g/.test(k) ? !state.eqOpen[k] : true; renderEqList(); }, // a movement family opens and closes; the others only open
@@ -436,7 +436,7 @@ const ACT = {
   'tut-ck': () => { state.tutCk = (state.tutCk || 0) + 1; setSheetBody(tutorialHtml(state.tutI), true); },
   'tut-sex': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { sex: el.dataset.v }); save(); setSheetBody(tutorialHtml(state.tutI), true); },
   'tut-goal': el => { DB.settings.mode = el.dataset.v; save(); setSheetBody(tutorialHtml(state.tutI), true); },
-  'tut-end': el => { DB.settings.tutV = 2; save(); closeSheet(); state.tab = 'workout'; render(); if (el.dataset.then === 'routines') setTimeout(openRoutines, 50); },
+  'tut-end': el => { DB.settings.tutV = 2; DB.settings.seenInit = 1; save(); closeSheet(); state.tab = 'workout'; render(); if (el.dataset.then === 'routines') setTimeout(openRoutines, 50); },
   'tut-open': () => { closeSheet(); setTimeout(() => openTutorial(0), 30); },
   'rt-exp': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { exp: +el.dataset.v }); save(); setSheetBody(routinesHtml(), true); },
   'rt-freq': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { freq: +el.dataset.v }); save(); setSheetBody(routinesHtml(), true); },
@@ -580,8 +580,11 @@ const ACT = {
   'voice-presets': () => { state.voicePresets = !state.voicePresets; render(); },
   'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcPackLoad(v).then(() => tcSaySeq([v.n(1), v.n(2), v.n(3), v.goal])); },
   'tc-pause': () => { const X = state.tc; if (!X) return; X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else { tcRender(); const n = !state.tcEar && $('#tc-num'); if (n) { n.focus(); n.select(); } } },
-  'tc-rest-add': () => { timerAdd(15); tcRender(); },
-  'tc-rest-skip': () => { timerStop(); tcRender(); },
+  'tc-rest-add': () => { timerAdd(15); restRender(); },
+  'tc-rest-skip': () => { timerStop(); restRender(); },
+  'hint-x': el => { markSeen(el.dataset.k); const h = el.closest('.hint1'); if (h) h.remove(); },
+  'tc-open': () => { const S = state.sheet; if (!S) return; S.tcOpen = true; markSeen('h_tc'); refreshSetSheet(); },
+  'note-open': () => { const S = state.sheet; if (!S) return; S.noteOpen = true; refreshSetSheet(); setTimeout(() => { const n = document.querySelector('#sheet-body .fx-note'); if (n) n.focus(); }, 30); },
   'tc-adj': el => { const X = state.tc; if (!X) return; X.count = Math.max(0, X.count + +el.dataset.d); tcRender(); },
   'tc-end': () => tcStop(true),
   'tc-cancel': () => tcStop(false),

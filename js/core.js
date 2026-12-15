@@ -406,3 +406,23 @@ function readCode(text) {
 
 /* one side at a time (single-arm row, lunge…): each set keeps left and right reps; r is the weaker side, so targets follow it */
 const sideOn = id => !!(DB.eqSide || {})[id];
+
+/* one-time hints: shown once, one per screen, never again after dismissing */
+const HINT_KEYS = ['h_tc', 'h_gs', 'tab_records', 'tab_analysis', 'tab_body'];
+function seen(k) { return !!((DB.settings.seen || {})[k]); }
+function markSeen(k) { DB.settings.seen = DB.settings.seen || {}; if (!DB.settings.seen[k]) { DB.settings.seen[k] = 1; save(); } }
+function trainedDays() { let n = 0; for (const k in DB.days) if (trainedDay(k)) n++; return n; }
+let hintShown = false; // reset each render: one hint per screen
+function hintHtml(k, html) {
+  if (hintShown || seen(k) || (state.sheet && state.sheet.kind === 'tutorial')) return '';
+  hintShown = true;
+  return `<div class="hint1"><span>${html}</span><button data-act="hint-x" data-k="${k}" aria-label="닫기">✕</button></div>`;
+}
+// people who already use the app see none of the getting-started hints
+function hintsMigrate() {
+  if (DB.settings.seenInit) return;
+  DB.settings.seenInit = 1;
+  if (trainedDays() >= 1) { DB.settings.seen = DB.settings.seen || {}; HINT_KEYS.forEach(k => { DB.settings.seen[k] = 1; }); }
+  if (Object.keys(DB.eqTempo || {}).length || DB.settings.tcVoice) DB.settings.tcUsed = 1;
+  save();
+}

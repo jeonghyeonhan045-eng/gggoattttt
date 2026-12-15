@@ -88,7 +88,12 @@ function render() {
   $('#datelabel').innerHTML = state.date === t ? '오늘' : `${esc(dateLabel(state.date))}<small>오늘로</small>`;
   const main = $('#main');
   const views = { workout: viewWorkout, diet: viewDiet, records: viewRecords, analysis: viewAnalysis, body: viewBody };
-  main.innerHTML = (SAVE_FAIL ? `<section class="card savefail" id="savefail"><b>기록이 저장되지 않고 있어요</b><div class="small">폰 저장 공간이 부족하거나 브라우저가 저장을 막고 있어요. 앱을 닫기 전에 백업을 내보내세요.</div><button class="btn sm primary" style="margin-top:8px" data-act="export">백업 내보내기</button></section>` : '') + views[state.tab]();
+  hintShown = false;
+  const TAB_HINT = { records: '운동한 날이 달력에 쌓여요. 날짜를 누르면 그날 기록을 보고 고칠 수 있어요.', analysis: '기록이 쌓이면 부위별 세트, 무게 변화, 쉬어야 할 때를 알려줘요.', body: '인바디 결과지 사진이나 체중만 넣어도 돼요. 목표를 고르면 하루 칼로리를 계산해요.' };
+  const tabHint = TAB_HINT[state.tab] ? hintHtml('tab_' + state.tab, TAB_HINT[state.tab]) : '';
+  const nDays = state.tab === 'analysis' ? trainedDays() : 99;
+  const gate = nDays < 3 ? `<section class="card gate"><div class="k">분석</div><b>기록 ${nDays}/3일</b><div class="bar"><i style="width:${nDays / 3 * 100}%"></i></div><div class="small muted">운동한 날이 3일 쌓이면 부위별 세트, 무게 변화, 쉬어야 할 때를 보여줘요.</div></section>` : '';
+  main.innerHTML = (SAVE_FAIL ? `<section class="card savefail" id="savefail"><b>기록이 저장되지 않고 있어요</b><div class="small">폰 저장 공간이 부족하거나 브라우저가 저장을 막고 있어요. 앱을 닫기 전에 백업을 내보내세요.</div><button class="btn sm primary" style="margin-top:8px" data-act="export">백업 내보내기</button></section>` : '') + tabHint + (gate || views[state.tab]());
   decorateHeads(main);
   if (state.tab === 'workout') renderEqList();
   if (state.tab === 'body') eyeHydrate();

@@ -373,7 +373,7 @@ function viewWorkout() {
       <div class="row" style="gap:6px"><button class="btn sm" data-act="timer-presets">바꾸기</button><button class="btn primary sm" data-act="timer-start" data-s="${S.rest}">시작</button></div></div>
     ${state.timerPresets ? `<div class="presets">${[45, 60, 90, 120, 150, 180, 240].map(s => `<button class="chip ${s === S.rest ? 'on' : ''}" data-act="rest-default" data-s="${s}">${fmtSec(s)}</button>`).join('')}</div>` : ''}
   </section>`;
-  { const v = tcVoice(); h += `<section class="card timercard slim" id="voice-card"><div class="row between"><div><div class="small muted">페이스메이커 (숫자 세기) 목소리</div><div class="tlabel" style="font-size:20px">${esc(v.l)}</div></div>
+  if (DB.settings.tcUsed || state.voicePresets) { const v = tcVoice(); h += `<section class="card timercard slim" id="voice-card"><div class="row between"><div><div class="small muted">페이스메이커 (숫자 세기) 목소리</div><div class="tlabel" style="font-size:20px">${esc(v.l)}</div></div>
       <div class="row" style="gap:6px"><button class="btn sm" data-act="voice-presets">바꾸기</button><button class="btn sm" data-act="voice-try">듣기</button></div></div>
     ${state.voicePresets ? `<div class="presets">${TC_VOICES.map(x => `<button class="chip ${x.id === v.id ? 'on' : ''}" data-act="tc-voice" data-v="${x.id}">${esc(x.l)}</button>`).join('')}</div>` : ''}</section>`; }
 
@@ -1139,6 +1139,7 @@ function gripHtml(e, type) {
     }).join('')}</div><div class="note">진하게 칠한 곳이 그 그립에서 주로 쓰는 부위예요.</div></details></div>`;
 }
 function setSheetHtml(e) {
+  hintShown = false;
   const S = state.sheet, type = typeOfEq(e);
   const prev = prevSessionOfEq(e.id, state.date);
   const pr = prOfEq(e.id), tpr = prOfType(type);
@@ -1148,7 +1149,9 @@ function setSheetHtml(e) {
   const sg = dlx ? { kind: 'hold', w: dlx.u === S.u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), S.u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : progressionHint(e, prev, S.u);
   const prevTxt = i => { if (!prev) return '–'; const p = prev.sets[i]; return !p ? '–' : +p.w > 0 ? `${trimNum(p.u === S.u ? p.w : r1(fromKg(setKg(p), S.u)))}×${p.r}` : `${p.r}${isTimed(e) ? '초' : '회'}`; };
   const wPh = e.bw || BW_NEXT[e.id] ? '맨몸' : '0';
-  let top = `<input class="fx-note" style="margin:0 0 10px" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc((DB.eqNote || {})[e.id] || '')}" data-on="eq-note" data-eq="${esc(e.id)}">`;
+  const note = (DB.eqNote || {})[e.id] || '', showNote = !!note || S.noteOpen;
+  const showTc = !!(state.tc && state.tc.eq === e.id) || S.tcOpen || !!(DB.eqTempo || {})[e.id], gsOn = !!gsOf(state.date, e.id), side = sideOn(e.id);
+  let top = '';
   if (sg) top += `<div class="infobox sugg ${sg.kind}"><div class="row between" style="gap:8px">
       <div><div class="k">오늘 추천</div><b class="num">${esc(sgTxt(sg, S.u, e))}</b><div class="small muted" style="margin-top:2px">${esc(sg.why)}</div></div>
       ${sg.next ? `<button class="btn sm primary" data-act="open-set" data-eq="${esc(sg.next)}">바꾸기</button>` : `<button class="btn sm primary" data-act="apply-sugg" data-w="${sg.w > 0 ? sg.w : ''}" data-r="${sg.r}">적용</button>`}</div></div>`;
@@ -1168,11 +1171,12 @@ function setSheetHtml(e) {
       <button class="btn sm ghost" style="margin-left:auto" data-act="eq-hist" data-eq="${esc(e.id)}">기록</button>
       <a class="btn sm ghost" href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">▶ 자세</a>
       <button class="btn sm ghost" data-act="fav" data-eq="${esc(e.id)}">${fav ? '★' : '☆'} 즐겨찾기</button></div>
-    ${prBannerHtml(e)}${S.rows.length ? `<div id="tc-card">${tcCardHtml(e)}</div>` : ''}${gsBarHtml(state.date, e)}
+    ${prBannerHtml(e)}<div id="rest-box">${restBoxHtml()}</div>${S.rows.length && showTc ? `<div id="tc-card">${tcCardHtml(e)}</div>` : ''}${gsOn ? gsBarHtml(state.date, e) : ''}
+    ${showNote ? `<input class="fx-note" style="margin:0 0 10px" type="text" maxlength="60" placeholder="메모 — 의자 4칸, 그립 넓게 등 (다음에도 보여요)" value="${esc(note)}" data-on="eq-note" data-eq="${esc(e.id)}">` : ''}
     ${top}
     <div class="row between" style="margin-top:12px;gap:8px">
       <div class="setcount"><span class="small muted">세트</span>${[3, 4, 5, 6].map(n => `<button class="${todays.length + S.rows.length === n ? 'on' : ''}" data-act="set-count" data-n="${n}">${n}</button>`).join('')}</div>
-      <button class="sidetog ${sideOn(e.id) ? 'on' : ''}" data-act="side-tog" title="왼쪽·오른쪽 따로 기록">좌우 따로</button><div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
+      ${side ? `<button class="sidetog on" data-act="side-tog" title="왼쪽·오른쪽 따로 기록">좌우 따로</button>` : ''}<div class="unitseg" title="기구에 적힌 단위로 고르세요"><button class="${S.u === 'kg' ? 'on' : ''}" data-act="set-unit" data-u="kg">kg</button><button class="${S.u === 'lb' ? 'on' : ''}" data-act="set-unit" data-u="lb">lb</button></div>
     </div>
     <div class="settable">
       <div class="st-h"><span>세트</span><span>지난번</span><span>${S.u}</span><span>회</span><span>완료</span></div>
@@ -1197,6 +1201,11 @@ function setSheetHtml(e) {
     </div>
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
+    ${(() => { const chips = [S.rows.length && !showTc ? '<button data-act="tc-open">▶ 페이스메이커</button>' : '', !gsOn ? '<button data-act="gs-add">+ 같이하기</button>' : '', !side ? '<button data-act="side-tog">좌우 따로</button>' : '', !showNote ? '<button data-act="note-open">메모</button>' : ''].filter(Boolean);
+      if (!chips.length) return '';
+      const nDay = trainedDays(), nEq = new Set(dayRO(state.date).sets.map(x => x.eq)).size;
+      const hint = S.rows.length && !showTc && nDay >= 3 ? hintHtml('h_tc', '같은 템포로 숫자를 세줘요 — <b>▶ 페이스메이커</b>') : !gsOn && nEq >= 4 ? hintHtml('h_gs', '쉬는 시간 줄이려면 두 운동을 묶어보세요 — <b>+ 같이하기</b>') : '';
+      return `${hint}<div class="tools"><span>도구</span>${chips.join('')}</div>`; })()}
     ${!S.rows.length && todays.length ? `<button class="btn primary block big" style="margin-top:10px" data-act="sheet-close">✓ ${todays.length}세트 완료 · 닫기</button>` : ''}
     <div class="ss-below">${gripHtml(e, type)}
     ${musclePeekHtml(e.name, type, e.m, false, gripOf(e))}</div>
@@ -1425,34 +1434,18 @@ function guideHtml() {
 function tutSteps() {
   const pf = DB.settings.profile || {}, gk = DB.settings.mode;
   return [
-    { t: '오운완에 오신 걸 환영해요', b: `<p>헬스장에서 한 운동을 기록하면, 어느 부위를 얼마나 했는지, 무게가 오르고 있는지, 쉬어야 할 때인지까지 알아서 분석해주는 앱이에요.</p>
-      <p>화면 아래 탭 4개가 전부예요. 지금부터 실제 화면에서 하나씩 짚어드릴게요. <b>밝게 보이는 곳</b>이 설명하는 위치예요.</p><p class="small muted">2분 정도 걸려요. 건너뛰어도 설정에서 다시 볼 수 있어요.</p>` },
-    { at: 'main button[data-act="picker-open"]', tap: 1, t: '운동 추가', b: `<p><b>밝게 빛나는 "+ 운동 추가"를 직접 눌러보세요.</b></p><ul class="tut-ol"><li>실제로는 기구 목록이 열려요. 위에서 <b>부위</b>(가슴·등·하체…)를 고르거나 이름으로 검색하세요. 헬스장 기구의 브랜드(Hammer Strength, 뉴텍 등)로 찾아도 돼요.</li><li>한 번 쓴 기구는 다음부터 맨 위 "내가 쓴 기구"에 올라와요.</li><li>목록에 없으면 맨 아래 <b>직접 추가</b> — 이름만 넣으면 어느 부위를 쓰는지 앱이 판단해요.</li></ul>` },
-    { t: '세트 기록 연습', practice: 1, b: `<p>기구를 고르면 이 표가 나와요. <b>세트를 했다고 치고 ✓를 차례로 눌러보세요.</b></p>
-      <div class="tut-table">${[0, 1, 2].map(j => { const d = j < (state.tutCk || 0), nx = j === (state.tutCk || 0); return `<div class="r ${d ? 'done' : nx ? 'next' : ''}"><span>${j + 1}</span><span>40kg</span><span>${j === 2 ? 8 : 10}회</span><button class="ck ${d ? 'on' : ''}" ${nx ? 'data-act="tut-ck"' : 'disabled'} aria-label="${j + 1}세트 완료">✓</button></div>`; }).join('')}</div>
-      ${(state.tutCk || 0) >= 3 ? `<div class="tut-ok">✓ 잘했어요! 실제로는 이 순간 다음 운동 고르기 화면이 열려요.</div>` : (state.tutCk || 0) ? `<div class="tut-ok soft">✓를 누르면 휴식 타이머가 돌아요(화면 위 시계). 다음 세트도 눌러보세요.</div>` : ''}
-      <ul class="tut-ol"><li>무게·횟수는 앞 세트나 지난번 기록에서 미리 채워져요. 실제로 한 횟수가 다르면 숫자만 고치고 ✓.</li><li>운동 중에 바로 눌러도 되고, 끝나고 몰아서 기록해도 돼요.</li><li>무게를 올릴 때가 되면 "오늘 추천"으로 알려줘요.</li><li>다 끝나면 운동 탭 위쪽 <b>"✓ 오늘 운동 마무리하기"</b> — 오늘 쓴 부위 그림과 피드백이 나와요. 더 하고 싶으면 "이어서 하기".</li></ul>` },
-    { at: 'main button[data-act="routines-open"]', tap: 1, t: '루틴', b: `<p><b>"루틴"을 눌러보세요.</b></p><ul class="tut-ol"><li>뭘 할지 모르겠으면 여기. 맨 위 <b>추천</b>은 성별·목표에 맞춘 프로그램이에요.</li><li>프로그램을 시작하면 오늘 할 종목·세트가 한 번에 깔리고, 다음엔 순서대로 다음 날 루틴이 나와요.</li><li><b>집에서</b> 탭엔 기구 없이 하는 맨몸 루틴이 있어요.</li></ul>` },
-    { at: 'main .reccard', t: '오늘 추천', b: `<ul class="tut-ol"><li>내 순서와 쉰 날을 보고 오늘 할 부위를 골라줘요. 버튼 하나로 지난번 그 부위 운동이 그대로 계획에 들어가요.</li><li>운동이 끝나면 여기가 <b>내일 추천</b>으로 바뀌어요. "내일 계획에 넣기"를 누르면 지난번 기록을 보고 <b>종목마다 목표</b>를 하나씩 골라요.</li><li>"왜?"를 누르면 이유가 나와요.</li></ul>` },
-    { t: '운동 모드', b: `<ul class="tut-ol"><li>계획이 있는 날엔 <b>▶ 운동 모드</b>로 한 종목씩 크게 보며 해요. 맨 위에 전날 잡은 <b>내 목표</b>가 나오고, 무게·횟수가 미리 채워져요.</li><li>계획의 종목 옆 <b>⋯</b>: 기구가 차 있으면 <b>오늘만 바꾸기</b>, 두 종목을 <b>슈퍼세트</b>로 묶기.</li><li>한 종목이 끝나면 "몇 개 더 할 수 있었어요?"를 한 번 물어봐요. 눌러두면 다음 목표가 정확해져요.</li><li>운동 모드를 켜두면 화면이 꺼지지 않아요.</li></ul>` },
-    { at: 'header .datenav', t: '날짜 옮기기', b: `<ul class="tut-ol"><li>‹ › 로 날짜를 옮기면 그날 기록을 보거나, 깜빡한 운동을 나중에 넣을 수 있어요.</li><li>날짜를 누르면 오늘로 돌아와요.</li></ul>` },
-    { at: 'nav button[data-tab="records"]', tap: 'records', t: '기록 탭', b: `<p><b>아래 "기록" 탭을 눌러보세요.</b></p>` },
-    { at: 'main section.card', t: '기록 탭', b: `<ul class="tut-ol"><li>운동한 날이 달력에 표시돼요. 날짜를 누르면 그날 한 운동을 보고 고칠 수 있어요.</li><li>운동 안 한 날도 한눈에 보여서 꾸준함을 확인하기 좋아요. 지난 날짜를 눌러 그날 운동을 나중에 넣어도 돼요.</li></ul>` },
-    { at: 'nav button[data-tab="analysis"]', tap: 'analysis', t: '분석 탭', b: `<p><b>"분석" 탭을 눌러보세요.</b> 기록하면 생기는 것들이 여기 모여요.</p>` },
-    { at: 'main .bodymaps', t: '분석 탭 — 기록하면 생기는 것', b: `${document.querySelector('main .bodymaps') ? '' : musclePeekHtml('바벨 힙 쓰러스트', '힙 쓰러스트', '다리', true)}<ul class="tut-ol"><li><b>해부도</b>: 이번 주 많이 한 부위일수록 빨갛게. 기구마다 주로 쓰는 부위(1세트)·같이 쓰는 부위(0.25–0.5세트)를 따로 계산해요.</li><li><b>부위별 주간 세트</b>: 근육당 주 10–20세트(연구 기준)와 비교. 누르면 윗가슴·광배·햄스트링 같은 세부 부위가 나와요.</li><li><b>목표에 맞춘 조언</b>, 빠진 종목, 쉬어야 할 때(디로딩), 무게가 오르는지, 운동으로 쓴 칼로리, 종목별 최고 기록(PR).</li><li>기록이 2–3주 쌓일수록 정확해져요.</li></ul>` },
-    { at: 'nav button[data-tab="body"]', tap: 'body', t: '바디 탭', b: `<p><b>"바디" 탭을 눌러보세요.</b> 인바디와 체중을 관리하는 곳이에요.</p>` },
-    { at: 'main .photo-pick', t: '바디 탭 — 인바디', b: `<ul class="tut-ol"><li><b>결과지 사진</b>을 올리면 숫자를 읽어서 칸에 채워줘요. 잘못 읽힌 칸만 고치면 돼요. 사진은 휴대폰 안에서만 처리돼요.</li><li>체지방률·내장지방·근육량·좌우 균형 등을 논문 기준과 비교해서 쉬운 말로 풀어줘요.</li><li>위의 <b>목표</b>(살 빼기, 증량 등)를 고르면 하루 칼로리와 탄수화물·단백질·지방 양을 계산하고, 체중이 맞는 속도로 변하는지 봐줘요.</li><li>인바디가 없으면 체중만 가끔 넣어도 돼요.</li></ul>` },
-    { at: 'main .eye-row', t: '바디 탭 — 눈바디', b: `<ul class="tut-ol"><li>정면·후면 사진을 날짜별로 저장해요. <b>가이드 촬영</b>은 지난 사진을 반투명하게 겹쳐서 같은 거리·자세로 찍게 해줘요.</li><li><b>지난번과 비교</b>: 두 날짜 사진을 슬라이더로 겹쳐 봐요.</li><li><b>Claude에게 평가받기</b>: 인바디·운동 기록·지난 평가가 담긴 질문을 복사해서 Claude에 사진과 같이 보내요. 받은 평가를 붙여넣으면 저장되고 다음 평가에 이어져요.</li><li>사진은 이 폰 안에만 있어요.</li></ul>` },
-    { at: 'header [data-act="settings"]', t: '설정', b: `<ul class="tut-ol"><li>kg/lb 기본 단위, 휴식 타이머, 다크 모드를 바꿔요.</li><li><b>기능 설명</b>에 이 안내보다 자세한 설명이 있고, 사용법을 다시 볼 수 있어요.</li><li>분석에 쓴 논문 목록도 여기 있어요.</li></ul>` },
-    { t: '마지막으로, 나에 맞추기', b: `<p class="small muted" style="margin-top:0">인바디 분석(성별·나이 기준이 달라요), 칼로리 계산, 루틴 추천(경력·횟수·목표에 맞춰서)에 쓰여요. 바디 탭에서 언제든 바꿀 수 있어요.</p>
+    { t: '오운완 시작 — 나에 맞추기', b: `<p style="margin-top:0">운동을 기록하면 부위, 무게 변화, 쉴 때까지 알아서 봐주는 앱이에요. <b>기록 1개면 시작돼요.</b> 나머지는 쓰다 보면 알려드릴게요.</p><p class="small muted">아래는 루틴 추천과 칼로리 계산에 쓰여요. 나중에 바디 탭에서 바꿀 수 있어요.</p>
       <div class="field"><label>성별</label><div class="seg">${[['f', '여성'], ['m', '남성']].map(([v, l]) => `<button class="${pf.sex === v ? 'on' : ''}" data-act="tut-sex" data-v="${v}">${l}</button>`).join('')}</div></div>
-      <div class="grid2"><div class="field"><label>출생연도</label><input id="tut-birth" type="number" inputmode="numeric" placeholder="예: 1995" value="${pf.birth || ''}" data-on="tut-pf" data-k="birth"></div>
-        <div class="field"><label>키 (cm)</label><input id="tut-height" type="number" inputmode="decimal" placeholder="예: 165" value="${pf.height || ''}" data-on="tut-pf" data-k="height"></div></div>
       <div class="field"><label>운동 경력 — 스스로 판단해서 골라주세요</label><div class="seg">${EXP_OPTS.map(([, l], i) => `<button class="${pf.exp === i ? 'on' : ''}" data-act="tut-exp" data-v="${i}">${l}</button>`).join('')}</div>
         <div class="note">${pf.exp == null ? '꾸준히 운동한 기간 기준이에요. 쉬었다가 다시 시작하면 한 단계 낮게 고르세요.' : ['초급 루틴부터 추천해요. 동작을 익히면서 매번 조금씩 무게를 올리는 시기예요.', '초급 루틴부터 추천해요. 매번 조금씩 무게가 오른다면 아직 초급 루틴이 가장 효율적이에요.', '중급 루틴 위주로 추천해요. 주 단위로 증량·볼륨을 관리하는 시기예요.', '상급 루틴까지 추천해요. 고볼륨·강도 기법은 회복 관리가 같이 돼야 효과가 있어요.'][pf.exp]}</div></div>
       <div class="field"><label>일주일에 운동할 수 있는 횟수 (평균 또는 계획)</label><div class="seg">${Object.entries(FREQ_L).map(([v, l]) => `<button class="${pf.freq == v ? 'on' : ''}" data-act="tut-freq" data-v="${v}">${l}</button>`).join('')}</div></div>
       <div class="field"><label>목표</label><div class="chips goalchips">${GOAL_ORDER.map(v => `<button class="chip ${gk === v ? 'on' : ''}" data-act="tut-goal" data-v="${v}">${GOALS[v].l}</button>`).join('')}</div>
         ${GOALS[gk] ? `<div class="note">${esc(GOALS[gk].d)}</div>` : ''}</div>` },
+    { at: 'main button[data-act="picker-open"]', tap: 1, t: '운동 추가', b: `<p><b>밝게 빛나는 "+ 운동 추가"를 직접 눌러보세요.</b></p><ul class="tut-ol"><li>실제로는 기구 목록이 열려요. 위에서 <b>부위</b>(가슴·등·하체…)를 고르거나 이름으로 검색하세요. 헬스장 기구의 브랜드(Hammer Strength, 뉴텍 등)로 찾아도 돼요.</li><li>한 번 쓴 기구는 다음부터 맨 위 "내가 쓴 기구"에 올라와요.</li><li>목록에 없으면 맨 아래 <b>직접 추가</b> — 이름만 넣으면 어느 부위를 쓰는지 앱이 판단해요.</li></ul>` },
+    { t: '세트 기록 연습', practice: 1, b: `<p>기구를 고르면 이 표가 나와요. <b>세트를 했다고 치고 ✓를 차례로 눌러보세요.</b></p>
+      <div class="tut-table">${[0, 1, 2].map(j => { const d = j < (state.tutCk || 0), nx = j === (state.tutCk || 0); return `<div class="r ${d ? 'done' : nx ? 'next' : ''}"><span>${j + 1}</span><span>40kg</span><span>${j === 2 ? 8 : 10}회</span><button class="ck ${d ? 'on' : ''}" ${nx ? 'data-act="tut-ck"' : 'disabled'} aria-label="${j + 1}세트 완료">✓</button></div>`; }).join('')}</div>
+      ${(state.tutCk || 0) >= 3 ? `<div class="tut-ok">✓ 잘했어요! 실제로는 이 순간 다음 운동 고르기 화면이 열려요.</div>` : (state.tutCk || 0) ? `<div class="tut-ok soft">✓를 누르면 휴식 타이머가 돌아요(화면 위 시계). 다음 세트도 눌러보세요.</div>` : ''}
+      <ul class="tut-ol"><li>무게·횟수는 앞 세트나 지난번 기록에서 미리 채워져요. 실제로 한 횟수가 다르면 숫자만 고치고 ✓.</li><li>운동 중에 바로 눌러도 되고, 끝나고 몰아서 기록해도 돼요.</li><li>무게를 올릴 때가 되면 "오늘 추천"으로 알려줘요.</li><li>다 끝나면 운동 탭 위쪽 <b>"✓ 오늘 운동 마무리하기"</b> — 오늘 쓴 부위 그림과 피드백이 나와요. 더 하고 싶으면 "이어서 하기".</li></ul>` },
   ];
 }
 function tutorialHtml(i) {
@@ -1575,7 +1568,7 @@ function tcSay(text) {
 function tcStart(i) {
   const S = state.sheet; if (!S || S.kind !== 'set') return; const row = S.rows[i]; if (!row) return;
   const target = parseInt(row.r, 10) || 10;
-  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null }; tcKeys(true); tcPackLoad(tcVoice());
+  state.tc = { i, eq: S.eq, target, count: 0, phase: 'prep', left: 3, paused: false, side: sideOn(S.eq) ? 'L' : null }; tcKeys(true); tcPackLoad(tcVoice()); if (!DB.settings.tcUsed) { DB.settings.tcUsed = 1; markSeen('h_tc'); save(); }
   try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {}
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { state.tcLock = l; }).catch(() => {}); } catch (e) {}
   tcRender(); tcTick();
@@ -1631,7 +1624,7 @@ function tcCardHtml(e) {
   const steps = state.tcEdit ? `<div class="tc-steps">${['가기', '멈춤', '돌아오기'].map((l, j) => `<div><span>${l}</span><button data-act="tc-step" data-j="${j}" data-d="-1">−</button><b class="num">${tp[j]}초</b><button data-act="tc-step" data-j="${j}" data-d="1">+</button></div>`).join('')}</div>` : '';
   const voice = `<div class="tc-foot"><button class="tc-try ${state.tcTry ? 'on' : ''}" data-act="tc-preview">${state.tcTry ? '■ 그만 듣기' : '▶ 템포 듣기'}</button><button class="linkbtn" data-act="tc-voice-go">목소리 ${esc(v.l)} · 바꾸기</button></div>`;
   tcPackLoad(tcVoice()); // decode the recorded voice ahead of the first count
-  const rr = timerRemain(), rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
+  const rr = null, rest = rr != null ? `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>` : '';
   if (!T) return `<div class="tc-card idle">${rest}<div class="tc-h"><b>페이스메이커</b><span>숫자 세기 · 목표 ${target}회</span><button class="btn sm primary" data-act="tc-start">▶ 시작</button></div>
     <div class="tc-sub">${sub}</div>${presets}${steps}${voice}</div>`;
   const ph = T.phase === 'prep' ? `준비 ${T.left || ''}` : T.paused ? '일시정지' : T.phase === 'hold' ? '멈춤' : '', over = T.count >= T.target;
@@ -1647,3 +1640,10 @@ function tcCardHtml(e) {
 
 /* earphone button (one press) pauses / resumes the counter — phone app only */
 function tcKeys(on) { try { if (P.WearBridge && P.WearBridge.mediaKeys) P.WearBridge.mediaKeys({ on }).catch(() => {}); } catch (e) {} }
+
+/* rest countdown in the set table: its own box, independent of the pacemaker */
+function restBoxHtml() {
+  const rr = timerRemain(); if (rr == null) return '';
+  return `<div class="tc-rest" id="tc-rest"><div><span>${DB.timer.paused != null ? '휴식 멈춤' : '휴식 중'}</span><b class="num" id="tc-rest-t">${fmtSec(Math.ceil(rr))}</b></div><i><i id="tc-rest-p" style="width:${Math.min(100, (1 - rr / (DB.timer.dur || 1)) * 100)}%"></i></i><div class="tc-rest-b"><button data-act="tc-rest-add">+15초</button><button data-act="tc-rest-skip">바로 시작</button></div></div>`;
+}
+function restRender() { const b = document.getElementById('rest-box'); if (b) b.innerHTML = restBoxHtml(); }
