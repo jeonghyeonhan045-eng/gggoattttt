@@ -47,13 +47,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.22.1 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.23.0 · ${isNative ? 'Android 앱' : '웹'}</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.23', items: [
+    '좌우 따로: 세트 표 kg/lb 옆 "좌우 따로"를 켜면 왼쪽·오른쪽 횟수를 따로 적어요. 다음 목표는 약한 쪽 기준이에요.',
+    '페이스메이커도 좌우 따로면 왼쪽을 다 센 뒤 "오른쪽"으로 넘어가서 다시 세요.',
+    '운동 탭 휴식 카드 아래에서 페이스메이커 목소리를 바로 바꾸고 들어볼 수 있어요.',
+  ] },
   { v: '7.22', items: [
     '세트 표 맨 위 "페이스메이커"(숫자 세기): ▶ 시작 → 3초 준비 후 템포에 맞춰 목표 횟수까지 세어줘요. 목표를 넘기면 계속 세고, 종료를 누르면 그 횟수로 기록돼요.',
     '템포(보통·느리게·빠르게·네거티브·직접)와 목소리(기본 코치·헬창 형님·조교·차분한 코치·보디빌더(영어)·삑 소리만)는 같은 카드에서 바로 바꿔요.',

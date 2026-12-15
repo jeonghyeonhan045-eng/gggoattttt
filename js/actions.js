@@ -136,20 +136,20 @@ const ACT = {
   'row-check': el => {
     const S = state.sheet, i = +el.dataset.i, row = S.rows[i], e = S.e || eqOrRecord(S.eq);
     if (state.date > today() && !el.dataset.fut) { askConfirm(`${dateLabel(state.date)}는 아직 안 온 날이에요 — 오늘로 기록할까요?`, '오늘로 기록', () => { state.date = today(); render(); ACT['row-check']({ dataset: { i: String(i), fut: '1', zok: el.dataset.zok || '' } }); }); return; }
-    const w = parseFloat(row.w), r = parseInt(row.r, 10);
+    const w = parseFloat(row.w), rl = parseInt(row.r, 10), rr = sideOn(e.id) ? (parseInt(row.r2, 10) || rl) : null, r = rr != null ? Math.min(rl, rr) : rl; // two sides: the weaker one counts for targets
     if (wTooBig(w, S.u)) return;
     if (r > 300) { toast('횟수가 너무 커요 — 다시 확인해 주세요'); return; }
     if (!(r > 0)) { toast('횟수를 넣어주세요'); const inp = $(`#sheet-body input[data-on="row-r"][data-i="${i}"]`); if (inp) inp.focus(); return; }
     if (!(el.dataset.zok) && !zeroOk(e, w)) { askConfirm('무게를 안 넣었어요 — 맨몸(0kg)으로 기록할까요?', '맨몸으로 기록', () => { state.zeroOk[e.id] = 1; ACT['row-check']({ dataset: { i: String(i), zok: '1' } }); }); return; }
     S.rows.splice(i, 1);
     // a weight you changed carries to the next rows you haven't touched
-    for (const nx of S.rows) { if (row.touched && !nx.touched) nx.w = w > 0 ? w : 0; if (!nx.rTouched && !(parseInt(nx.r, 10) > 0)) nx.r = r; }
+    for (const nx of S.rows) { if (row.touched && !nx.touched) nx.w = w > 0 ? w : 0; if (!nx.rTouched && !(parseInt(nx.r, 10) > 0)) { nx.r = rl; if (rr != null) nx.r2 = rr; } }
     // done together with others: next one in the round with sets left, no rest until the round wraps around
     const g = gsOf(state.date, e.id); let gsNext = null, gsWrap = false;
     if (g) { const i = g.indexOf(e.id), left = id => gsLeft(state.date, id) - (id === e.id ? 1 : 0);
       for (let j = 1; j <= g.length; j++) { const id = g[(i + j) % g.length]; if (left(id) > 0) { gsNext = id; gsWrap = (i + j) >= g.length; break; } } }
     if (gsNext && !gsWrap) state.noRest = true;
-    addStrengthSet(e, w, S.u, r, null); state.openEq = e.id; state.noRest = false;
+    const nset = addStrengthSet(e, w, S.u, r, null); if (rr != null && nset) { nset.rL = rl; nset.rR = rr; save(); } state.openEq = e.id; state.noRest = false;
     if (gsNext) { refreshSetSheet(); render(); const nn = (eqById(gsNext) || eqOrRecord(gsNext) || {}).name || '';
       setTimeout(() => { if (state.sheet && state.sheet.kind === 'set' && state.sheet.eq === e.id) { openSetSheet(gsNext); toast(gsWrap ? `한 바퀴 끝 · 쉬고 다시 ${nn}` : `쉬지 말고 바로 ${nn}`); } }, 400);
       return; }
@@ -572,6 +572,9 @@ const ACT = {
     if (el.dataset.save) { DB.routines.unshift({ id: uid(), name: String(R.data.n || '받은 루틴').slice(0, 20), list }); save(); toast('내 루틴에 저장했어요'); }
     save(); bump(); closeSheet(); if (el.dataset.start) startPlan(list, String(R.data.n || '받은 루틴').slice(0, 20), null); render(); },
   'tc-start': () => tcStart(0),
+  'side-tog': () => { const S = state.sheet; if (!S) return; DB.eqSide = DB.eqSide || {}; if (DB.eqSide[S.eq]) delete DB.eqSide[S.eq]; else DB.eqSide[S.eq] = true; save(); refreshSetSheet(); toast(sideOn(S.eq) ? '왼쪽·오른쪽 횟수를 따로 적어요 — 목표는 약한 쪽 기준' : '좌우 따로 끔'); },
+  'voice-presets': () => { state.voicePresets = !state.voicePresets; render(); },
+  'voice-try': () => { const v = tcVoice(); try { tcAudio = tcAudio || new (window.AudioContext || window.webkitAudioContext)(); if (tcAudio.state === 'suspended') tcAudio.resume(); } catch (e) {} if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)} ${v.goal}`); },
   'tc-pause': () => { const X = state.tc; if (!X) return; X.paused = !X.paused; clearTimeout(X.h); if (!X.paused) tcTick(); else tcRender(); },
   'tc-adj': el => { const X = state.tc; if (!X) return; X.count = Math.max(0, X.count + +el.dataset.d); tcRender(); },
   'tc-end': () => tcStop(true),
@@ -579,7 +582,7 @@ const ACT = {
   'tc-edit': () => { state.tcEdit = !state.tcEdit; tcRender(); },
   'tc-tempo': el => { DB.eqTempo = DB.eqTempo || {}; DB.eqTempo[state.sheet.eq] = el.dataset.t.split(',').map(Number); save(); tcRender(); },
   'tc-step': el => { DB.eqTempo = DB.eqTempo || {}; const t = tcTempo(state.sheet.eq).slice(), j = +el.dataset.j; t[j] = Math.max(j === 1 ? 0 : 1, Math.min(8, t[j] + +el.dataset.d)); DB.eqTempo[state.sheet.eq] = t; save(); tcRender(); },
-  'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); tcRender(); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)}`); },
+  'tc-voice': el => { DB.settings.tcVoice = el.dataset.v; save(); tcRender(); if (!state.sheet) render(); const v = tcVoice(); if (v.beep) tcBeep(880, 140, 0.25); else tcSay(`${v.n(1)} ${v.n(2)} ${v.n(3)}`); },
   'auto-bk': () => autoBackup(true).then(() => { if (state.sheet && state.sheet.kind === 'settings') openSettings(); }),
   'bk-file': el => { markBackup(); try { const lite = el && el.dataset.lite, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(lite ? state.bkLite : state.bkData) || ''], { type: 'application/json' })); a.download = (state.bkName || 'ounwan-backup.json').replace('.json', lite ? '-기록만.json' : '.json'); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('다운로드 폴더에 저장했어요'); } catch (e) { toast('저장하지 못했어요. 전체 복사를 써주세요'); } },
   'import': () => openSheet('백업 가져오기', '복원', `<button class="btn block" data-act="import-file">백업 파일 선택</button>
@@ -615,6 +618,7 @@ const ON = {
   'row-w': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.w = el.value; r.touched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
   'wrow-w': el => { const S = state.sheet, r = S && S.wrows && S.wrows[+el.dataset.i]; if (r) r.w = el.value; },
   'wrow-r': el => { const S = state.sheet, r = S && S.wrows && S.wrows[+el.dataset.i]; if (r) r.r = el.value; },
+  'row-r2': el => { const S = state.sheet, r = S && S.rows && S.rows[+el.dataset.i]; if (r) { r.r2 = el.value; r.rTouched = true; } },
   'row-r': el => { const S = state.sheet; if (!S || !S.rows) return; const r = S.rows[+el.dataset.i]; if (!r) return; r.r = el.value; r.rTouched = true; if (+el.dataset.i === 0) { const p = $('#ss-prev'); if (p) p.innerHTML = nextPreview(); } },
   'done-w': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const w = Math.max(0, parseFloat(el.value) || 0); if (wTooBig(w, x.u)) { el.value = trimNum(x.w); return; } x.w = w; x.kg = r1(toKg(w, x.u) * 100) / 100; save(); render(); },
   'done-r': (el, ev) => { if (ev.type !== 'change') return; const x = findSet(el.dataset.id); if (!x) return; const r = parseInt(el.value, 10); if (r > 0 && r <= 300) { x.r = r; save(); render(); } },
