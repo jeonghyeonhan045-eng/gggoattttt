@@ -1128,18 +1128,21 @@ function buildRows(e, n) {
   S.rows = rows;
 }
 /* ---------- grip (remembered per machine) ---------- */
+// one arm at a time (유니래터럴 on) swaps to single-handle grips, remembered separately
+const gripList = (e, g) => (sideOn(e.id) && GRIPS1[g]) ? GRIPS1[g] : GRIPS[g];
+const gripKey = e => sideOn(e.id) ? e.id + '~1' : e.id;
 function gripOf(e) {
   const g = gripGroup(typeOfEq(e), e.name); if (!g) return null;
-  const pref = (DB.gripPref || {})[e.id];
-  return GRIPS[g].some(x => x[0] === pref) ? pref : GRIPS[g].find(x => !x[2])[0];
+  const L = gripList(e, g), pref = (DB.gripPref || {})[gripKey(e)];
+  return L.some(x => x[0] === pref) ? pref : (L.find(x => !x[2]) || L[0])[0];
 }
 function gripHtml(e, type) {
   const g = gripGroup(type, e.name); if (!g) return '';
-  const cur = gripOf(e), opt = GRIPS[g].find(x => x[0] === cur);
-  return `<div class="grips"><div class="k">그립 <span class="muted">— 고르면 쓰는 부위가 바뀌어요</span></div>
-    <div class="gripchips">${GRIPS[g].map(([id, l]) => `<button class="${id === cur ? 'on' : ''}" data-act="set-grip" data-g="${id}"><svg viewBox="0 0 36 20" aria-hidden="true">${GRIP_ICON[id]}</svg><span>${l}</span></button>`).join('')}</div>
+  const L = gripList(e, g), cur = gripOf(e), opt = L.find(x => x[0] === cur);
+  return `<div class="grips"><div class="k">그립${L !== GRIPS[g] ? ' · 한 손' : ''} <span class="muted">— 고르면 쓰는 부위가 바뀌어요</span></div>
+    <div class="gripchips">${L.map(([id, l]) => `<button class="${id === cur ? 'on' : ''}" data-act="set-grip" data-g="${id}"><svg viewBox="0 0 36 20" aria-hidden="true">${GRIP_ICON[id]}</svg><span>${l}</span></button>`).join('')}</div>
     <div class="note" style="margin-top:4px">${esc(opt[3])}</div>
-    <details class="gripcmp"><summary>그립별로 쓰는 부위 비교</summary><div class="gc-row" style="grid-template-columns:repeat(${GRIPS[g].length === 3 ? 3 : 2},1fr)">${GRIPS[g].map(([id, l]) => {
+    <details class="gripcmp"><summary>그립별로 쓰는 부위 비교</summary><div class="gc-row" style="grid-template-columns:repeat(${L.length === 3 ? 3 : 2},1fr)">${L.map(([id, l]) => {
       const R = regionsOf(e.name, type, e.m, id), view = g === 'lat' || g === 'row' ? 'back' : 'front';
       const main = Object.entries(R).filter(([, v]) => v >= 0.75).sort((a, b) => b[1] - a[1]).map(([k]) => REGIONS[k]).slice(0, 3).join(' · ');
       return `<div class="gc ${id === cur ? 'on' : ''}"><div class="gc-map">${bodySvg(view, R, 1, '')}</div><b>${esc(l)}</b><span class="small muted">${esc(main)}</span></div>`;

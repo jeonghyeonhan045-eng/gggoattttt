@@ -107,6 +107,29 @@ const GRIP_ICON = {
   hammer: '<rect x="8" y="4" width="4" height="14" rx="1.5"/><rect x="24" y="4" width="4" height="14" rx="1.5"/><path d="M5 11h10M21 11h10"/>',
   reverse: '<path d="M2 12h32"/><rect x="9" y="6" width="5" height="6" rx="2"/><rect x="22" y="6" width="5" height="6" rx="2"/><path d="M11 4l2-2M24 4l2-2"/>',
 };
+Object.assign(GRIP_ICON, {
+  neutral1: '<path d="M18 2v5"/><rect x="15" y="7" width="6" height="11" rx="2"/>',
+  over1: '<path d="M10 12h16"/><rect x="15" y="6" width="6" height="6" rx="2"/>',
+  under1: '<path d="M10 9h16"/><rect x="15" y="9" width="6" height="6" rx="2"/>',
+  wide1: '<path d="M4 12h28"/><rect x="25" y="6" width="6" height="6" rx="2"/><path d="M8 6l4 4"/>',
+});
+/* one arm at a time (single handle): different grip choices, and the trunk has to resist twisting (obliques) */
+const GRIPS1 = {
+  lat: [
+    ['neutral1', '뉴트럴 (손바닥 안쪽)', { lats: 1, midback: 0.5, biceps: 0.5, deltR: 0.25, oblique: 0.25, forearm: 0.25 }, '한 손 손잡이로 팔꿈치를 옆구리로 끌어내리기. 광배 아래쪽 위주, 몸통이 비틀리지 않게 버티느라 옆구리도 써요.'],
+    ['over1', '오버 (손등 위)', { lats: 1, midback: 0.5, deltR: 0.5, traps: 0.25, oblique: 0.25, forearm: 0.25 }, '손등이 위. 팔꿈치가 옆으로 벌어져 광배 위·바깥쪽과 뒤어깨.'],
+    ['under1', '언더 (손바닥 위)', { lats: 1, midback: 0.5, biceps: 0.75, oblique: 0.25, forearm: 0.25 }, '손바닥이 나를 향하게. 팔꿈치가 몸에 붙어 광배 아래쪽 + 이두.'],
+  ],
+  row: [
+    ['neutral1', '뉴트럴 · 팔꿈치 붙임', { lats: 1, midback: 0.75, biceps: 0.5, deltR: 0.25, oblique: 0.25, forearm: 0.25 }, '원암 로우 기본. 팔꿈치를 옆구리로 붙여 엉덩이 쪽으로 당기면 광배 아래쪽.'],
+    ['wide1', '팔꿈치 벌림', { midback: 1, traps: 0.75, deltR: 0.75, lats: 0.25, oblique: 0.25, forearm: 0.25 }, '팔꿈치를 옆으로 벌려 당기기. 등 중앙·승모·뒤어깨(등 두께).'],
+    ['under1', '언더 (손바닥 위)', { lats: 1, midback: 0.5, biceps: 0.75, oblique: 0.25, forearm: 0.25 }, '손바닥이 위. 광배 아래쪽 + 이두.'],
+  ],
+  press: [
+    ['neutral1', '뉴트럴 (손바닥 안쪽)', { chestL: 0.75, triceps: 0.75, deltF: 0.5, oblique: 0.25 }, '한 손씩 밀면 몸통이 돌아가지 않게 버티느라 옆구리도 써요. 뉴트럴은 삼두 비중이 커지고 어깨가 편해요.'],
+    ['over1', '오버 (기본)', { chestL: 1, deltF: 0.5, triceps: 0.5, oblique: 0.25 }, '양손 기본 그립과 같은 쓰임. 가슴 위주 + 옆구리.'],
+  ],
+};
 const GRIPS = {
   lat: [
     ['wide', '와이드 오버', { lats: 1, midback: 0.5, traps: 0.25, deltR: 0.25, biceps: 0.25, forearm: 0.25 }, '어깨보다 넓게, 손등이 위. 광배근 위주(위·바깥쪽 등 넓이).'],
@@ -146,8 +169,8 @@ function refineRegions(out, name, type, grip) {
     const v = out.lats;
     // elbows down by the sides (narrow / neutral / underhand, rows, pullovers, straight-arm) → lower lats;
     // wide overhand pulling from overhead → upper/outer lats
-    const low = grip === 'neutral' || grip === 'under' || type === '로우' || type === '풀오버' || /스트레이트\s*암|straight.?arm|로우\s*로우|low\s*row|원암|one.?arm|친업|chin/i.test(n);
-    const wide = grip === 'wide' || /와이드|wide/i.test(n);
+    const low = /^(neutral|under)/.test(grip || '') || type === '로우' || type === '풀오버' || /스트레이트\s*암|straight.?arm|로우\s*로우|low\s*row|원암|one.?arm|친업|chin/i.test(n);
+    const wide = /^(wide|over1)/.test(grip || '') || /와이드|wide/i.test(n);
     out.lats = low ? v * 0.5 : v; out.latsL = low ? v : wide ? v * 0.5 : v * 0.75;
   }
   if (out.glutes) {
@@ -168,7 +191,7 @@ function regionsOf(name, type, m, grip) {
   // a machine added from its muscle sticker keeps exactly what the sticker said
   const cu = typeof DB !== 'undefined' && DB.customEq && DB.customEq.find(c => c.reg && name && (c.name === name || `${c.brand} ${c.name}` === name));
   if (cu) return Object.assign({}, cu.reg);
-  const G = grip && GRIPS[gripGroup(type, name)], g = G && G.find(x => x[0] === grip);
+  const G = grip && (/1$/.test(grip) ? GRIPS1 : GRIPS)[gripGroup(type, name)], g = G && G.find(x => x[0] === grip);
   if (g && g[2]) {
     const out = Object.assign({}, g[2]);
     if (type === '인클라인 프레스' || /인클라인|incline/i.test(name || '')) { out.chestU = 1; out.chestL = Math.min(out.chestL || 0, 0.5); }

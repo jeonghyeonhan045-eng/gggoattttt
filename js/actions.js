@@ -171,7 +171,7 @@ const ACT = {
     toast('완료 취소'); refreshSetSheet(); render();
   },
   // "세트 끝": same weight & reps as the last set; reps get confirmed with one tap during the rest
-  'set-grip': el => { const S = state.sheet; if (!S || !S.e) return; DB.gripPref = Object.assign({}, DB.gripPref, { [S.e.id]: el.dataset.g }); save(); refreshSetSheet(); },
+  'set-grip': el => { const S = state.sheet; if (!S || !S.e) return; DB.gripPref = Object.assign({}, DB.gripPref, { [gripKey(S.e)]: el.dataset.g }); save(); refreshSetSheet(); },
   'set-quick': el => {
     const e = eqOrRecord(el.dataset.eq); if (!e) return;
     const last = lastSetOfEq(e.id); if (!last) { openSetSheet(e.id); return; }
