@@ -368,7 +368,9 @@ const FREE_RAW = [
   ['fw-rollout', '앱 롤아웃', '코어', '복근 크런치', 'core'],
   ['fw-roman', '45° 백 익스텐션', '코어', '백 익스텐션', 'core'],
   // 가슴
-  ['fw-decline-bb', '디클라인 바벨 벤치프레스', '가슴', '벤치프레스', 'press'],
+  ['fw-decline-bb', '바벨 디클라인 프레스 (디클라인 벤치)', '가슴', '벤치프레스', 'press'],
+  ['fw-decline-db', '덤벨 디클라인 프레스', '가슴', '벤치프레스', 'press'],
+  ['fw-smith-decline', '스미스 머신 디클라인 프레스', '가슴', '벤치프레스', 'press'],
   ['fw-smith-incline', '스미스 머신 인클라인 프레스', '가슴', '인클라인 프레스', 'press'],
   ['fw-incline-fly', '인클라인 덤벨 플라이', '가슴', '펙 플라이', 'press'],
   // 등
