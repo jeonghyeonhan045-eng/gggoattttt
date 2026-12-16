@@ -15,6 +15,7 @@ const TYPE_REG = {
   '벤치프레스': { chestL: 1, chestU: 0.5, deltF: 0.5, triceps: 0.5 },
   '인클라인 프레스': { chestU: 1, chestL: 0.25, deltF: 0.5, triceps: 0.5 },
   '체스트 프레스': { chestL: 1, chestU: 0.5, deltF: 0.5, triceps: 0.5 },
+  '디클라인 프레스': { chestL: 1, triceps: 0.5, deltF: 0.25 },
   '펙 플라이': { chestL: 1, chestU: 0.5, deltF: 0.25 },
   '딥스': { chestL: 1, triceps: 0.5, deltF: 0.5 },
   '푸시업': { chestL: 1, chestU: 0.25, triceps: 0.5, deltF: 0.5, abs: 0.25 },
@@ -158,7 +159,7 @@ function gripGroup(type, name) {
   if (/해머|hammer|리버스\s*컬|reverse\s*curl|친업|chin/i.test(name || '')) return null; // grip is in the exercise itself
   if (type === '랫 풀다운' || type === '풀업') return 'lat';
   if (type === '로우') return 'row';
-  if (type === '벤치프레스' || type === '체스트 프레스' || type === '인클라인 프레스') return 'press';
+  if (type === '벤치프레스' || type === '체스트 프레스' || type === '인클라인 프레스' || type === '디클라인 프레스') return 'press';
   if (type === '바이셉 컬') return 'curl';
   return null;
 }

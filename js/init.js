@@ -30,7 +30,7 @@ applyTheme();
 state._lastToday = today();
 render();
 timerLoop();
-hintsMigrate();
+hintsMigrate(); declineMigrate();
 if (DB.settings.tutV !== 2) setTimeout(() => openTutorial(0), 400);
 else if (DB.settings.newSeen !== NOTES[0].v) setTimeout(() => {
   if (state.sheet) return;

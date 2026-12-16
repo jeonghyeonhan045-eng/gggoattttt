@@ -117,7 +117,7 @@ function restCycle(R, prog) {
   return { on, off, cycle, parts, proj, scale, verdict, lv, slipping, cycles: onR.length };
 }
 /* ---------- routine check: exercise order, load per session, and the split itself ---------- */
-const COMPOUND = new Set(['벤치프레스', '인클라인 프레스', '체스트 프레스', '딥스', '숄더 프레스', '스쿼트', '레그 프레스', '데드리프트', '루마니안 데드리프트', '로우', '랫 풀다운', '풀업', '힙 쓰러스트', '런지']);
+const COMPOUND = new Set(['벤치프레스', '인클라인 프레스', '디클라인 프레스', '체스트 프레스', '딥스', '숄더 프레스', '스쿼트', '레그 프레스', '데드리프트', '루마니안 데드리프트', '로우', '랫 풀다운', '풀업', '힙 쓰러스트', '런지']);
 function routineCheck(R) {
   const t = today(), from = addDays(t, -13), out = { order: [], heavy: [], split: null };
   // 1) an isolation move before a big move for the same part, on the same day

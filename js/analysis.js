@@ -651,7 +651,7 @@ function buildReport() {
     if (false && accessoryLow.length) add('info', 2, `보조 부위 · ${accessoryLow.join(', ')}`, '팔·코어는 큰 운동에서 간접 자극을 받지만, 따로 키우고 싶다면 주 6세트 정도가 출발점이에요.', '관심 있는 부위만 세션 끝에 2–3세트 추가하세요.', 'Pelland 2024');
     // balance
     // balance: compound presses vs compound pulls over 2 weeks (isolation work like laterals/curls left out)
-    const PUSHC = new Set(['벤치프레스', '인클라인 프레스', '체스트 프레스', '딥스', '푸시업', '숄더 프레스', '핸드스탠드 푸시업']);
+    const PUSHC = new Set(['벤치프레스', '인클라인 프레스', '디클라인 프레스', '체스트 프레스', '딥스', '푸시업', '숄더 프레스', '핸드스탠드 푸시업']);
     const PULLC = new Set(['랫 풀다운', '풀업', '로우', '머슬업', '로프 클라임', '풀오버']);
     let push = 0, pull = 0, quad = 0, ham = 0;
     for (const s of setsBetween(addDays(b, -13), b)) { if (isCardioSet(s)) continue; if (PUSHC.has(s.type)) push++; if (PULLC.has(s.type)) pull++; const tg = (TYPE_INFO[s.type] || {}).tag; if (tg === 'quad') quad++; if (tg === 'ham') ham++; }

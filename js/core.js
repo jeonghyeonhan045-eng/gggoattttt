@@ -430,6 +430,11 @@ function hintHtml(k, html) {
   return `<div class="hint1"><span>${html}</span><button data-act="hint-x" data-k="${k}" aria-label="닫기">✕</button></div>`;
 }
 // people who already use the app see none of the getting-started hints
+function declineMigrate() {
+  if (DB.settings.declMig) return; DB.settings.declMig = 1;
+  for (const c of DB.customEq || []) if (/디클라인|decline/i.test(c.name || '') && !/푸시|push/i.test(c.name || '') && /체스트 프레스|벤치프레스/.test(c.type || '')) c.type = '디클라인 프레스';
+  save();
+}
 function hintsMigrate() {
   if (DB.settings.seenInit) return;
   DB.settings.seenInit = 1;
