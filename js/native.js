@@ -98,20 +98,36 @@ async function fillWatch() {
    day it started as a cardio record, and one deleted here isn't brought back. Daily steps come along (Samsung's daily total). */
 const HC_SPORT = { running: ['out-run', '러닝'], runningTreadmill: ['out-run', '트레드밀 러닝'], walking: ['out-run', '걷기'], hiking: ['out-hike', '등산'], cycling: ['out-bike', '자전거'], bikingStationary: ['out-bike', '실내 자전거'] };
 const isWatchSrc = x => x && (x.deviceType === 'watch' || /watch|SM-R\d/i.test(x.sourceName || ''));
+/* a run's distance from the distance records inside it (per device, the larger one), not just the session's own total:
+   Samsung writes the distance records a little after the session, so the session total can come in short */
+async function hcRunKm(a, b) {
+  try {
+    const r = await P.Health.readSamples({ dataType: 'distance', startDate: new Date(a - 60000).toISOString(), endDate: new Date(b + 60000).toISOString(), limit: 5000, ascending: true });
+    let D = (r && r.samples) || []; D = hcDedupe(D.filter(x => Date.parse(x.endDate) - Date.parse(x.startDate) < 6 * 3600e3));
+    const per = {};
+    for (const x of D) { const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), lo = Math.max(t0, a), hi = Math.min(t1, b); if (hi <= lo) continue; per[hcDev(x)] = (per[hcDev(x)] || 0) + (+x.value || 0) * (hi - lo) / (t1 - t0); }
+    const m = Math.max(0, ...Object.values(per)); return m >= 50 ? Math.round(m / 10) / 100 : 0;
+  } catch (e) { return 0; }
+}
 async function hcSyncRuns(manual) {
   const ok = (DB.settings.hc && DB.settings.hc.ok) || [];
   if (hcOn() && !ok.includes('workouts')) { await hcSyncSteps(Date.now() - 14 * 864e5, Date.now()).catch(() => {}); if (DB.settings.hc) DB.settings.hc.runAt = Date.now(); save(); render(); }
   if (!hcOn() || !ok.includes('workouts')) { if (manual) toast('운동 기록 읽기 권한이 없어요. 권한 다시 받기를 눌러 주세요'); return 0; }
   if (state.hcBusy) return 0; state.hcBusy = true;
   const hc = DB.settings.hc, to = Date.now(), from = Math.max(to - 30 * 864e5, (hc.runAt || 0) - 2 * 864e5); // overlap 2 days: Samsung syncs late
-  const seen = new Set(hc.seen || []), added = [];
+  const seen = new Set(hc.seen || []), added = [], fixed = [];
   try {
     let list = [];
     try { const r = await P.Health.queryWorkouts({ startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit: 300, ascending: true }); list = (r && r.workouts) || []; } catch (e) { list = []; }
     for (const w of list) {
       const sp = HC_SPORT[w.workoutType], a = Date.parse(w.startDate), b = Date.parse(w.endDate);
       const hid = w.platformId || `${w.workoutType}@${a}`;
-      if (!sp || !a || !(b > a) || seen.has(hid)) continue;
+      if (!sp || !a || !(b > a)) continue;
+      if (seen.has(hid)) { // already in: for a few days, top up the distance if Samsung's records arrived late
+        const old = b > to - 3 * 864e5 && (dayRO(toKey(new Date(a))).sets || []).find(x => x.hid === hid);
+        if (old && ok.includes('distance')) { const k2 = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, await hcRunKm(a, b)); if (k2 > (+old.km || 0) * 1.02 + 0.01) { old.km = k2; fixed.push(old); } }
+        continue;
+      }
       const mins = Math.round((w.duration > 0 ? w.duration : (b - a) / 1000) / 60);
       if (mins < (w.workoutType === 'walking' ? 10 : 3)) continue; // Samsung's auto-detected 5-minute walks aren't workouts
       if (b > to - 3 * 60000) continue; // still being written: next time
@@ -120,7 +136,7 @@ async function hcSyncRuns(manual) {
       const onWatch = isWatchSrc(w) || (wHr.length >= 5 && cover >= 0.5);
       if (!onWatch && w.workoutType === 'walking') continue; // a walk with only the phone is just getting around, not a workout
       const k = toKey(new Date(a)), e = eqById(sp[0]); if (!e) continue;
-      const km = w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0;
+      const km = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, ok.includes('distance') ? await hcRunKm(a, b) : 0);
       const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: '유산소', type: e.type, mins, t: a, end: b, src: onWatch ? 'watch' : 'phone', hid, sport: sp[1] };
       if (km >= 0.05) set.km = km;
       const bpm = (wHr.length ? wHr : hr).map(x => +x.value);
@@ -133,8 +149,9 @@ async function hcSyncRuns(manual) {
     }
     await hcSyncSteps(Math.max(from, to - 14 * 864e5), to);
     hc.seen = Array.from(seen).slice(-600); hc.runAt = to; save();
+    if (fixed.length && !added.length) { save(); bump(); render(); toast(`거리를 다시 맞췄어요 · ${fixed.map(x => `${x.sport} ${trimNum(x.km)}km`).slice(0, 3).join(', ')}`); }
     if (added.length) { bump(); render(); toast(`운동 ${added.length}개를 달력에 넣었어요 · ${added.map(x => `${x.sport}${x.km ? ` ${trimNum(x.km)}km` : ` ${x.mins}분`}`).slice(0, 3).join(', ')}`); }
-    else if (manual) toast('새로 들어온 워치 운동이 없어요');
+    else if (manual && !fixed.length) toast('새로 들어온 워치 운동이 없어요');
     return added.length;
   } finally { state.hcBusy = false; }
 }

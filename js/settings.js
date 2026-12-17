@@ -47,13 +47,16 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.26.6 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.26.7 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.26.7', items: [
+    '삼성헬스 달리기 거리가 짧게 들어오던 문제 고침: 거리 기록을 직접 더해서 가져오고, 3일 안에 들어온 기록은 거리가 늦게 들어오면 다시 맞춰요.',
+  ] },
   { v: '7.26.6', items: [
     '운동 패턴에 "디클라인 프레스"를 따로 만들었어요 (가슴 아래쪽 위주). 디클라인 머신·바벨·덤벨·스미스가 이 패턴으로 묶여요.',
     '디클라인 프레스 추가: 덤벨 · 스미스 머신. 바벨은 "바벨 디클라인 프레스"로 이름을 바꿔 "디클라인 프레스"로 검색돼요.',
