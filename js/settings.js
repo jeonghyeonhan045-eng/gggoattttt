@@ -47,13 +47,17 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.26.7 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.27.0', items: [
+    '분석 탭 맨 위가 주간 피드백 카드로 바뀌었어요: 이번 주 잘한 것, 아쉬운 것, 할 일 하나만 보여줘요. 나머지는 접어뒀어요.',
+    '"Claude한테 더 자세히 물어보기"를 누르면 주간 기록이 복사돼요. Claude에 붙여넣으면 더 길게 피드백을 받을 수 있어요.',
+  ] },
   { v: '7.26.7', items: [
     '삼성헬스 달리기 거리가 짧게 들어오던 문제 고침: 거리 기록을 직접 더해서 가져오고, 3일 안에 들어온 기록은 거리가 늦게 들어오면 다시 맞춰요.',
   ] },

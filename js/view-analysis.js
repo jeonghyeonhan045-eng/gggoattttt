@@ -456,24 +456,77 @@ function balanceHtml() {
   const asideTxt = [lag.length ? `뒤처짐 ${lag.map(r => r.g).join('·')}` : '', wk.length ? `상대적으로 낮음 ${wk.map(id => B.lifts.find(l => l.id === id).l).join('·')}` : '', G.vol.length ? '세트 불균형' : ''].filter(Boolean).join(' · ') || '고르게 맞아요';
   return fold('balance', '힘 밸런스', asideTxt, body, !!(wk.length || lag.length || G.vol.length));
 }
-function viewAnalysis() {
-  const R = buildReport(), dl = R.dl, ws = dl.cur, ES = energySummary(7);
-  const prog = progression();
-  let h = `<div class="sec-h" style="margin-top:4px"><h2>한눈에 보기</h2><span class="aside">${shortDate(R.range[0])}–${shortDate(R.range[1])} (최근 7일)</span></div>
-  ${glanceHtml(R, prog)}
-  ${allSets().some(s => !isCardioSet(s)) ? `<button class="btn block rp-open" data-act="report-open" data-a="${addDays(today(), -27)}" data-b="${today()}" data-t="최근 4주">최근 4주 리포트 — 목표대로 가고 있나요?</button>` : ''}
-  <div class="tiles">
-    <div class="tile"><div class="k">운동한 날</div><div class="v">${ws.sessions}<small>/7일</small></div></div>
-    <div class="tile"><div class="k">근력 세트</div><div class="v">${ws.sets}<small>세트</small></div></div>
-    <div class="tile"><div class="k">총 볼륨</div><div class="v">${fmtInt(ws.tonnage)}<small>kg</small></div></div>
-    <div class="tile"><div class="k">운동 소모 (7일)</div><div class="v">${fmtInt(ES.ex)}<small>kcal</small></div></div>
-  </div>
-  <section class="card" style="margin-top:10px"><h3>할 일</h3>
-    ${R.recs.length ? R.recs.slice(0, 7).map((r, i) => `${i === 3 ? `<details class="more"><summary>${Math.min(7, R.recs.length) - 3}개 더 보기</summary>` : ''}<div class="rec"><div class="ic ${r.lv}" aria-hidden="true">${ICON[r.lv]}</div><div>
-      ${(([head, ...rest]) => `<div class="t">${esc(head)}${r.lv === 'warn' || r.lv === 'bad' ? ` <span class="status ${r.lv}">${LV_LABEL[r.lv]}</span>` : ''}</div>${rest.length ? `<div class="sub">${esc(rest.join(', '))}</div>` : ''}`)(r.t.split(' · '))}
-      ${r.act ? `<div class="a">${esc(r.act)}</div>` : ''}<details class="rwhy"><summary>왜?</summary><p>${esc(r.d)}</p></details>${r.src ? `<div class="src">근거: ${esc(r.src)}</div>` : ''}</div></div>${i >= 3 && i === Math.min(7, R.recs.length) - 1 ? '</details>' : ''}`).join('')
-    : '<div class="small muted">특별히 손볼 부분이 없어요. 지금처럼 꾸준히!</div>'}
+/* weekly feedback: one card instead of a list — how the week went, one thing that went well,
+   one thing to fix, and the single change for next week. The full list stays folded inside. */
+function weeklyFeedback(R, prog) {
+  const dl = R.dl, ws = dl.cur, pw = dl.weeks[dl.weeks.length - 2] || { sessions: 0, sets: 0 };
+  const b = R.range[1], a = addDays(b, -6);
+  const flags = prFlags(), prs = setsBetween(a, b).filter(s => !isCardioSet(s) && flags.has(s.id));
+  const prNames = [...new Set(prs.map(s => s.name))];
+  const ups = prog.filter(p => p.status === 'up');
+  const good = [];
+  if (dl.inDeload) good.push('디로딩 주간을 계획대로 보내고 있어요');
+  if (prNames.length) good.push(`PR — ${prNames.slice(0, 2).join(', ')}${prNames.length > 2 ? ` 외 ${prNames.length - 2}개` : ''}`);
+  if (ups.length) good.push(`${ups.slice(0, 2).map(p => `${p.name} +${Math.round(p.pct * 100)}%`).join(', ')} 무게가 오르는 중`);
+  if (ws.sessions >= 3 && ws.sessions >= pw.sessions) good.push(`${ws.sessions}일 운동 — ${pw.sessions && ws.sessions > pw.sessions ? '지난주보다 자주 왔어요' : '꾸준해요'}`);
+  if (!good.length && ws.sessions) good.push(`${ws.sessions}일 기록을 이어갔어요`);
+  // the one thing to fix: the most urgent warning, else the most useful note that comes with an action
+  const fix = R.recs.find(r => r.lv === 'bad') || R.recs.find(r => r.lv === 'warn') || R.recs.find(r => r.lv === 'info' && r.act && r.prio >= 3) || null;
+  let head, lv;
+  if (!ws.sessions) { head = '최근 7일은 운동 기록이 없어요'; lv = 'info'; }
+  else if (dl.level === 'bad') { head = fix ? fix.t : '이번 주는 쉬어가요'; lv = 'bad'; }
+  else if (fix && fix.lv === 'warn') { head = '좋은데, 하나만 손보면 돼요'; lv = 'warn'; }
+  else if (ws.sessions >= 3) { head = fix ? '잘 가고 있어요. 하나만 더' : '잘 가고 있어요'; lv = 'good'; }
+  else { head = ws.sessions < pw.sessions ? '지난주보다 덜 왔어요' : '조금 더 자주 오면 좋아요'; lv = 'info'; }
+  let next = null;
+  if (!fix) {
+    const N = recommendNext(liftedDay(today()) ? addDays(today(), 1) : today());
+    if (N && !N.first) next = N.own ? `다음엔 ${N.rest ? '쉬거나 ' : ''}${N.own.l} (내 순서)` : N.best ? `다음엔 ${N.rest ? '쉬거나 ' : ''}${N.best.l}${N.addSh ? ' + 옆·뒤 어깨' : ''}` : null;
+  }
+  return { a, b, ws, pw, prs: prNames.length, good: good.slice(0, 2), fix, head, lv, next };
+}
+function deltaTxt(n, p) { return !p && !n ? '' : `<em class="${n > p ? 'up' : n < p ? 'dn' : ''}">지난주 ${fmtInt(p)}</em>`; }
+function weeklyCardHtml(R, prog) {
+  if (allSets().filter(s => !isCardioSet(s)).length < 5) return `<section class="card wkfb"><div class="wk-head">기록이 쌓이면 주간 피드백이 시작돼요</div><p class="small muted" style="margin:6px 0 0">세트를 일주일 정도 기록하면 잘한 것, 고칠 것, 다음 주에 바꿀 한 가지를 정리해 드려요.</p></section>`;
+  const F = weeklyFeedback(R, prog), f = F.fix;
+  const fixTxt = f ? f.t.split(' · ').filter(x => !/조금 더 해볼 만해요/.test(x)).join(' · ') : '';
+  const more = R.recs.filter(r => r !== f);
+  return `<section class="card wkfb lv-${F.lv}">
+    <div class="wk-top"><span>주간 피드백</span><span class="num">${shortDate(F.a)}–${shortDate(F.b)}</span></div>
+    <div class="wk-head">${esc(F.head)}</div>
+    <div class="wk-nums">
+      <div><b class="num">${F.ws.sessions}</b><span>운동한 날</span>${deltaTxt(F.ws.sessions, F.pw.sessions)}</div>
+      <div><b class="num">${fmtInt(F.ws.sets)}</b><span>근력 세트</span>${deltaTxt(F.ws.sets, F.pw.sets)}</div>
+      <div><b class="num">${F.prs}</b><span>PR</span></div>
+    </div>
+    <div class="wk-row good"><span class="k">잘한 것</span><p>${F.good.length ? F.good.map(x => `<span class="ln">${esc(x)}</span>`).join('') : '이번 주는 아직 없어요'}</p></div>
+    ${f ? `<div class="wk-row ${f.lv === 'info' ? 'warn' : f.lv}"><span class="k">${f.lv === 'bad' ? '꼭 챙길 것' : '아쉬운 것'}</span><p>${(([h0, ...r]) => `${esc(h0)}${r.length ? `<span class="sub">${esc(r.join(', '))}</span>` : ''}`)(fixTxt.split(' · '))}</p></div>` : ''}
+    ${f && f.act ? `<div class="wk-do"><span class="k">이번 주 할 일</span><p>${esc(f.act)}</p><details class="rwhy"><summary>왜?</summary><p>${esc(f.d)}</p>${f.src ? `<div class="src">근거: ${esc(f.src)}</div>` : ''}</details></div>`
+      : F.next ? `<div class="wk-do"><span class="k">다음 운동</span><p>${esc(F.next)}</p></div>` : ''}
+    ${more.length ? `<details class="wk-all"><summary>나머지 피드백 ${more.length}개</summary>${more.map(r => `<div class="rec"><div class="ic ${r.lv}" aria-hidden="true">${ICON[r.lv]}</div><div><div class="t">${esc(r.t)}</div>${r.act ? `<div class="a">${esc(r.act)}</div>` : ''}<details class="rwhy"><summary>왜?</summary><p>${esc(r.d)}</p></details></div></div>`).join('')}</details>` : ''}
+    <button class="btn block wk-ask" data-act="wk-ask">Claude한테 더 자세히 물어보기</button>
   </section>`;
+}
+/* the week in plain text, to paste into Claude for a longer read */
+function weeklyPrompt() {
+  const R = buildReport(), prog = progression(), F = weeklyFeedback(R, prog), L = [];
+  L.push(`내 헬스 기록 주간 요약이야 (${F.a} ~ ${F.b}, 오운완 앱).`);
+  L.push(`운동한 날 ${F.ws.sessions}일 (지난주 ${F.pw.sessions}일), 근력 세트 ${F.ws.sets} (지난주 ${F.pw.sets}), PR ${F.prs}개.`);
+  L.push('부위별 주간 세트(최근 2주 평균): ' + STRENGTH_MUSCLES.map(m => `${mName(m)} ${r1(R.mv14.vol[m])}`).join(', '));
+  const pg = prog.filter(p => p.status !== 'idle').slice(0, 10).map(p => `${p.name} ${{ up: '상승', flat: '정체', down: '하락' }[p.status] || '기록 중'}${p.top && +p.top.w > 0 ? ` (최근 ${trimNum(p.top.w)}${p.top.u || 'kg'}×${p.top.r})` : ''}`);
+  if (pg.length) L.push('종목별 추이: ' + pg.join(', '));
+  L.push(`피로 판단: ${R.dl.title}`);
+  if (R.recs.length) L.push('앱이 짚은 것: ' + R.recs.slice(0, 6).map(r => r.t).join(' / '));
+  if (GOALS[DB.settings.mode]) L.push(`목표: ${GOALS[goalKey()].l}`);
+  L.push('');
+  L.push('이 기록을 보고 1) 잘한 점 하나 2) 다음 주에 바꿀 것 1–2개를 구체적으로(종목·세트·무게) 짧게 알려줘. 모르는 건 추측하지 말고 물어봐.');
+  return L.join('\n');
+}
+function viewAnalysis() {
+  const R = buildReport(), dl = R.dl, ES = energySummary(7);
+  const prog = progression();
+  let h = weeklyCardHtml(R, prog) + `
+  ${allSets().some(s => !isCardioSet(s)) ? `<button class="btn block rp-open" data-act="report-open" data-a="${addDays(today(), -27)}" data-b="${today()}" data-t="최근 4주">최근 4주 리포트 — 목표대로 가고 있나요?</button>` : ''}`;
 
   // body map: which regions got the work
   {
