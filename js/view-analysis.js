@@ -119,20 +119,22 @@ function restCycle(R, prog) {
 /* ---------- routine check: exercise order, load per session, and the split itself ---------- */
 const COMPOUND = new Set(['벤치프레스', '인클라인 프레스', '디클라인 프레스', '체스트 프레스', '딥스', '숄더 프레스', '스쿼트', '레그 프레스', '데드리프트', '루마니안 데드리프트', '로우', '랫 풀다운', '풀업', '힙 쓰러스트', '런지']);
 function routineCheck(R) {
-  const t = today(), from = addDays(t, -13), out = { order: [], heavy: [], split: null };
+  const t = today(), from = addDays(t, -13), out = { order: [], heavy: [], split: null, stall: null };
   // 1) an isolation move before a big move for the same part, on the same day
-  const seen = new Set();
+  const seen = new Set(), PG = progression(), pst = id => (PG.find(p => p.eq === id) || {}).status;
+  const stallM = new Set(PG.filter(p => p.status === 'flat' || p.status === 'down').map(p => p.m)); out.stall = stallM;
   for (let k = from; k <= t; k = addDays(k, 1)) {
     const ss = (dayRO(k).sets || []).filter(s => !isCardioSet(s)); if (ss.length < 3) continue;
     const first = {}; ss.map((s, i) => [s, s.t || i]).sort((a, b) => a[1] - b[1]).forEach(([s], i) => { if (first[s.eq] == null) first[s.eq] = { i, s }; });
     const list = Object.values(first).sort((a, b) => a.i - b.i);
     for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
       const iso = list[a].s, big = list[b].s;
-      if (iso.m === big.m && !COMPOUND.has(iso.type) && COMPOUND.has(big.type)) { const key = iso.eq + big.eq; if (!seen.has(key)) { seen.add(key); out.order.push({ k, iso: iso.name, big: big.name }); } }
+      const tg = x => (TYPE_INFO[x.type] || {}).tag;
+      if (iso.m === big.m && (iso.m !== '다리' || tg(iso) === tg(big)) && !COMPOUND.has(iso.type) && COMPOUND.has(big.type) && (pst(big.eq) === 'flat' || pst(big.eq) === 'down')) { const key = iso.eq + big.eq; if (!seen.has(key)) { seen.add(key); out.order.push({ k, iso: iso.name, big: big.name, st: pst(big.eq) }); } }
     }
     // 2) lots of direct sets for one part in one go
     const n = {}; for (const s of ss) n[s.m] = (n[s.m] || 0) + 1;
-    for (const [m, c] of Object.entries(n)) if (c >= 13 && m !== '코어') out.heavy.push({ k, m, c });
+    for (const [m, c] of Object.entries(n)) if (c >= 13 && m !== '코어' && stallM.has(m)) out.heavy.push({ k, m, c });
   }
   // 3) the split: same weekly sets spread over other splits, same training days
   const own = ownOrder(addDays(t, 1)), C = restCycle(R, progression());
@@ -150,20 +152,20 @@ function routineCheck(R) {
 }
 function routineCheckHtml(R) {
   const X = routineCheck(R), items = [];
-  if (X.order.length) items.push(['info', '작은 운동을 큰 운동보다 먼저 했어요', `${X.order.slice(0, 3).map(o => `${shortDate(o.k)} ${o.iso} → ${o.big}`).join(' · ')}. 큰 종목을 먼저 해야 무거운 무게를 쓸 수 있어요. 일부러 한 게 아니면 순서를 바꿔보세요.`]);
+  if (X.order.length) items.push(['info', '정체된 큰 종목 앞에 작은 종목을 했어요', `${X.order.slice(0, 3).map(o => `${shortDate(o.k)} ${o.iso} → ${o.big}`).join(' · ')}. ${X.order[0].big} 기록이 ${X.order[0].st === 'down' ? '내려가는' : '정체'} 중이에요. 선피로나 워밍업으로 일부러 한 거면 괜찮고, 그 종목 무게를 올리는 게 목표면 앞으로 옮겨보세요.`]);
   const hv = {}; for (const h of X.heavy) if (!hv[h.m] || hv[h.m].c < h.c) hv[h.m] = h;
   const hl = Object.values(hv);
-  if (hl.length) items.push(['info', `한 번에 13세트 넘게 한 부위: ${hl.map(h => `${mName(h.m)} ${h.c}`).join(' · ')}`, '한 세션에 한 부위를 많이 하면 뒤쪽 세트는 무게·횟수가 떨어지기 쉬워요. 무게가 정체되면 아래 분할 비교를 참고하세요.']);
+  if (hl.length) items.push(['info', `한 번에 많이 한 부위: ${hl.map(h => `${mName(h.m)} ${h.c}세트`).join(' · ')}`, '이 부위 종목 중 정체된 게 있어서 짚어요. 13세트는 정해진 한계가 아니라 참고선이에요. 뒤쪽 세트에서 무게·횟수가 크게 떨어진다면 아래 분할 비교처럼 나눠보세요.']);
   let tbl = '';
   if (X.split) {
-    const S = X.split, cur = S.rows[0], over = cur.per.filter(p => p.v != null && p.v >= 13);
+    const S = X.split, cur = S.rows[0], over = cur.per.filter(p => p.v != null && p.v >= 13 && X.stall.has(p.m));
     tbl = `<div class="rp-k">분할 비교 · 주간 세트와 운동일(주 ${r1(S.perWeek)}일)은 그대로 둘 때</div>
       <div class="small muted" style="margin-bottom:4px">지금 순서: ${esc(S.own.join(' → '))}</div>
       <div class="split-t"><div class="sh"><span>분할</span>${cur.per.map(p => `<span>${esc(mName(p.m))}</span>`).join('')}</div>
       ${S.rows.map((r, i) => `<div class="${i ? '' : 'now'}"><span>${esc(r.l)}<em>부위당 주 ${r1(r.f(cur.per[0].m) || 0)}회</em></span>${r.per.map(p => `<b class="num">${p.v == null ? '–' : r1(p.v)}</b>`).join('')}</div>`).join('')}</div>
       <div class="small muted" style="margin-top:4px">숫자 = 한 번 운동할 때 그 부위 세트 수</div>
       <div class="verdict ${over.length ? 'info' : ''}" style="margin-top:8px"><div class="vt"><span class="status ${over.length ? 'info' : 'good'}">${ICON[over.length ? 'info' : 'good']} ${over.length ? `${esc(jo(over.map(p => mName(p.m)).join('·'), '을', '를'))} 한 번에 몰아서 해요` : '지금 분할 유지해도 돼요'}</span></div>
-        <div class="small" style="margin-top:4px">${over.length ? '주간 세트가 같으면 분할 방식에 따른 근육 차이는 작아요. 다만 한 번에 13세트 넘게 하면 뒤쪽 세트 질이 떨어지기 쉬워서, 무게가 정체될 때 3분할이나 상하체로 나누면 한 번 부담이 줄어요.' : '주간 세트가 같으면 분할 방식에 따른 근육 차이는 작아요. 일정과 운동 시간에 맞는 쪽을 고르면 돼요.'}</div>
+        <div class="small" style="margin-top:4px">${over.length ? '주간 세트가 같으면 분할 방식에 따른 근육 차이는 작아요. 이 부위는 한 번에 13세트 넘게 하면서 정체된 종목이 있어요. 뒤쪽 세트 무게·횟수가 많이 떨어진다면 3분할이나 상하체로 나눠 한 번 부담을 줄여보세요.' : '주간 세트가 같으면 분할 방식에 따른 근육 차이는 작아요. 일정과 운동 시간에 맞는 쪽을 고르면 돼요.'}</div>
         <div class="grid2" style="margin-top:8px"><button class="btn sm" data-act="prog-open" data-p="ul4">상하체 루틴 보기</button><button class="btn sm" data-act="prog-open" data-p="ppl">3분할(PPL) 보기</button></div></div>`;
   }
   if (!items.length && !tbl) return '';
@@ -410,7 +412,7 @@ function growthBalance() {
   const med = L => { const x = L.slice().sort((p, q) => p - q); return x[(x.length - 1) >> 1]; };
   const rows = ['밀기', '당기기', '하체', '팔'].filter(g => by[g]).map(g => ({ g, pct: med(by[g]), n: by[g].length }));
   const top = Math.max(...rows.map(r => r.pct), 0);
-  for (const r of rows) r.lag = rows.length >= 2 && r.pct < 0.03 && top - r.pct >= 0.08;
+  for (const r of rows) { r.few = r.n < 3; r.lag = !r.few && rows.filter(x => !x.few).length >= 2 && r.pct < 0.03 && top - r.pct >= 0.08; }
   // weekly sets, last 4 weeks
   const n = { 밀기: 0, 당기기: 0, 하체: 0, 팔: 0 };
   for (const s of setsBetween(addDays(t, -27), t)) { if (isCardioSet(s)) continue; const g = PAT(s); if (g) n[g] += 1; }
@@ -442,9 +444,9 @@ function balanceHtml() {
   const lag = G.rows.filter(r => r.lag);
   const pctTxt = p => `${p >= 0 ? '+' : ''}${Math.round(p * 100)}%`;
   const body = `<section class="card">
-    <div class="sec-sub"><b>부위별 성장 속도</b> <span class="small muted">최근 4주 vs 그 전 4주 · 같은 기구끼리</span></div>
-    ${G.rows.length ? `<table class="baltbl"><tr><th>부위</th><th>추정 최대 변화</th><th>종목</th><th></th></tr>${G.rows.map(r => `<tr class="${r.lag ? 'weak' : ''}"><td>${esc(r.g)}</td><td class="num">${pctTxt(r.pct)}</td><td class="num">${r.n}개</td><td>${r.lag ? '<b class="bad">뒤처짐</b>' : ''}</td></tr>`).join('')}</table>
-      ${lag.length ? `<div class="small" style="margin-top:6px">${esc(jo(lag.map(r => r.g).join('·'), '이', '가'))} 다른 부위보다 덜 늘고 있어요. 그 부위를 그날 첫 종목으로 옮기거나, 주당 2–4세트 더해보세요.</div>` : '<div class="small" style="margin-top:6px">부위끼리 비슷한 속도로 늘고 있어요.</div>'}`
+    <div class="sec-sub"><b>부위별 기록 변화</b> <span class="small muted">추정 최대 무게 · 최근 4주 vs 그 전 4주 · 같은 기구끼리</span></div>
+    ${G.rows.length ? `<table class="baltbl"><tr><th>부위</th><th>추정 최대 변화</th><th>종목</th><th></th></tr>${G.rows.map(r => `<tr class="${r.lag ? 'weak' : ''}"><td>${esc(r.g)}</td><td class="num">${pctTxt(r.pct)}</td><td class="num">${r.n}개</td><td>${r.lag ? '<b class="warn">변화 적음</b>' : r.few ? '<span class="small muted">비교 종목 적음</span>' : ''}</td></tr>`).join('')}</table>
+      ${lag.length ? `<div class="small" style="margin-top:6px">${esc(jo(lag.map(r => r.g).join('·'), '이', '가'))} 다른 부위보다 기록 변화가 적어요. 근육이 덜 자란다는 뜻은 아니에요(무게 추정치 비교라서요). 그 부위 무게를 올리고 싶으면 그날 첫 종목으로 옮기거나 주당 2–4세트 더해보세요.</div>` : (G.rows.some(r => r.few) ? '<div class="small muted" style="margin-top:6px">비교할 종목이 3개 미만인 부위는 판정하지 않아요.</div>' : '<div class="small" style="margin-top:6px">부위끼리 기록이 비슷하게 변하고 있어요.</div>')}`
       : '<div class="small muted">같은 기구를 4주 넘게 쓰면 부위별로 얼마나 느는지 비교해 줘요. 머신만 써도 돼요.</div>'}
     <div class="sec-sub" style="margin-top:14px"><b>주간 세트 균형</b> <span class="small muted">최근 4주 평균</span></div>
     <div class="small">밀기 ${G.n.밀기} · 당기기 ${G.n.당기기} · 하체 ${G.n.하체} · 팔 ${G.n.팔}세트/주</div>
@@ -452,8 +454,8 @@ function balanceHtml() {
     <div class="sec-sub" style="margin-top:14px"><b>큰 운동끼리 비율</b> <span class="small muted">바벨 기준 · 비슷한 운동은 환산</span></div>${backCardHtml()}
     <table class="baltbl"><tr><th>종목</th><th>추정 최대</th><th>체중 대비</th><th>수준</th></tr>${rows}</table>
     ${B.has.length < 2 ? '<div class="small muted" style="margin-top:6px">바벨(또는 스미스·덤벨로 환산되는 운동) 2종목 이상이면 비율도 비교해요.</div>' : wk.length ? `<div class="sec-sub" style="margin-top:12px"><b>보완할 곳</b></div><ul class="ballist">${advice}</ul>` : `<div class="small" style="margin-top:10px">큰 운동끼리 비율이 맞아요.</div>`}
-    <div class="note">성장 속도는 기구마다 자기 기록끼리만 비교해서 머신도 정확해요. 비율 비교의 ≈ 표시는 대략적인 환산이에요(스미스는 바벨보다 약 10% 더 들리고, 덤벨 두 개는 바벨의 약 80%, 덤벨 무게는 한 손 기준). 수준은 ${B.sexSet ? (B.sex === 'f' ? '여성' : '남성') : '남성'} 기준 대략값이에요.${B.bw ? ` 체중 ${trimNum(B.bw)}kg.` : ''}</div></section>`;
-  const asideTxt = [lag.length ? `뒤처짐 ${lag.map(r => r.g).join('·')}` : '', wk.length ? `상대적으로 낮음 ${wk.map(id => B.lifts.find(l => l.id === id).l).join('·')}` : '', G.vol.length ? '세트 불균형' : ''].filter(Boolean).join(' · ') || '고르게 맞아요';
+    <div class="note">기록 변화는 기구마다 자기 기록끼리만 비교해서 머신도 비교할 수 있어요. 추정 최대 무게 변화라 근육 크기 변화와는 달라요. 비율 비교의 ≈ 표시는 대략적인 환산이에요(스미스는 바벨보다 약 10% 더 들리고, 덤벨 두 개는 바벨의 약 80%, 덤벨 무게는 한 손 기준). 수준은 ${B.sexSet ? (B.sex === 'f' ? '여성' : '남성') : '남성'} 기준 대략값이에요.${B.bw ? ` 체중 ${trimNum(B.bw)}kg.` : ''}</div></section>`;
+  const asideTxt = [lag.length ? `변화 적음 ${lag.map(r => r.g).join('·')}` : '', wk.length ? `상대적으로 낮음 ${wk.map(id => B.lifts.find(l => l.id === id).l).join('·')}` : '', G.vol.length ? '세트 불균형' : ''].filter(Boolean).join(' · ') || '고르게 맞아요';
   return fold('balance', '힘 밸런스', asideTxt, body, !!(wk.length || lag.length || G.vol.length));
 }
 /* weekly feedback: one card instead of a list — how the week went, one thing that went well,

@@ -553,9 +553,9 @@ function habitChecks(b) {
     .filter(x => x.k >= 4 && x.max <= 3 && x.sess >= 6).sort((p, q) => q.k - p.k);
   if (spread.length) {
     const L = spread.slice(0, 3);
-    out.spread = { t: `기구를 너무 돌려 써요 · ${L.map(x => `${x.t} ${x.k}개`).join(' · ')}`,
-      d: `4주 동안 ${L.map(x => `${x.t} ${x.sess}번을 기구 ${x.k}개로`).join(', ')} 나눠서 했어요. 기구마다 레버·도르래가 달라 무게를 서로 비교할 수 없어서, 어느 것도 3번 넘게 안 하면 늘고 있는지 정체인지 판단이 안 돼요.`,
-      act: `패턴마다 메인 기구 하나를 정해 매번 첫 종목으로 하세요${L[0].top ? ` (예: ${L[0].t}는 ${[L[0].top.brand, L[0].top.name].filter(Boolean).join(" ")})` : ''}. 나머지는 보조로 돌려도 돼요.` };
+    out.spread = { t: `기록이 여러 기구로 나뉨 · ${L.map(x => `${x.t} ${x.k}개`).join(' · ')}`,
+      d: `4주 동안 ${L.map(x => `${x.t} ${x.sess}번을 기구 ${x.k}개로`).join(', ')} 나눠서 했어요. 여러 기구를 쓰는 것 자체는 문제가 아니에요. 다만 기구마다 무게를 서로 비교할 수 없어서, 어느 것도 3번 넘게 안 하면 늘고 있는지 정체인지 앱이 판단을 못 해요.`,
+      act: `기록을 보고 싶은 패턴만 기준 기구 하나를 정해 꾸준히 하세요${L[0].top ? ` (예: ${L[0].t}는 ${[L[0].top.brand, L[0].top.name].filter(Boolean).join(" ")})` : ''}. 나머지는 보조로 돌려도 돼요.` };
   }
   // b) all sets at one weight ending on the same rep (10·10·10·10): near failure, reps usually drop 1–3 by the last set
   const g = {}; for (const x of ss) { const k = x.date + '|' + x.eq; (g[k] = g[k] || []).push(x); }
@@ -639,7 +639,7 @@ function buildReport() {
     }
     if (high.length) add('info', 2, `고볼륨 · ${high.join(' · ')}세트/주`, '20세트를 넘겨도 근성장은 조금씩 더 늘 수 있어요(주 30–45세트 그룹이 더 컸던 연구도 있어요). 다만 세트당 효율은 떨어지고 회복 부담이 커지는 구간이고, 이 구간 연구는 아직 적어요.', '근육통·컨디션이 괜찮고 무게가 늘고 있으면 유지해도 돼요. 정체되거나 피곤하면 이 부위부터 줄이세요.', 'Schoenfeld 2019 · Pelland 2024');
     // 4-week habits that hide progress: one movement spread over many machines, and sets that all end on the same rep
-    const H = habitChecks(b); if (H.spread) add('info', 3, H.spread.t, H.spread.d, H.spread.act, ''); if (H.flat) add('warn', 4, H.flat.t, H.flat.d, H.flat.act, 'Robinson 2024 · Refalo 2023');
+    const H = habitChecks(b); if (H.spread) add('info', 2, H.spread.t, H.spread.d, H.spread.act, ''); if (H.flat) add('warn', 4, H.flat.t, H.flat.d, H.flat.act, 'Robinson 2024 · Refalo 2023');
     if (once.length) add('info', 1, `주 1회에 몰아서 · ${once.join(' · ')}세트`, '볼륨이 같다면 빈도 자체의 근비대 효과는 작아서 분할 방식(브로 스플릿)도 괜찮아요. 다만 한 세션에 많이 몰면 뒤쪽 세트의 질이 떨어지기 쉽고, 근력 향상엔 빈도가 도움이 돼요.', '정체되면 부위당 세트를 주 2회로 나눠보세요.', 'Pelland 2024 · Schoenfeld 2016');
     if (low.length) {
       const [m0, v0, lo0] = low[0];
