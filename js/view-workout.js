@@ -949,14 +949,23 @@ function openPicker() {
   renderEqList();
 }
 
+/* the region this exercise mainly works, if the last two weeks left it short or only indirectly worked */
+function needRegionOf(e) {
+  const need = memo('needRegs', () => { const RF = typeof recentRegionFindings === 'function' ? recentRegionFindings() : { out: [], lows: [] };
+    return new Set(RF.lows.map(x => x.k).concat(RF.out.filter(f => f.kind === 'indirect').map(f => f.k))); });
+  if (!need.size) return null;
+  const R = regionsOf(e.name, typeOfEq(e), e.m, null), k = Object.keys(R).filter(r => R[r] >= 0.75 && need.has(r)).sort((a, b) => R[b] - R[a])[0];
+  return k ? REGIONS[k] : null;
+}
 function eqRow(e, slim) {
   const last = lastSetOfEq(e.id);
   const fav = DB.fav.includes(e.id);
   const unit = e.kind === 'cardio' ? '' : `<span class="unitb">${unitFor(e.id)}</span>`;
   const use = eqUse()[e.id];
   const meta = last ? `최근 ${shortDate(last.date)} · ${fmtSetFull(last)}${use && use.n > 1 ? ` · 총 ${use.n}세트` : ''}` : e.custom ? `직접 추가 · ${typeOfEq(e)}` : slim ? '' : (e.kind === 'free' || e.kind === 'machine' ? `${typeOfEq(e)}` : '');
+  const need = e.kind === 'cardio' ? null : needRegionOf(e);
   return `<div class="eqrow" data-act="open-set" data-eq="${esc(e.id)}">
-    ${exIcon(e)}<div class="main">${slim ? '' : `<div class="b">${esc(e.brand)} ${unit}</div>`}<div class="nm">${esc(e.name)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</div>
+    ${exIcon(e)}<div class="main">${slim ? '' : `<div class="b">${esc(e.brand)} ${unit}</div>`}<div class="nm">${esc(e.name)}${need ? ` <span class="needtag">${esc(need)} 채우기</span>` : ''}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</div>
     <button class="star ${fav ? 'on' : ''}" data-act="fav" data-eq="${esc(e.id)}" aria-label="즐겨찾기"><svg viewBox="0 0 24 24" fill="${fav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
   </div>`;
 }
