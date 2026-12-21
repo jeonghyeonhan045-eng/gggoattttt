@@ -1,7 +1,7 @@
 /* 오운완 service worker: always tries the network first so updates show up right away; falls back to the saved copy offline */
-const CACHE = 'ounwan-v7.27.2';
+const CACHE = 'ounwan-v7.27.3';
 const SHELL = ['./', 'index.html', 'styles.css', 'data.js', 'anatomy.js', 'js/core.js', 'js/native.js', 'js/ui.js', 'js/view-workout.js', 'js/view-records.js', 'js/analysis.js', 'js/view-analysis.js', 'js/view-body.js', 'js/settings.js', 'js/actions.js', 'js/init.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'capacitor.js'];
+  'icons/icon-192.png?v=72', 'icons/icon-512.png?v=72', 'icons/apple-touch-icon.png?v=72', 'capacitor.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

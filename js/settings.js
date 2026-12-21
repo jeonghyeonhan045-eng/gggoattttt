@@ -47,13 +47,16 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.3 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.27.3', items: [
+    '아이폰 홈 화면 아이콘이 새 아이콘으로 받아지도록 고쳤어요. 이미 추가해 둔 아이콘은 아이폰이 바꿔주지 않아서, 백업 후 다시 추가해야 해요.',
+  ] },
   { v: '7.27.2', items: [
     '기록 탭에 "내 운동"이 생겼어요: 가슴·등·어깨·팔·하체·코어별로 최근 8주에 많이 한 운동, 마지막 날짜와 무게, 추세를 보여줘요. 누르면 그 기구 전체 기록이 열려요.',
   ] },
