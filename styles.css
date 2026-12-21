@@ -1670,3 +1670,5 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .myex-row .st { font-size: 12px; font-weight: 700; }
 .myex-row .st .good { color: var(--good); } .myex-row .st .warn { color: var(--warn); }
 .myex-more > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink2); padding: 8px 0; border-top: 1px solid var(--line); }
+.recseg { margin: 2px 0 12px; } .recseg button { flex: 1; padding: 9px 0; font-weight: 800; }
+.sec-h h2 .iconbtn.sm { width: 28px; height: 28px; font-size: 18px; vertical-align: middle; margin: 0 4px; }

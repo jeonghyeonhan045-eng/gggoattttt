@@ -153,6 +153,27 @@ function activityHtml() {
     <section class="card act-card wk"><div class="ac-l"><div class="ac-h">이번 주 운동</div><div class="ac-big num">${hm}</div><div class="ac-sub">${wN}번 · ${fmtInt(wK)} kcal</div></div>
       <div class="ac-bars">${wk.map((d, i) => `<div class="${d.k === t ? 'on' : ''} ${d.k > t ? 'fut' : ''}"><i style="height:${d.min ? Math.max(8, d.min / top * 100) : 0}%"></i><span class="${i === 0 ? 'sun' : ''}">${WD[i]}</span></div>`).join('')}</div></section>`;
 }
+/* the month by muscle: direct sets, compared with the same days of last month */
+function monthMusclesHtml(y, m, days, t, nav) {
+  const mk = dd => `${y}-${pad(m)}-${pad(dd)}`;
+  let h = '';
+  const navH = `<div class="sec-h"><h2><button class="iconbtn sm" data-act="cal-move" data-d="-1" aria-label="이전 달">‹</button>${m}월 부위별 세트<button class="iconbtn sm" data-act="cal-move" data-d="1" aria-label="다음 달">›</button></h2></div>`;
+  if (nav && (mk(1) > t || !setsBetween(mk(1), mk(days)).some(x => !isCardioSet(x)))) return navH + '<section class="card"><div class="empty">이 달은 근력 기록이 없어요.</div></section>';
+    const a = mk(1), b = mk(days) < t ? mk(days) : t;
+    if (a <= t) {
+      const span = daysBetween(a, b), pm = new Date(y, m - 2, 1), pLast = new Date(y, m - 1, 0).getDate();
+      const pStart = `${pm.getFullYear()}-${pad(pm.getMonth() + 1)}-01`, pEnd = addDays(pStart, Math.min(span, pLast - 1));
+      const cur = muscleVolume(setsBetween(a, b)).direct, prv = muscleVolume(setsBetween(pStart, pEnd)).direct;
+      const tot = STRENGTH_MUSCLES.reduce((x, k) => x + cur[k], 0), ptot = STRENGTH_MUSCLES.reduce((x, k) => x + prv[k], 0);
+      const top = Math.max(1, ...STRENGTH_MUSCLES.map(k => cur[k]));
+      if (tot) h += `<div class="sec-h"><h2>${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="-1" aria-label="이전 달">‹</button>` : ''}${m}월 부위별 세트${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="1" aria-label="다음 달">›</button>` : ''}</h2><span class="aside">${ptot ? `지난달 같은 기간 ${ptot}세트 → ${tot}세트 (${tot >= ptot ? '+' : ''}${Math.round((tot - ptot) / ptot * 100)}%)` : '직접 한 세트'}</span></div>
+        <section class="card monthmus">${STRENGTH_MUSCLES.map(k => { const v = cur[k], p = prv[k], d = v - p;
+          return `<div class="mm"${nav ? ` data-act="my-part" data-m="${k}" style="cursor:pointer"` : ''}><span class="l">${mtag(k)}</span><span class="bar"><i style="width:${(v / top * 100).toFixed(1)}%;background:var(--m-${MKEY[k]})"></i></span><span class="v num">${v}</span><span class="dlt num ${!ptot ? '' : d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${ptot ? (d > 0 ? `+${d}` : d < 0 ? `${d}` : '=') : ''}</span></div>`; }).join('')}
+          ${(() => { const zero = STRENGTH_MUSCLES.filter(k => !cur[k] && k !== '코어'); return zero.length && span >= 13 ? `<div class="note">이번 달 직접 안 한 부위: ${zero.map(mName).join(' · ')}</div>` : ''; })()}</section>`;
+    }
+  
+  return h;
+}
 /* the exercises they actually do, by body part: how often, when last, the last top set and where it's heading */
 function myExercisesHtml() {
   const t = today(), from = addDays(t, -55), all = setsBetween(from, t).filter(s => !isCardioSet(s));
@@ -178,7 +199,10 @@ function myExercisesHtml() {
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
-  let h = `${activityHtml()}${recapStripHtml(state.calM)}<section class="card"><div class="calhead">
+  const RV = state.recView === 'parts' ? 'parts' : 'cal';
+  const seg = `<div class="seg recseg">${[['cal', '달력'], ['parts', '부위·운동']].map(([v, l]) => `<button class="${RV === v ? 'on' : ''}" data-act="rec-view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (RV === 'parts') return seg + monthMusclesHtml(y, m, days, t, true) + myExercisesHtml();
+  let h = `${seg}${activityHtml()}${recapStripHtml(state.calM)}<section class="card"><div class="calhead">
       <button class="iconbtn" data-act="cal-move" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h2>${y}년 ${m}월</h2>
       <button class="iconbtn" data-act="cal-move" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button></div>
@@ -202,23 +226,7 @@ function viewRecords() {
       ${n || car ? `<span class="cn num">${n ? `${car ? `<i class="ck">${carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</i>` : ''}${n}` : carKm >= 0.1 ? `${trimNum(r1(carKm))}k` : `${trimNum(car)}′`}</span>` : ''}</div>`;
   }
   h += `</div><div class="legend"><span class="lvkey">숫자 = 세트 · 적음 <i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 많음</span><span><b class="prd">PR</b> 최고 기록 나온 날</span>${SHOW_DIET ? '<span><span class="dot"></span>식단 기록 있음</span>' : ''}<span><i class="ck">5k</i> 유산소 거리(km)·분 — 근력 없는 날은 숫자 자리에</span><span>날짜를 누르면 그날 요약</span></div></section>`;
-  // the month by muscle: direct sets, compared with the same days of last month
-  {
-    const a = mk(1), b = mk(days) < t ? mk(days) : t;
-    if (a <= t) {
-      const span = daysBetween(a, b), pm = new Date(y, m - 2, 1), pLast = new Date(y, m - 1, 0).getDate();
-      const pStart = `${pm.getFullYear()}-${pad(pm.getMonth() + 1)}-01`, pEnd = addDays(pStart, Math.min(span, pLast - 1));
-      const cur = muscleVolume(setsBetween(a, b)).direct, prv = muscleVolume(setsBetween(pStart, pEnd)).direct;
-      const tot = STRENGTH_MUSCLES.reduce((x, k) => x + cur[k], 0), ptot = STRENGTH_MUSCLES.reduce((x, k) => x + prv[k], 0);
-      const top = Math.max(1, ...STRENGTH_MUSCLES.map(k => cur[k]));
-      if (tot) h += `<button class="btn block rp-open" data-act="report-open" data-a="${a}" data-b="${mk(days)}" data-t="${m}월">${m}월 리포트 보기</button>`;
-      if (tot) h += `<div class="sec-h"><h2>${m}월 부위별 세트</h2><span class="aside">${ptot ? `지난달 같은 기간 ${ptot}세트 → ${tot}세트 (${tot >= ptot ? '+' : ''}${Math.round((tot - ptot) / ptot * 100)}%)` : '직접 한 세트'}</span></div>
-        <section class="card monthmus">${STRENGTH_MUSCLES.map(k => { const v = cur[k], p = prv[k], d = v - p;
-          return `<div class="mm"><span class="l">${mtag(k)}</span><span class="bar"><i style="width:${(v / top * 100).toFixed(1)}%;background:var(--m-${MKEY[k]})"></i></span><span class="v num">${v}</span><span class="dlt num ${!ptot ? '' : d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${ptot ? (d > 0 ? `+${d}` : d < 0 ? `${d}` : '=') : ''}</span></div>`; }).join('')}
-          ${(() => { const zero = STRENGTH_MUSCLES.filter(k => !cur[k] && k !== '코어'); return zero.length && span >= 13 ? `<div class="note">이번 달 직접 안 한 부위: ${zero.map(mName).join(' · ')}</div>` : ''; })()}</section>`;
-    }
-  }
-  h += myExercisesHtml();
+  { const mk2 = `${y}-${pad(m)}-01`; if (mk2 <= t && setsBetween(mk2, t).some(x => !isCardioSet(x))) h += `<button class="btn block rp-open" data-act="report-open" data-a="${mk2}" data-b="${mk(days)}" data-t="${m}월">${m}월 리포트 보기</button>`; }
   // streak
   let streakDays = 0, k = t; if (!trainedDay(k)) k = addDays(k, -1);
   // weekly streak = consecutive rolling weeks with ≥1 workout
