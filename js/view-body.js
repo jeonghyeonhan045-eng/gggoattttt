@@ -1120,12 +1120,12 @@ function viewBody() {
     const d = r1(cur[key] - base[key]); const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
     return `<span class="delta ${cls} ${inv ? 'inv' : ''}">${d > 0 ? '▲' : d < 0 ? '▼' : '–'} ${Math.abs(d)}</span>`;
   };
-  let h = '';
+  const BV = ['ib', 'eye', 'wt'].includes(state.bodyView) ? state.bodyView : 'ib';
+  let h = `<div class="seg recseg">${[['ib', '인바디'], ['eye', '눈바디'], ['wt', '체중·식단']].map(([v, l]) => `<button class="${BV === v ? 'on' : ''}" data-act="body-view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (BV === 'eye') return h + eyeHtml();
+  if (BV === 'wt') return h + goalCardHtml(list) + macroCardHtml() + weightCardHtml() + (SHOW_DIET ? analysisParts().diet || '' : '');
   if (last) h += latestInbodyHtml(last, prev, delta);
-  h += eyeHtml();
-  h += goalCardHtml(list);
   if (last) h += inbodyAnalysisHtml(list);
-  h += macroCardHtml() + weightCardHtml();
   if (last) {
     const series = [['weight', '체중 (kg)', 'var(--m-chest)'], ['muscle', '골격근량 (kg)', 'var(--m-shoulder)'], ['fatPct', '체지방률 (%)', 'var(--m-back)']];
     for (const [key, label, color] of series) {

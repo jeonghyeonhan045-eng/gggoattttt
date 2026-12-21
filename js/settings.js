@@ -47,13 +47,17 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.4 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.28.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.28.0', items: [
+    '긴 화면을 나눴어요. 분석: [이번 주 | 부위 | 회복·루틴], 기록: [달력 | 종목], 바디: [인바디 | 눈바디 | 체중·식단].',
+    '겹치던 건 한곳으로 모았어요: 부위 세트는 분석 → 부위, 종목별 추이·PR·통계는 기록 → 종목. 부위 막대를 누르면 그 부위 운동 목록으로 가요.',
+  ] },
   { v: '7.27.4', items: [
     '기록 탭 위에 [달력 | 부위·운동] 전환이 생겼어요. 부위·운동에서는 월별 부위 세트와 내 운동을 한 화면에서 보고, 부위 막대를 누르면 그 부위 운동 목록으로 바뀌어요.',
   ] },

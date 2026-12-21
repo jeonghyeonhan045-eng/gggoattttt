@@ -199,9 +199,9 @@ function myExercisesHtml() {
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
-  const RV = state.recView === 'parts' ? 'parts' : 'cal';
-  const seg = `<div class="seg recseg">${[['cal', '달력'], ['parts', '부위·운동']].map(([v, l]) => `<button class="${RV === v ? 'on' : ''}" data-act="rec-view" data-v="${v}">${l}</button>`).join('')}</div>`;
-  if (RV === 'parts') return seg + monthMusclesHtml(y, m, days, t, true) + myExercisesHtml();
+  const RV = state.recView === 'lifts' ? 'lifts' : 'cal';
+  const seg = `<div class="seg recseg">${[['cal', '달력'], ['lifts', '종목']].map(([v, l]) => `<button class="${RV === v ? 'on' : ''}" data-act="rec-view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (RV === 'lifts') return seg + myExercisesHtml() + (analysisParts().lifts || '');
   let h = `${seg}${activityHtml()}${recapStripHtml(state.calM)}<section class="card"><div class="calhead">
       <button class="iconbtn" data-act="cal-move" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h2>${y}년 ${m}월</h2>

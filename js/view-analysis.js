@@ -57,7 +57,7 @@ function goalTrainHtml(R, RW, ES) {
     if (prog.length) items.push(flat.length > prog.length / 2 ? ['warn', `정체·하락 ${flat.length}/${prog.length}종목`, `${fast ? '빠르게' : '천천히'} 증량 중인데 기록이 안 오르면 칼로리가 부족하거나 회복이 안 되는 경우가 많아요. 체중 추세(몸 탭)를 같이 보세요.`] : ['good', `오른 종목 ${up.length}/${prog.length}`, '증량하면서 무게도 오르고 있어요. 늘린 체중이 근육으로 가고 있다는 신호예요.']);
   }
   if (!items.length) return '';
-  return `<div class="sec-h"><h2>목표에 맞춘 운동</h2><span class="aside">목표: ${esc(G.l)} · 몸 탭에서 변경</span></div><section class="card">
+  return `<div class="sec-h"><h2>목표에 맞춘 운동</h2><span class="aside">목표: ${esc(G.l)} · 바디 → 체중·식단에서 변경</span></div><section class="card">
     ${items.map(([lv, t, d, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(d)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}
   </section>`;
 }
@@ -524,12 +524,14 @@ function weeklyPrompt() {
   L.push('이 기록을 보고 1) 잘한 점 하나 2) 다음 주에 바꿀 것 1–2개를 구체적으로(종목·세트·무게) 짧게 알려줘. 모르는 건 추측하지 말고 물어봐.');
   return L.join('\n');
 }
-function viewAnalysis() {
+function analysisParts() {
   const R = buildReport(), dl = R.dl, ES = energySummary(7);
   const prog = progression();
+  const B = {}; let cur = 'sum';
   let h = weeklyCardHtml(R, prog) + `
   ${allSets().some(s => !isCardioSet(s)) ? `<button class="btn block rp-open" data-act="report-open" data-a="${addDays(today(), -27)}" data-b="${today()}" data-t="최근 4주">최근 4주 리포트 — 목표대로 가고 있나요?</button>` : ''}`;
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'parts';
   // body map: which regions got the work
   {
     const days = state.mapP === '28' ? 28 : 7, vals = {};
@@ -552,6 +554,7 @@ function viewAnalysis() {
     </section>`;
   }
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'load';
   // energy expenditure
   {
     const E = ES.E, srcLbl = { inbody: '인바디 기반', formula: '체중·키·나이 기반', avg: '평균 수치 기반' }[E.src];
@@ -569,7 +572,9 @@ function viewAnalysis() {
 
   // muscle volume: six groups, each opening into its regions (weekly average of the last 2 weeks)
   const RW = regionWeekly(R.mv14.ratio);
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'sum';
   h += goalTrainHtml(R, RW, ES);
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'parts';
   h += `<div class="sec-h"><h2>부위별 주간 세트</h2><span class="aside">최근 2주 주평균 · 누르면 세부 부위</span></div><section class="card">
     ${bandHead(['적음', '효과 범위', '고볼륨'])}
     ${STRENGTH_MUSCLES.map(m => {
@@ -588,6 +593,7 @@ function viewAnalysis() {
     <details class="more"><summary>읽는 법</summary><div class="note">진한 막대 = 그 부위를 직접 한 세트, 연한 연장 = 다른 운동에 딸려 쓰인 몫(+숫자). 가운데 칸이 연구에서 효과적인 범위(근육당 주 10–20세트, 하체는 14–30, 팔·코어는 6세트부터)예요. 어깨(앞·옆·뒤)와 팔(이두·삼두)은 여러 근육을 합친 숫자라, 막대와 판정은 머리별로 따로 봐요. 누르면 세부 부위가 열려요 — 세부는 어디에 몰렸는지 보는 참고용이고, 종아리·전완근은 협응근이라 판단하지 않아요.</div></details>${R.dl.inDeload ? '<div class="note">지금은 디로딩 주간이라 낮게 나오는 게 정상이에요.</div>' : ''}
   </section>`;
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'load';
   h += restCycleHtml(restCycle(R, prog));
   h += routineCheckHtml(R);
   // exercise mix (optional notes)
@@ -625,6 +631,7 @@ function viewAnalysis() {
       <div class="note">마지막으로 일주일 넘게 쉬거나 가볍게 한 뒤로 얼마나 됐는지예요. 앱 기록이 처음부터 쉬지 않고 이어질 때만 더해서 봐요.${dl.preAdd ? ` 지금 ${dl.preAdd}주를 더해서 판단했어요.` : ''}</div></div>
   </section>`, vlv === 'bad' || vlv === 'warn');
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'lifts';
   // progression
   h += fold('prog', '점진적 과부하', prog.length ? ['up', 'flat', 'down'].map(st => [st, prog.filter(p => p.status === st).length]).filter(x => x[1]).map(([st, n]) => `${{ up: '상승', flat: '정체', down: '하락' }[st]} ${n}`).join(' · ') || '기록 쌓는 중' : '기록 쌓는 중', `<section class="card">
     ${prog.length ? prog.map(p => {
@@ -637,6 +644,7 @@ function viewAnalysis() {
     <div class="note">위 숫자는 마지막으로 한 날의 가장 무거운 세트, 아래는 그걸로 계산한 1회 최대 추정치예요. 상승·정체는 추정치로 최근 운동한 2주의 최고 vs 그 전 최고를 비교해요(디로딩 주간은 빼고, 쉰 주는 건너뛰어요). 서로 다른 기구는 무게가 1:1로 같지 않아 기구별로 따로 추적해요.</div>
   </section>`, prog.some(p => p.status === 'flat' || p.status === 'down'));
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'diet';
   // nutrition (hidden while the diet tab is off)
   const nu = R.nu;
   if (SHOW_DIET) {
@@ -651,6 +659,7 @@ function viewAnalysis() {
   </section>`;
   }
 
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'lifts';
   // stats with period
   const P = state.statP;
   const from = P === 'all' ? '0000-00-00' : addDays(today(), -(+P - 1));
@@ -658,7 +667,9 @@ function viewAnalysis() {
   const dset = new Set(ss.map(s => s.date)); const ton = ss.reduce((a, s) => a + setKg(s) * (+s.r || 0), 0);
   const wdc = [0, 0, 0, 0, 0, 0, 0]; for (const d of dset) wdc[fromKey(d).getDay()]++;
   const cardioMin = setsBetween(from, today()).filter(isCardioSet).reduce((a, s) => a + (+s.mins || 0), 0);
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'parts';
   h += balanceHtml();
+  B[cur] = (B[cur] || '') + h; h = ''; cur = 'lifts';
   h += fold('stats', '통계', `${{ 7: '7일', 28: '4주', 90: '3개월', all: '전체' }[P]} · ${dset.size}일 운동`, `<div class="seg">${[['7', '7일'], ['28', '4주'], ['90', '3개월'], ['all', '전체']].map(([v, l]) => `<button class="${P === v ? 'on' : ''}" data-act="stat-p" data-v="${v}">${l}</button>`).join('')}</div>
   <div class="tiles" style="margin-top:10px">
     <div class="tile"><div class="k">운동일</div><div class="v">${dset.size}<small>일</small></div></div>
@@ -684,5 +695,14 @@ function viewAnalysis() {
     }).join('') : '<div class="small muted">세트를 기록하면 패턴별 최고 기록이 모여요.</div>'}
   </section>`, false);
 
-  return h;
+  B[cur] = (B[cur] || '') + h;
+  return B;
+}
+/* 분석: this week · body parts · recovery & routine. Per-exercise history lives in 기록 → 종목 */
+function viewAnalysis() {
+  const B = analysisParts(), AV = ['sum', 'parts', 'load'].includes(state.anView) ? state.anView : 'sum';
+  const seg = `<div class="seg recseg">${[['sum', '이번 주'], ['parts', '부위'], ['load', '회복·루틴']].map(([v, l]) => `<button class="${AV === v ? 'on' : ''}" data-act="an-view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  let body = B[AV] || '';
+  if (AV === 'parts') { const [y, m] = state.calM.split('-').map(Number); body += monthMusclesHtml(y, m, new Date(y, m, 0).getDate(), today(), true); }
+  return seg + (body || '<section class="card"><div class="empty">아직 보여줄 게 없어요.</div></section>');
 }

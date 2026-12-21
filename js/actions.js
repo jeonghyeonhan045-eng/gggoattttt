@@ -496,8 +496,10 @@ const ACT = {
   'meal-del': el => { const d = day(state.date); d.meals = d.meals.filter(m => m.id !== el.dataset.id); save(); render(); },
   'meal-edit': el => { const m = dayRO(state.date).meals.find(x => x.id === el.dataset.id); if (m) openFoodAmount(m.fid, m.id); },
 
+  'an-view': el => { state.anView = el.dataset.v; render(); window.scrollTo(0, 0); },
+  'body-view': el => { state.bodyView = el.dataset.v; render(); window.scrollTo(0, 0); },
   'rec-view': el => { state.recView = el.dataset.v; render(); window.scrollTo(0, 0); },
-  'my-part': el => { state.myM = el.dataset.m; render(); },
+  'my-part': el => { state.myM = el.dataset.m; if (state.tab !== 'records') { state.tab = 'records'; state.recView = 'lifts'; window.scrollTo(0, 0); } render(); },
   'cal-move': el => { const [y, m] = state.calM.split('-').map(Number); const d = new Date(y, m - 1 + +el.dataset.d, 1); state.calM = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; render(); },
   'day-open': el => openDaySheet(el.dataset.k),
   'goto-day': el => { state.date = el.dataset.k; state.tab = el.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); },
