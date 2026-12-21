@@ -249,7 +249,7 @@ function regionSplit(a, b) {
 }
 /* regions that grow mainly from their own exercise, not as a helper — why, and the study behind it */
 const REG_DIRECT = {
-  chestU: ['평평한 프레스는 가슴 중·하부를, 인클라인은 윗가슴을 더 써요. 인클라인을 한 그룹만 윗가슴 두께가 더 늘었어요.', 'Chaves 2020 · Lauver 2016'],
+  chestU: ['평평한 프레스는 가슴 중·하부를, 인클라인은 윗가슴을 더 써요. 인클라인을 한 그룹만 윗가슴 두께가 더 늘었어요.', 'Chaves 2020'],
   deltS: ['옆어깨는 벤치프레스에선 거의 안 쓰이고(5%), 레터럴 레이즈·숄더 프레스에서 주로 써요.', 'Campos 2020'],
   deltR: ['뒤어깨는 프레스에선 거의 안 쓰이고, 로우는 돕는 정도예요. 리어 델트 플라이처럼 직접 하는 운동이 필요해요.', 'Campos 2020'],
   hams: ['스쿼트·레그 프레스로는 허벅지 뒤가 거의 자라지 않아요. 레그 컬(특히 앉아서 하는 것)이나 루마니안 데드리프트가 필요해요.', 'Maeo 2021'],

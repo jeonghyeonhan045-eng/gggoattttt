@@ -47,14 +47,14 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.28.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.28.3 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
-  { v: '7.28.2', items: [
+  { v: '7.28.3', items: [
     '세부 부위 판정을 논문 근거에 맞췄어요: 근거 없던 "짝 비율" 대신, 윗가슴·옆/뒤어깨·허벅지 뒤가 직접 하는 운동 없이 간접으로만 채워지는지를 봐요.',
     '세부 부위를 더 많은 곳에 써요: 주간 카드의 아쉬운 것, 운동 추가 목록의 "OO 채우기" 표시, 루틴 점검의 한 번에 많이 한 부위(약 11세트 기준), Claude에 보내는 주간 요약.',
   ] },
