@@ -204,6 +204,7 @@ function finishHtml(k) {
   const topHtml = `<div class="fin-head"><div class="fin-kind">${esc(kindT)}</div><div class="fin-stats">${stats.map(([v, l]) => `<div><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div></div>
     ${ranked.length ? `<div class="bodymaps fin-maps fin-maps-top">${bodySvg('front', R.reg, max, '앞')}${bodySvg('back', R.reg, max, '뒤')}</div>
       <div class="fin-rank">${ranked.slice(0, 5).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]}</span>`).join('')}</div>` : ''}
+    ${(V => V ? `<div class="fin-verdict ${V.lv}"><div class="fv-k">오늘 평가</div><div class="fv-h">${esc(V.head)}</div>${V.lines.map(([t, a, b]) => `<div class="fv-l ${t}"><b>${esc(a)}</b>${b ? `<span>${esc(b)}</span>` : ''}</div>`).join('')}${V.next ? `<div class="fv-n">다음 → ${esc(V.next)}</div>` : ''}</div>` : '')(sessionVerdict(k))}
     ${(() => { const mp = R.prs.filter(x => meaningfulPR(x.eq, k)); if (!mp.length) return '';
       const top = mp.map(x => { let old = null; for (const y of allSets()) if (y.eq === x.eq && y.date < k && !isCardioSet(y) && better(y, old)) old = y; return { x, old, pct: old ? setE1(x) / Math.max(1, setE1(old)) - 1 : 0 }; }).sort((p, q) => q.pct - p.pct)[0];
       state.prBanner = state.prBanner && state.prBanner.k === k ? state.prBanner : { eq: top.x.eq, k, id: top.x.id, at: 0, text: `${(eqById(top.x.eq) || top.x).name} ${fmtSetFull(top.x)}`, was: top.old ? fmtSetFull(top.old) : '' };
@@ -295,6 +296,55 @@ function shareImage(k, story) {
 }
 /* end of a workout: one required tap (condition), two optional ones (soreness, joints) and how hard each exercise felt.
    These are what tell a planned light day from a bad one, and fatigue from fine — the deload call leans on them. */
+/* the session judged against the lifter's own history, the way a coach would: how much vs. a usual day for the same
+   muscles, whether the last sets went to (near) failure, and the same weight compared with last time — not generic tips */
+function sessionVerdict(k) {
+  const d = dayRO(k), str = workSets((d.sets || []).filter(s => !isCardioSet(s)));
+  if (str.length < 3) return null;
+  const ef = d.effort || {}, deload = deloadOn(k), lines = [];
+  // 1) volume vs. a usual day for each main group (direct sets, past 8 weeks, days with 3+ sets for it)
+  const cnt = {}; for (const s of str) cnt[s.m] = (cnt[s.m] || 0) + 1;
+  const groups = Object.entries(cnt).filter(([m, c]) => c >= 3 && m !== '코어').map(([m]) => m);
+  const vs = groups.map(m => {
+    const past = []; for (let i = 1; i <= 56; i++) { const k2 = addDays(k, -i), n = workSets((dayRO(k2).sets || []).filter(x => x.m === m && !isCardioSet(x))).length; if (n >= 3) past.push(n); }
+    if (past.length < 2) return null; past.sort((a, b) => a - b);
+    return { m, n: cnt[m], usual: past[Math.floor(past.length / 2)] };
+  }).filter(Boolean);
+  const ratio = vs.length ? vs.reduce((a, x) => a + x.n, 0) / vs.reduce((a, x) => a + x.usual, 0) : null;
+  const light = deload || (ratio != null && ratio <= 0.65);
+  // 2) sets that went near failure: at one weight, reps fell 3+ below that weight's first set (or to ≤5 from 8+)
+  const byEq = {}; for (const s of str) (byEq[s.eq] = byEq[s.eq] || []).push(s);
+  const grind = [], same = [];
+  for (const [eq, list] of Object.entries(byEq)) {
+    const ord = list.slice().sort((a, b) => (a.t || 0) - (b.t || 0)), nm = (eqById(eq) || list[0]).name, byW = {};
+    for (const s of ord) (byW[`${s.w}${s.u || 'kg'}`] = byW[`${s.w}${s.u || 'kg'}`] || []).push(s);
+    for (const [w, ws] of Object.entries(byW)) { const f = +ws[0].r || 0, lo = Math.min(...ws.map(x => +x.r || 0)); if (ws.length >= 2 && f >= 6 && (f - lo >= 3 || (f >= 8 && lo <= 5))) grind.push({ nm, w, f, lo }); }
+    // 3) same weight as last time: first set at the heaviest weight both sessions used
+    const prev = prevSessionOfEq(eq, k); if (!prev || ef[eq] === 'light') continue;
+    const pw = {}; for (const x of prev.sets.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { const key = `${x.w}${x.u || 'kg'}`; if (pw[key] == null) pw[key] = +x.r || 0; }
+    const common = Object.keys(byW).filter(w => pw[w] != null && parseFloat(w) > 0).sort((a, b) => parseFloat(b) - parseFloat(a))[0];
+    if (common) { const now = +byW[common][0].r || 0, was = pw[common]; same.push({ nm, w: common, now, was, d: now - was, prev: prev.date }); }
+  }
+  // headline
+  const fl = prFlags(), prE = [...new Set(str.filter(x => fl.has(x.id) && meaningfulPR(x.eq, k)).map(x => (eqById(x.eq) || x).name))], prN = prE.slice(0, 2).join(', ');
+  const up = same.filter(x => x.d >= 1), dn = same.filter(x => x.d <= -2);
+  let lv, head;
+  if (light) {
+    lv = grind.length ? 'warn' : 'good';
+    head = grind.length ? '볼륨은 줄였는데, 강도는 평소대로였어요' : deload ? '디로딩답게 잘 했어요' : '가볍게 잘 마쳤어요';
+  } else if (dn.length >= 2) { lv = 'warn'; head = '같은 무게에서 횟수가 줄었어요'; }
+  else if (ratio != null && ratio >= 1.3) { lv = 'info'; head = '평소보다 훨씬 많이 했어요'; }
+  else if (prN) { lv = 'good'; head = `최고 기록이 나온 날이에요 — ${prN}`; }
+  else if (up.length && !dn.length) { lv = 'good'; head = '지난번보다 강해졌어요'; }
+  else { lv = 'good'; head = '평소 수준으로 잘 했어요'; }
+  if (vs.length) lines.push(['vol', vs.map(x => `${mName(x.m)} ${x.n}세트 · 평소 ${x.usual}세트`).join(' / ') + (ratio != null ? ` — 평소의 ${Math.round(ratio * 100)}%` : ''), light ? (ratio != null && ratio <= 0.65 ? '세트는 디로딩 기준(평소의 절반 안팎)에 맞아요.' : '디로딩 주간인데 세트가 평소의 2/3를 넘어요. 다음엔 절반 정도로.') : ratio >= 1.3 ? '한 부위를 평소보다 많이 했어요. 이런 날이 몰리면 피로가 쌓여요.' : '']);
+  if (grind.length) lines.push(['grind', `한계 근처까지 간 세트: ${grind.slice(0, 2).map(g => `${g.nm} ${trimNum(parseFloat(g.w))}${g.w.replace(/[\d.]/g, '')} ${g.f}→${g.lo}회`).join(', ')}`, light ? '디로딩 땐 세트마다 2–3회 남기고 끝내야 피로가 풀려요. 횟수가 크게 빠지기 전에 멈추세요.' : '마지막 세트에서 횟수가 크게 빠졌어요. 자극은 충분했고, 매 세트를 이렇게 하면 회복이 늦어져요.']);
+  if (same.length) lines.push(['same', '같은 무게, 지난번과 비교', same.slice(0, 4).map(x => `${x.nm} ${trimNum(parseFloat(x.w))}${x.w.replace(/[\d.]/g, '')} 첫 세트 ${x.was}→${x.now}회${x.d >= 1 ? ' ↑' : x.d <= -2 ? ' ↓' : ''}`).join(' · ')]);
+  const markedLightButGrind = grind.filter(g => Object.entries(byEq).some(([eq, l]) => ef[eq] === 'light' && (eqById(eq) || l[0]).name === g.nm));
+  if (markedLightButGrind.length) lines.push(['note', '"가볍게"로 고른 운동인데 한계까지 갔어요', '다음엔 "보통"이나 "한계까지"로 골라주세요. 그래야 무게 하락 판정이 정확해요.']);
+  const next = light ? (grind.length ? '남은 디로딩 날엔 같은 무게로 2–3회 남기고 끝내기' : '이대로 이번 주 마무리') : dn.length >= 2 ? '잠·컨디션 체크하고, 다음에도 줄면 그 부위 세트를 줄이기' : up.length ? `${up[0].nm} 다음엔 같은 무게로 한 개 더, 또는 무게 올리기` : '';
+  return { lv, head, lines, next };
+}
 function finCheckHtml(k) {
   const d = dayRO(k), c = d.check || {}, ef = d.effort || {};
   const eqs = []; for (const s of (d.sets || [])) if (!isCardioSet(s) && !eqs.some(x => x.eq === s.eq)) eqs.push({ eq: s.eq, name: s.name });
