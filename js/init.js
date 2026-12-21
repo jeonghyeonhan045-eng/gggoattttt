@@ -34,10 +34,13 @@ hintsMigrate(); declineMigrate();
 if (DB.settings.tutV !== 2) setTimeout(() => openTutorial(0), 400);
 else if (DB.settings.newSeen !== NOTES[0].v) setTimeout(() => {
   if (state.sheet) return;
-  const N = NOTES[0];
-  openSheet('새로 생긴 것', `오운완 ${N.v}`, `<ul class="tut-ol">${N.items.filter(x => isNative || !/^(워치|앱|자동 백업|삼성)/.test(x)).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    <button class="btn primary block" style="margin-top:12px" data-act="new-ok">확인</button>`, { kind: 'new' });
-  DB.settings.newSeen = N.v; save();
+  // everything since the last version they saw: the big changes as large cards first, the small print folded
+  const seenAt = NOTES.findIndex(n => n.v === DB.settings.newSeen), unseen = NOTES.slice(0, seenAt < 0 ? 3 : seenAt);
+  const ok = x => isNative || !/^(워치|앱|자동 백업|삼성)/.test(x), bigs = unseen.filter(n => n.big).slice(0, 3);
+  openSheet('새로 생긴 것', `오운완 ${NOTES[0].v}`, `${bigs.map(n => `<div class="newbig"><div class="nb-t">${esc(n.big.t)}</div><div class="nb-d">${esc(n.big.d)}</div>${n.big.where ? `<div class="nb-w">어디서: ${esc(n.big.where)}</div>` : ''}</div>`).join('')}
+    <details class="newmore" ${bigs.length ? '' : 'open'}><summary>자세한 변경 ${unseen.reduce((t, n) => t + n.items.filter(ok).length, 0)}개</summary>${unseen.map(n => `<div class="small muted" style="margin-top:8px">${esc(n.v)}</div><ul class="tut-ol">${n.items.filter(ok).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</details>
+    <button class="btn primary block" style="margin-top:14px;padding:13px" data-act="new-ok">확인</button>`, { kind: 'new' });
+  DB.settings.newSeen = NOTES[0].v; save();
 }, 600);
 if (isNative) setTimeout(() => autoBackup(false), 15000); // weekly copy to Documents/오운완
 if (isNative && P.App) {

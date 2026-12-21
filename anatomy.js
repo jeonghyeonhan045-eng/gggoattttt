@@ -313,12 +313,14 @@ const REG_RANGE = {
   deltF: [3, 14], deltS: [6, 20], deltR: [4, 16], biceps: [6, 20], triceps: [6, 20], forearm: [2, 14],
   quads: [8, 20], hams: [6, 18], glutes: [6, 20], adduct: [3, 14], calves: [6, 18], abs: [4, 16], oblique: [2, 12],
 };
+/* the map shades by involvement; set counts use Pelland 2024's three steps: main mover 1, helper 0.5, minor 0 */
+function countW(w) { return w >= 1 ? 1 : w >= 0.5 ? 0.5 : 0; }
 function regionTotals(from, to) {
   const vals = {};
   for (const s of (typeof workSets === 'function' ? workSets : x => x)(setsBetween(from, to))) {
     if (isCardioSet(s)) continue;
     const e = eqById(s.eq) || s;
-    for (const [k, v] of Object.entries(regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip))) vals[k] = (vals[k] || 0) + v;
+    for (const [k, v] of Object.entries(regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip))) if (countW(v)) vals[k] = (vals[k] || 0) + countW(v);
   }
   return vals;
 }

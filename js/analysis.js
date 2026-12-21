@@ -7,9 +7,18 @@ function weekRange(w, end) { end = end || today(); return [addDays(end, -7 * w -
 
 /* fractional weekly sets per muscle: direct = 1, indirect = 0.5 (Pelland 2024) */
 /* warm-ups don't count as hard sets: a weighted set under 60% of that exercise's top set the same day is left out of volume */
+/* working sets: drop only the ramp-up — lighter sets (under 70% of the day's top) done BEFORE the first heavy set of that
+   exercise. Back-off and drop sets after it, and light high-rep work as its own exercise, stay (low load near failure
+   still builds muscle). Warm-up rows are stored apart and never reach here. */
 function workSets(sets) {
-  const top = {}; for (const s of sets) if (!isCardioSet(s)) { const k = s.date + '|' + s.eq, kg = setKg(s); if (kg > (top[k] || 0)) top[k] = kg; }
-  return sets.filter(s => isCardioSet(s) || !(setKg(s) > 0) || setKg(s) >= 0.6 * (top[s.date + '|' + s.eq] || 0));
+  const g = {}; for (const s of sets) if (!isCardioSet(s)) (g[s.date + '|' + s.eq] = g[s.date + '|' + s.eq] || []).push(s);
+  const ramp = new Set();
+  for (const list of Object.values(g)) {
+    const top = Math.max(...list.map(setKg)); if (!(top > 0)) continue;
+    const ord = list.slice().sort((a, b) => (a.t || 0) - (b.t || 0));
+    for (const s of ord) { if (setKg(s) >= 0.9 * top) break; if (setKg(s) < 0.7 * top) ramp.add(s); }
+  }
+  return sets.filter(s => !ramp.has(s));
 }
 function muscleVolume(sets) {
   const vol = {}, direct = {}, days = {};
@@ -18,7 +27,8 @@ function muscleVolume(sets) {
     if (isCardioSet(s)) continue;
     const info = TYPE_INFO[s.type] || {};
     if (vol[s.m] != null) { vol[s.m] += 1; direct[s.m] += 1; days[s.m].add(s.date); }
-    for (const [m, v] of Object.entries(info.sec || {})) if (vol[m] != null && m !== s.m) vol[m] += v;
+    // Pelland 2024: indirect sets count as half; minor helpers (0.25) aren't counted
+    for (const [m, v] of Object.entries(info.sec || {})) if (vol[m] != null && m !== s.m && v >= 0.5) vol[m] += 0.5;
   }
   return { vol, direct, days };
 }
@@ -305,6 +315,21 @@ function eqPos(k, eq) {
 }
 // a drop that comes with moving the lift 2+ places later in the session is read as order, not lost strength
 const orderShift = (eq, kNow, kThen) => { const a = eqPos(kNow, eq), b = eqPos(kThen, eq); return a && b && a - b >= 2 ? { from: b, to: a } : null; };
+/* a real fall: at a weight lifted before, the best set now has 2+ fewer reps — in the two latest sessions that used an
+   earlier weight. Picking a lighter weight (and stopping at 10 without going to failure) never counts: there's nothing
+   to compare it with. The estimated 1RM stays as the long-term trend only. */
+function sameLoadDrop(list) {
+  // the first set at each weight in a session (freshest, least likely to be a deliberately short or a fatigued later set)
+  const by = {}; for (const s of list.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { const k = `${s.w}${s.u || 'kg'}`, day = by[k] = by[k] || {}; if (day[s.date] == null) day[s.date] = +s.r || 0; }
+  const dates = [...new Set(list.map(s => s.date))].sort(), hits = [];
+  for (const d of dates.slice(-4)) {
+    let cmp = null;
+    for (const day of Object.values(by)) { if (day[d] == null) continue; const before = Object.entries(day).filter(([k]) => k < d).map(([, r]) => r); if (before.length) { const best = Math.max(...before); cmp = cmp == null ? day[d] - best : Math.max(cmp, day[d] - best); } }
+    if (cmp != null) hits.push({ d, drop: cmp <= -2 });
+  }
+  const last2 = hits.slice(-2);
+  return last2.length === 2 && last2.every(h => h.drop);
+}
 function progression() {
   const weeks = 8, from = weekRange(weeks - 1)[0];
   const light = lightWeeks();
@@ -339,6 +364,8 @@ function progression() {
       const cwS = new Set(list.filter(s => s.date >= weekRange(0)[0]).map(s => s.date)).size, p3 = wk.slice(weeks - 4, weeks - 1).filter(v => v != null);
       if (cwS >= 2 && p3.length && wk[weeks - 1] <= Math.max(...p3) * 0.95) { status = 'down'; pct = wk[weeks - 1] / Math.max(...p3) - 1; }
     }
+    // the estimate only hints; a fall needs the same weight going for fewer reps, twice in a row
+    if (status === 'down' && !sameLoadDrop(list)) status = 'flat';
     let order = null;
     if (status === 'down') {
       const ri = recIdx.reduce((a, i) => wk[i] > wk[a] ? i : a, recIdx[0]), pi = priorIdx.reduce((a, i) => wk[i] > wk[a] ? i : a, priorIdx[0]);
@@ -440,8 +467,8 @@ function deloadAnalysis() {
   const preTxt = preAdd ? ` (앱 쓰기 전 ${preAdd}주 포함)` : '';
   okNotes.push(`쉬지 않고 ${streak}주째${preTxt} — 피곤하지 않고 무게가 버티면 계속 가도 돼요.`);
   if (stalled.length) okNotes.push(`정체 중인 운동 ${stalled.length}개 — 정체만으로는 디로딩 이유가 아니에요.`);
-  if (down.length >= 2 && (prog.length < 4 || down.length / prog.length >= 0.25)) { perf += 2; reasons.push(`추정 최대 무게가 3% 이상 떨어진 운동 ${down.length}개 (${down.slice(0, 3).map(p => p.name).join(', ')}${down.length > 3 ? ' 등' : ''}).`); }
-  else if (down.length === 1) { perf += 1; reasons.push(`${down[0].name} 무게가 떨어지고 있어요.`); }
+  if (down.length >= 2 && (prog.length < 4 || down.length / prog.length >= 0.25)) { perf += 2; reasons.push(`같은 무게에서 횟수가 2번 연속 줄어든 운동 ${down.length}개 (${down.slice(0, 3).map(p => p.name).join(', ')}${down.length > 3 ? ' 등' : ''}).`); }
+  else if (down.length === 1) { perf += 1; reasons.push(`${down[0].name}: 같은 무게에서 횟수가 2번 연속 줄었어요.`); }
   const DO = setDropoff();
   if (DO && DO.recent - DO.base >= 0.1 && DO.recent >= 0.15) { perf += 2; reasons.push(`세트 사이 횟수가 평소보다 많이 떨어져요 — 첫 세트 대비 마지막 세트 평소 −${Math.round(DO.base * 100)}% → 최근 2주 −${Math.round(DO.recent * 100)}%.`); }
   else if (DO && DO.recent - DO.base >= 0.06 && DO.recent >= 0.12) { perf += 1; reasons.push(`세트 사이 횟수가 평소보다 조금 더 떨어져요 (평소 −${Math.round(DO.base * 100)}% → 최근 −${Math.round(DO.recent * 100)}%).`); }
@@ -460,7 +487,15 @@ function deloadAnalysis() {
     perf = 0; okNotes.unshift('디로딩 후 1–2주는 기록이 회복되는 기간이라 하락 판정을 미뤘어요.');
   }
   // bad = performance is clearly slipping; warn = one weaker sign, or feeling run down without numbers falling
-  const pts = perf >= 2 ? 4 + well : perf === 1 ? 2 + (well >= 2 ? 2 : 0) : well >= 2 ? 2 : 0;
+  // a full deload needs performance AND recovery signs together; one kind alone is something to watch
+  const pts = perf >= 2 && well >= 1 ? 4 + well : perf >= 1 && well >= 2 ? 4 : perf || well >= 2 ? 2 : 0;
+  if (perf >= 2 && !well) okNotes.push(cur.condN + (cur.sleepN || 0) < 3 ? '컨디션·잠 기록이 거의 없어서 회복 쪽은 판단하지 못했어요. 운동 끝에 컨디션을 한 번 찍어두면 "지켜보기"와 "디로딩"을 구분할 수 있어요.' : '기록은 떨어졌지만 컨디션·잠·근육통은 괜찮아서 디로딩까진 아니에요.');
+  // one part piled up: this week's direct sets for a muscle vs the 3 weeks before (40%+ and 6+ sets more)
+  const surge = [];
+  { const wkSets = w => { const [a, b] = weekRange(w), n = {}; for (const x of workSets(setsBetween(a, b))) if (!isCardioSet(x)) n[x.m] = (n[x.m] || 0) + 1; return n; };
+    // baseline = the 4 weeks before; 40% is the app's own rule (no study sets this number)
+    const c0 = wkSets(0), prev = [1, 2, 3, 4].map(wkSets);
+    for (const m of STRENGTH_MUSCLES) { const avg = prev.reduce((t, n) => t + (n[m] || 0), 0) / 4, c = c0[m] || 0; if (avg >= 4 && c >= avg * 1.4 && c - avg >= 6) surge.push({ m, c, avg: Math.round(avg) }); } }
   let level, title;
   const lowVol = peak < 15; // a few strength sets a week (e.g. mostly cardio): deload talk doesn't apply
   if (active < 3) { level = 'info'; title = '데이터 수집 중'; }
@@ -471,8 +506,14 @@ function deloadAnalysis() {
     reasons.push(deloadOn(today()) ? `디로딩 주간이에요 (${shortDate(DB.settings.deload.to)}까지) — 볼륨·정체 경고를 멈췄어요.` : `최근 7일 근력 세트가 ${cur.sets}세트로 고점(${peak}세트)의 ${Math.round(cur.sets / peak * 100)}% — 회복 주간으로 보고 볼륨·정체 경고를 멈췄어요.`);
     reasons.push('다음 주에 원래 볼륨으로 돌아가면 됩니다.');
   }
-  else if (pts >= 4) { level = 'bad'; title = '디로딩 권장'; }
+  else if (pts >= 4 && !(surge.length && surge.length <= 2 && down.every(p => surge.some(x => x.m === p.m)))) { level = 'bad'; title = '디로딩 권장'; }
+  else if (surge.length && (pts >= 2 || down.some(p => surge.some(x => x.m === p.m)))) {
+    level = 'warn'; title = `${surge.map(x => mName(x.m)).join('·')}만 줄이기`;
+    reasons.unshift(`이번 주 ${surge.map(x => `${mName(x.m)} ${x.c}세트 (직전 4주 평균 ${x.avg})`).join(', ')} — 한 부위에 몰렸어요. 전신 디로딩보다 이 부위만 평소 양으로 돌리는 게 먼저예요.`);
+  }
   else if (pts >= 2) { level = 'warn'; title = '피로 신호 — 지켜보는 중'; }
+  else if (surge.length) { level = 'warn'; title = `${surge.map(x => mName(x.m)).join('·')} 세트 급증 — 지켜보는 중`;
+    reasons.unshift(`이번 주 ${surge.map(x => `${mName(x.m)} ${x.c}세트 (직전 4주 평균 ${x.avg})`).join(', ')}. 기록은 아직 버티고 있어요. 피곤하면 다음 주 이 부위만 평소 양으로 돌리세요 — 40%는 앱 자체 기준이에요.`); }
   else { level = 'good'; title = justDeloaded ? '디로딩 완료 — 다시 쌓아갈 때' : '계속 가도 돼요'; }
   if (justDeloaded && !inDeload) okNotes.unshift('지난주 디로딩을 했어요 — 고볼륨 연속 카운트를 새로 시작했어요.');
 
@@ -485,7 +526,7 @@ function deloadAnalysis() {
   if (cur.sleepN >= 3 && cur.sleep < 5.5) restWhy.push('잠이 많이 부족해요');
   if (down.length >= 3 && cur.sore != null && cur.sore >= 3.5) restWhy.push('여러 운동에서 무게가 떨어지고 있어요');
   const mode = restWhy.length >= 2 || (cur.sore != null && cur.sore >= 4.5) ? 'rest' : 'light';
-  return { mode, restWhy, preSet, preAdd, appWeeks, weeks, peak, streak, active, level, title, reasons, okNotes, pts, base, cur, prog, stalled, inDeload: inDeload && !lowVol, justDeloaded, recovering, lowVol };
+  return { surge, mode, restWhy, preSet, preAdd, appWeeks, weeks, peak, streak, active, level, title, reasons, okNotes, pts, base, cur, prog, stalled, inDeload: inDeload && !lowVol, justDeloaded, recovering, lowVol };
 }
 
 /* weekly set range per muscle: legs combine quads, hamstrings, glutes and calves, so their range is wider */
@@ -617,7 +658,9 @@ function buildReport() {
 
   if (totalAll < 5) add('info', 0, '기록이 쌓이면 분석이 시작돼요', '세트를 일주일 정도 기록하면 부위별 볼륨, 정체, 디로딩 시점을 분석해 드려요.', '운동 탭에서 기구를 골라 세트를 기록하세요.', '');
 
+  if (dl.level === 'warn' && dl.surge && dl.surge.length && /만 줄이기$/.test(dl.title)) add('warn', 8, `${dl.title} — 다음 주는 평소 양으로`, dl.reasons.join(' '), dl.surge.map(x => `${mName(x.m)} 주 ${x.avg}세트 안팎으로`).join(', ') + ', 나머지 부위는 그대로', 'Bell 2023 · Rogerson 2024');
   if (dl.level === 'bad') add('bad', 10, dl.mode === 'rest' ? '이번 주는 3–5일 쉬세요' : '이번 주는 가볍게', dl.reasons.join(' '), dl.mode === 'rest' ? `${dl.restWhy.join(' · ')} — 가볍게 하는 것보다 쉬는 게 나아요. 복귀 첫 주는 무게 90%, 세트 70%로.` : `세트를 절반 정도로(${dl.base}세트 → ${Math.round(dl.base * .5)}–${Math.round(dl.base * .6)}세트), 무게는 유지하고 세트마다 2–3회 남기기. 다음 주 원래대로.`, 'Bell 2022 · Coleman 2024');
+  else if (dl.level === 'warn' && dl.surge && dl.surge.length && /지켜보는 중$/.test(dl.title)) add('warn', 7, `${dl.surge.map(x => `${mName(x.m)} ${x.c}세트`).join(' · ')} — 평소(${dl.surge.map(x => x.avg).join('·')})보다 많아요`, dl.reasons.join(' '), `기록은 버티고 있어요. 피곤하면 다음 주 ${dl.surge.map(x => `${mName(x.m)}만 ${x.avg}세트 안팎으로`).join(', ')} 돌리고, 나머지는 평소대로.`, '앱 기준 · Bell 2023');
   else if (dl.level === 'warn') add('warn', 7, '피로 신호가 조금 보여요', dl.reasons.join(' '), '아직 디로딩까진 아니에요. 잠·식사를 챙기고, 이번 주 무게가 더 떨어지거나 세트 사이 횟수가 계속 빠지면 그때 가볍게 가요.', 'Bell 2023 · Coleman 2024');
 
   if (dl.inDeload) add('good', 9, '디로딩 주간 — 계획대로 가고 있어요', '이번 주는 일부러 가볍게 하는 주라 볼륨 부족·정체 경고를 띄우지 않아요.', '무게는 유지하고 세트만 줄인 상태로 마무리한 뒤, 다음 주 원래 루틴으로 복귀하세요.', 'Bell 2022');

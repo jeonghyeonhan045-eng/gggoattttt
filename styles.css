@@ -1673,3 +1673,21 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .recseg { margin: 2px 0 12px; } .recseg button { flex: 1; padding: 9px 0; font-weight: 800; }
 .sec-h h2 .iconbtn.sm { width: 28px; height: 28px; font-size: 18px; vertical-align: middle; margin: 0 4px; }
 .needtag { display: inline-block; font-size: 11px; font-weight: 800; color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 6px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+
+/* weekly card: detailed-muscle row */
+.wk-reg { margin-top: 12px; padding: 12px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--hi) 30%, transparent); }
+.wk-reg-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.wk-reg-h .k { font-size: 14px; font-weight: 900; color: var(--hi); }
+.wk-reg-i { padding: 8px 0 0; } .wk-reg-i + .wk-reg-i { border-top: 1px solid var(--line); margin-top: 8px; }
+.wk-reg-i b { display: block; font-size: 16px; line-height: 1.4; word-break: keep-all; }
+.wk-reg-i.ok b { color: var(--good); font-size: 14px; }
+.wk-reg-i p { margin: 4px 0 0; font-size: 13px; color: var(--ink2); line-height: 1.5; word-break: keep-all; }
+.wk-reg-i .src { font-size: 11px; color: var(--ink3); white-space: nowrap; }
+.wk-reg-a { margin-top: 6px; font-size: 14px; font-weight: 800; color: var(--hi); word-break: keep-all; }
+
+/* update notes: the big change in big type */
+.newbig { padding: 16px; border-radius: 14px; background: color-mix(in srgb, var(--hi) 9%, transparent); margin-bottom: 10px; }
+.newbig .nb-t { font-size: 22px; font-weight: 900; color: var(--hi); line-height: 1.25; }
+.newbig .nb-d { font-size: 16px; font-weight: 600; line-height: 1.5; margin-top: 6px; word-break: keep-all; }
+.newbig .nb-w { font-size: 13px; font-weight: 800; color: var(--ink2); margin-top: 8px; }
+.newmore > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink2); padding: 6px 0; }

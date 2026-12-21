@@ -110,7 +110,7 @@ def main():
         # 10. warm-ups don't count as hard sets; the first barbell session starts at the empty bar; a harder-variation hint swaps in one tap
         pg, errs = page(ctx, url)
         v = pg.evaluate("()=>{ const e=eqById('fw-bench'), k=today(); return muscleVolume([20,40,60,60,60].map(w=>({eq:e.id,name:e.name,m:e.m,type:typeOfEq(e),w,kg:w,u:'kg',r:10,date:k}))).direct['가슴'] }")
-        check('volume: warm-up under 60% left out', v == 4, v)
+        check('volume: ramp-up sets before the top weight left out', v == 3, v)
         bar = pg.evaluate("()=>{ DB.settings.tutV=2; state.date=today(); day(today()).plan={from:today(),eqs:['fw-bench'],tg:{'fw-bench':'3×8'},label:'t'}; save(); openFocus(); return [state.fx.w, state.fx.r] }")
         check('first barbell set: empty bar, plan reps', bar == [20, 8], bar)
         sw = pg.evaluate("""()=>{ closeSheet(); const e=eqById('fw-pushup'), k=addDays(today(),-2); day(k).sets=[0,1,2].map(j=>({id:'p'+j,eq:e.id,name:e.name,m:e.m,type:typeOfEq(e),w:0,kg:0,u:'kg',r:20,date:k,t:Date.parse(k)+j*1e5}));
