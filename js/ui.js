@@ -137,7 +137,6 @@ function openSheet(kicker, title, bodyHtml, sheetState) {
   $('#sheet-body').scrollTop = 0;
   const sc = $('#scrim'), sh = $('#sheet');
   sh.classList.toggle('tall', state.sheet.kind === 'picker');
-  sh.classList.toggle('nox', state.sheet.kind === 'fincheck' && !((dayRO(state.sheet.k).check || {}).cond));
   const tm = state.sheet.kind === 'tutorial'; sh.classList.toggle('tutmode', tm); sc.classList.toggle('tutmode', tm); if (!tm) { sh.classList.remove('top'); const sp = $('#tut-spot'); if (sp) sp.className = ''; }
   sc.classList.remove('hidden'); sh.classList.remove('hidden');
   requestAnimationFrame(() => { sc.classList.add('on'); sh.classList.add('on'); });
@@ -149,7 +148,6 @@ function setSheetBody(html, keepScroll) {
 }
 function closeSheet() {
   if (!state.sheet) return;
-  if (state.sheet.kind === 'fincheck' && !(dayRO(state.sheet.k).check || {}).cond) { toast('오늘 컨디션만 골라주세요 — 피로 판단에 써요'); syncHistory(); return; }
   if (state.sheet.kind === 'eyecam') eyeCamStop();
   if (state.sheet.kind === 'picker') state.gsBase = null; // picked nothing to pair
   if (state.tc && typeof tcStop === 'function') tcStop(false); // closing the table stops the counting

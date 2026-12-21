@@ -47,15 +47,15 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.30.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.30.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
-  { v: '7.30.0', big: { t: '운동 끝 체크', d: '운동 마무리를 누르면 오늘 컨디션을 꼭 골라야 결과가 나와요. 근육통·관절 불편·운동별 힘듦(가볍게/보통/한계까지)도 고를 수 있어요. 앱이 "가볍게 한 날"과 "힘이 빠진 날"을 구분하는 데 써요.', where: '운동 탭 → 운동 마무리' }, items: [
-    '컨디션은 필수, 나머지는 선택이에요. 탭 몇 번이면 끝나요.',
+  { v: '7.30.1', big: { t: '운동 끝 체크', d: '운동 마무리를 누르면 오늘 컨디션·근육통·관절 불편·운동별 힘듦(가볍게/보통/한계까지)을 고르는 창이 떠요. 안 고르고 넘겨도 돼요. 앱이 "가볍게 한 날"과 "힘이 빠진 날"을 구분하는 데 써요.', where: '운동 탭 → 운동 마무리' }, items: [
+    '전부 선택이에요. 건너뛰기나 ✕로 닫을 수 있어요.',
     '"가볍게"로 고른 운동은 무게 하락 비교에서 빠져요. 관절 불편이 일주일에 2번 이상이면 디로딩 판단에 들어가요.',
   ] },
   { v: '7.29.0', big: { t: '세부 근육 피드백', d: '주간 피드백에 "세부 근육" 칸이 생겼어요. 윗가슴·옆어깨·뒤어깨·허벅지 뒤·삼두 장두를 직접 하는 운동이 있는지 보고, 없으면 내가 하던 운동으로 채우는 법을 알려줘요.', where: '분석 → 이번 주' }, items: [

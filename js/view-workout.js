@@ -299,14 +299,15 @@ function finCheckHtml(k) {
   const d = dayRO(k), c = d.check || {}, ef = d.effort || {};
   const eqs = []; for (const s of (d.sets || [])) if (!isCardioSet(s) && !eqs.some(x => x.eq === s.eq)) eqs.push({ eq: s.eq, name: s.name });
   const pick = (act, opts, cur, extra = '') => `<div class="fc-opts">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}"${extra}>${l}</button>`).join('')}</div>`;
-  return `<div class="fc-q"><div class="fc-h">오늘 컨디션 <span class="req">필수</span></div>
+  return `<div class="fc-q"><div class="fc-h">오늘 컨디션</div>
       <div class="scale fc-scale">${[1, 2, 3, 4, 5].map(n => `<button class="${c.cond === n ? 'on' : ''}" data-act="fc-set" data-f="cond" data-v="${n}">${n}</button>`).join('')}</div>
       <div class="note">1 = 매우 힘듦 · 3 = 보통 · 5 = 아주 좋음</div></div>
     <div class="fc-q"><div class="fc-h">근육통</div>${pick('fc-set" data-f="sore', [[1, '없음'], [3, '조금'], [5, '심함']], c.sore)}</div>
     <div class="fc-q"><div class="fc-h">관절 불편 (어깨·팔꿈치·무릎·허리)</div>${pick('fc-set" data-f="joint', [[0, '없음'], [1, '있었음']], c.joint ? 1 : c.joint === 0 ? 0 : null)}</div>
     ${eqs.length ? `<div class="fc-q"><div class="fc-h">운동별로 어땠나요? <span class="small muted">선택 · 무게 하락 판정이 정확해져요</span></div>
       ${eqs.map(x => `<div class="fc-ex"><span>${esc(x.name)}</span>${pick('fc-eff', [['light', '가볍게'], ['normal', '보통'], ['max', '한계까지']], ef[x.eq], ` data-eq="${esc(x.eq)}"`)}</div>`).join('')}</div>` : ''}
-    <button class="btn primary block" style="margin-top:14px;padding:13px" data-act="fc-done" ${c.cond ? '' : 'disabled'}>${c.cond ? '저장하고 결과 보기' : '컨디션을 골라주세요'}</button>`;
+    <div class="note" style="margin-top:10px">고르면 앱이 가볍게 한 날과 힘이 빠진 날을 구분해요. 안 골라도 돼요.</div>
+    <div class="grid2" style="margin-top:10px"><button class="btn" data-act="fc-done">건너뛰기</button><button class="btn primary" data-act="fc-done">${c.cond ? '저장하고 결과 보기' : '결과 보기'}</button></div>`;
 }
 function openFinCheck(k) { openSheet('운동 끝', '오늘 어땠나요?', finCheckHtml(k), { kind: 'fincheck', k }); }
 function openFinish(k) { state.sheet = { kind: 'finish', k }; openSheet(k === today() ? '오늘 운동 마무리' : dateLabel(k), '수고했어요', finishHtml(k), state.sheet); fillWatch(); }

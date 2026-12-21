@@ -1702,4 +1702,3 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .fc-ex { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 8px; align-items: center; padding: 6px 0; }
 .fc-ex > span { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-ex .fc-opts button { padding: 7px 0; font-size: 12px; }
-#sheet.nox .sheet-head [data-act=sheet-close], #sheet.nox [data-act=sheet-close].iconbtn { visibility: hidden; }
