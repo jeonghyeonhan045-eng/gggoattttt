@@ -329,7 +329,9 @@ function sessionVerdict(k) {
   const fl = prFlags(), prE = [...new Set(str.filter(x => fl.has(x.id) && meaningfulPR(x.eq, k)).map(x => (eqById(x.eq) || x).name))], prN = prE.slice(0, 2).join(', ');
   const up = same.filter(x => x.d >= 1), dn = same.filter(x => x.d <= -2);
   let lv, head;
-  if (light) {
+  const heavyDeload = deload && ratio != null && ratio > 0.65;
+  if (heavyDeload) { lv = 'warn'; head = grind.length ? '디로딩 주간인데 평소처럼, 한계까지 했어요' : '디로딩 주간인데 평소만큼 했어요'; }
+  else if (light) {
     lv = grind.length ? 'warn' : 'good';
     head = grind.length ? '볼륨은 줄였는데, 강도는 평소대로였어요' : deload ? '디로딩답게 잘 했어요' : '가볍게 잘 마쳤어요';
   } else if (dn.length >= 2) { lv = 'warn'; head = '같은 무게에서 횟수가 줄었어요'; }
@@ -342,7 +344,7 @@ function sessionVerdict(k) {
   if (same.length) lines.push(['same', '같은 무게, 지난번과 비교', same.slice(0, 4).map(x => `${x.nm} ${trimNum(parseFloat(x.w))}${x.w.replace(/[\d.]/g, '')} 첫 세트 ${x.was}→${x.now}회${x.d >= 1 ? ' ↑' : x.d <= -2 ? ' ↓' : ''}`).join(' · ')]);
   const markedLightButGrind = grind.filter(g => Object.entries(byEq).some(([eq, l]) => ef[eq] === 'light' && (eqById(eq) || l[0]).name === g.nm));
   if (markedLightButGrind.length) lines.push(['note', '"가볍게"로 고른 운동인데 한계까지 갔어요', '다음엔 "보통"이나 "한계까지"로 골라주세요. 그래야 무게 하락 판정이 정확해요.']);
-  const next = light ? (grind.length ? '남은 디로딩 날엔 같은 무게로 2–3회 남기고 끝내기' : '이대로 이번 주 마무리') : dn.length >= 2 ? '잠·컨디션 체크하고, 다음에도 줄면 그 부위 세트를 줄이기' : up.length ? `${up[0].nm} 다음엔 같은 무게로 한 개 더, 또는 무게 올리기` : '';
+  const next = heavyDeload ? `남은 디로딩 날엔 세트를 평소의 절반으로${grind.length ? ', 2–3회 남기고 끝내기' : ''}` : light ? (grind.length ? '남은 디로딩 날엔 같은 무게로 2–3회 남기고 끝내기' : '이대로 이번 주 마무리') : dn.length >= 2 ? '잠·컨디션 체크하고, 다음에도 줄면 그 부위 세트를 줄이기' : up.length ? `${up[0].nm} 다음엔 같은 무게로 한 개 더, 또는 무게 올리기` : '';
   return { lv, head, lines, next };
 }
 function finCheckHtml(k) {
