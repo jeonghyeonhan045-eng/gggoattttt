@@ -212,9 +212,11 @@ function periodReport(a, b) {
     if (!f || !l) return null;
     const pct = (l - f) / f, e = eqById(eq) || list[0];
     const st = pct >= 0.02 ? 'up' : pct <= -0.03 ? 'down' : 'flat', order = st === 'down' ? orderShift(eq, ds[ds.length - 1], ds[0]) : null;
-    return { name: e.name, n: list.length, bw, f, l, pct, st: order ? 'flat' : st, order };
+    return { name: e.name, m: list[0].m, n: list.length, bw, f, l, pct, st: order ? 'flat' : st, order };
   }).filter(Boolean).sort((x, y) => y.n - x.n).slice(0, 6);
   const up = lifts.filter(x => x.st === 'up').length, down = lifts.filter(x => x.st === 'down').length;
+  // "a lot" only matters next to a stalling lift; shoulders and arms add up several muscles, so their sum isn't "a lot"
+  for (const p of parts) if (p.st === 'high' && (MULTI_HEAD[p.m] || !lifts.some(l => l.m === p.m && l.st !== 'up'))) p.st = 'ok';
   // body: InBody pair inside (or just around) the period, and the body-weight slope
   const ibl = DB.inbody.slice().filter(e => e.date >= addDays(a, -14) && e.date <= b && e.muscle != null && e.fatKg != null).sort((x, y) => (x.date < y.date ? -1 : 1));
   const ibPair = ibl.length >= 2 && daysBetween(ibl[0].date, ibl[ibl.length - 1].date) >= 14 ? [ibl[0], ibl[ibl.length - 1]] : null;
@@ -228,7 +230,43 @@ function periodReport(a, b) {
     wd = den ? num / den * 7 : 0; wpct = wd / my * 100;
   }
   const wv = wpct != null ? weightVerdict(wpct) : null;
-  return { a, b, days, wk, sess, perWeek, carMin, parts, lifts, up, down, ibPair, ibv, wpct, wd, wv, nSets: str.length };
+  const RW = regionTotals(a, b); for (const k in RW) RW[k] /= wk;
+  return { a, b, days, wk, sess, perWeek, carMin, parts, lifts, up, down, ibPair, ibv, wpct, wd, wv, nSets: str.length, RW };
+}
+/* the exercise they already do that works a region hardest (most-used first), else a common one */
+const REG_EX = { lowback: '백 익스텐션', hams: '레그 컬이나 루마니안 데드리프트', chestU: '인클라인 프레스', deltR: '리어 델트 플라이', deltS: '레터럴 레이즈',
+  latsL: '언더그립 풀다운이나 원암 로우', midback: '시티드 로우', calves: '카프 레이즈', glutes: '힙 쓰러스트', biceps: '바이셉 컬', triceps: '트라이셉 익스텐션',
+  abs: '크런치나 레그 레이즈', quads: '레그 익스텐션', lats: '랫 풀다운', chestL: '체스트 프레스', traps: '슈러그', oblique: '우드찹', adduct: '힙 어덕션' };
+function exForRegion(k) {
+  const n = {};
+  for (const s of allSets()) { if (isCardioSet(s)) continue; const e = eqById(s.eq) || s; if ((regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip)[k] || 0) >= 1) n[s.name] = (n[s.name] || 0) + 1; }
+  const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : REG_EX[k] || '';
+}
+/* what the detailed muscle map says about the period: regions under their range, lopsided pairs, and regions done a lot
+   *while* their lifts stall — at most three, each a different kind, each with the exercise to fix it */
+function regionFindings(P) {
+  const RW = P.RW || {}, trained = m => (P.parts.find(p => p.m === m) || {}).v >= 0.5, out = [];
+  const pool = MAIN_REG.concat(['lowback']).filter(k => trained(Object.keys(REG_GROUP).find(m => REG_GROUP[m].includes(k))));
+  const lows = pool.map(k => ({ k, v: RW[k] || 0, lo: REG_RANGE[k][0] })).filter(x => x.v < x.lo).sort((a, b) => a.v / a.lo - b.v / b.lo);
+  for (const x of lows.slice(0, 2)) { const ex = exForRegion(x.k), need = Math.max(2, Math.ceil(x.lo - x.v));
+    out.push({ kind: 'low', t: `${REGIONS[x.k]} 주 ${r1(x.v)}세트 — 기준 ${x.lo}세트보다 적어요`, a: `${REGIONS[x.k]}: ${ex ? `${ex} ` : ''}주 ${need}세트 더하기` }); }
+  const v = k => RW[k] || 0, pairs = [
+    ['deltF', 'deltR', 2, '프레스가 많아 앞쪽으로 쏠려 있어요'],
+    ['quads', 'hams', 1.8, '허벅지 앞에 비해 뒤가 적어요'],
+    ['chestL', 'chestU', 3, '가슴 아래쪽 위주예요'],
+    ['lats', 'midback', 2, '내려당기기에 비해 당기기(로우)가 적어요'],
+  ];
+  for (const [big, small, r, why] of pairs) {
+    if (out.length >= 3 || lows.some(x => x.k === small)) continue;
+    if (v(big) >= 4 && v(small) < v(big) / r) { out.push({ kind: 'pair', t: `${REGIONS[big]} ${r1(v(big))} : ${REGIONS[small]} ${r1(v(small))}세트 — ${why}`, a: `${REGIONS[small]}: ${exForRegion(small) || REG_EX[small]} 주 2–3세트 더하기` }); break; }
+  }
+  const stallM = new Set(P.lifts.filter(l => l.st === 'flat' || l.st === 'down').map(l => l.m));
+  const highs = Object.keys(REG_RANGE).filter(k => v(k) > REG_RANGE[k][1] && stallM.has(Object.keys(REG_GROUP).find(m => REG_GROUP[m].includes(k)))).sort((a, b) => v(b) / REG_RANGE[b][1] - v(a) / REG_RANGE[a][1]);
+  if (highs.length && out.length < 3) { const k = highs[0], m = Object.keys(REG_GROUP).find(g => REG_GROUP[g].includes(k)), l = P.lifts.find(x => x.m === m && x.st !== 'up');
+    out.push({ kind: 'high', t: `${REGIONS[k]} 주 ${r1(v(k))}세트로 많은데 ${l ? l.name : mName(m)} 기록은 ${l && l.st === 'down' ? '내려갔어요' : '그대로예요'}`, a: `${REGIONS[k]}: 세트를 ${Math.ceil(v(k) - REG_RANGE[k][1])}개 줄이고 무게를 지키기` }); }
+  const balanced = !out.some(f => f.kind !== 'high') && pool.length >= 6;
+  return { out, lows, balanced, sorted: pool.map(k => ({ k, v: v(k) })).sort((a, b) => a.v - b.v) };
 }
 function reportHtml(P) {
   const gk = goalKey(), key = goalBase(gk), G = GOALS[gk];
@@ -251,14 +289,15 @@ function reportHtml(P) {
   if (P.perWeek >= minFreq) good.push(`주 ${r1(P.perWeek)}회 꾸준히 운동했어요`); else fix.push(`운동 빈도가 주 ${r1(P.perWeek)}회예요 — 주 ${Math.ceil(minFreq)}회 이상이 목표예요`);
   if (P.up) good.push(`${P.up}개 종목에서 힘이 늘었어요${key === 'cut' ? ' — 감량 중 근육이 유지되고 있다는 신호예요' : ''}`);
   if (P.down > P.up) fix.push(`힘이 떨어진 종목이 ${P.down}개예요 — ${key === 'cut' ? '감량 속도가 빠르거나 단백질이 부족할 수 있어요' : '잠·회복과 세트 수를 점검하세요'}`);
-  for (const p of low) fix.push(p.st === 'none' ? `${jo(mName(p.m), '을', '를')} 직접 한 세트가 없어요` : `${mName(p.m)} 주 ${r1(p.tot)}세트 — 주 ${p.lo}세트 이상이 효과 범위예요`);
-  if (!low.length && P.sess.length >= 4) good.push('주요 부위 모두 효과적인 세트 범위예요');
-  for (const p of high) fix.push(`${mName(p.m)} 주 ${r1(p.tot)}세트로 많은 편이에요 — 피곤하면 이 부위부터 줄이세요`);
+  for (const p of low.filter(p => p.st === 'none')) fix.push(`${jo(mName(p.m), '을', '를')} 직접 한 세트가 없어요`);
+  const RF = regionFindings(P);
+  for (const f of RF.out) fix.push(f.t);
+  if (RF.balanced && P.sess.length >= 4) good.push('세부 부위가 고르게 채워졌어요 — 윗가슴·아랫가슴, 앞·뒤어깨, 허벅지 앞·뒤 비율 모두 괜찮아요');
   if ((gk === 'health' || key === 'cut') && P.carMin / P.wk < 150) fix.push(`유산소 주 ${Math.round(P.carMin / P.wk)}분 — 주 150분 이상 권장`);
   if (P.ibv) (P.ibv.lv === 'good' ? good : fix).push(`인바디: ${P.ibv.t}`);
   else if (P.wv) (P.wv.lv === 'good' ? good : fix).push(`체중: ${P.wv.t}`);
   // next month: at most three concrete things
-  if (low.length) todo.push(`${low.slice(0, 2).map(p => mName(p.m)).join('·')} 주 ${Math.max(...low.slice(0, 2).map(p => Math.ceil(p.lo - p.tot)))}세트씩 더하기`);
+  for (const f of RF.out.slice(0, 2)) todo.push(f.a);
   if (P.perWeek < minFreq) todo.push(`주 ${Math.ceil(minFreq)}회 운동 맞추기`);
   // InBody outranks the scale: weight can drop while muscle goes up
   if (P.ibv) { if (P.ibv.lv !== 'good') todo.push(P.ibv.a); }
@@ -280,11 +319,12 @@ function reportHtml(P) {
   else bodyH = `<div class="rp-k">몸 변화</div><div class="small muted">이 기간엔 인바디 2회(2주 이상 간격)나 아침 체중 기록이 없어서 몸 쪽은 판단하지 못했어요.</div>`;
 
   const liftH = P.lifts.length ? `<div class="rp-k">힘 변화 · 처음 → 마지막</div>${P.lifts.map(x => `<div class="rp-lift"><span>${esc(x.name)}${x.order ? ` <em class="was">순서 ${x.order.from}→${x.order.to}번째</em>` : ''}</span><span class="num">${x.bw ? `${x.f}회 → ${x.l}회` : `${r1(x.f)} → ${r1(x.l)}kg`}</span><b class="num ${x.st === 'up' ? 'up' : x.st === 'down' ? 'dn' : 'muted'}">${x.pct > 0 ? '+' : ''}${Math.round(x.pct * 100)}%</b></div>`).join('')}<div class="note">무게는 추정 최대 무게(무게·횟수로 계산한 최대 무게)이에요.</div>` : '';
+  const regH = RF.sorted.length >= 6 ? `<div class="rp-k" style="margin-top:10px">세부 부위 · 적은 순</div><div class="rp-parts">${RF.sorted.slice(0, 4).map(x => `<span class="${x.v < REG_RANGE[x.k][0] ? 'low' : ''}">${esc(REGIONS[x.k])} <b class="num">${r1(x.v)}</b></span>`).join('')}</div><div class="rp-k" style="margin-top:6px">세부 부위 · 많은 순</div><div class="rp-parts">${RF.sorted.slice(-4).reverse().map(x => `<span class="${x.v > REG_RANGE[x.k][1] ? 'high' : ''}">${esc(REGIONS[x.k])} <b class="num">${r1(x.v)}</b></span>`).join('')}</div>` : '';
   const partH = `<div class="rp-k">부위별 주평균 세트</div><div class="rp-parts">${P.parts.filter(p => p.st !== 'none' || ['가슴', '등', '어깨', '다리'].includes(p.m)).map(p => `<span class="${p.st}">${esc(mName(p.m))} <b class="num">${r1(p.tot)}</b></span>`).join('')}</div>`;
   const list = (k, arr, cls) => arr.length ? `<div class="rp-k">${k}</div><ul class="rp-list ${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   return `<div class="verdict ${lv === 'good' ? '' : lv}"><div class="vt"><span class="status ${lv}">${ICON[lv]} ${esc(head)}</span></div><div class="small" style="margin-top:4px">${esc(why)}</div></div>
     <div class="tiles fin-tiles" style="margin-top:10px">${[[`${P.sess.length}일`, '운동한 날'], [`${r1(P.perWeek)}회`, '주 평균'], [fmtInt(P.nSets), '근력 세트'], [`${fmtInt(P.carMin)}분`, '유산소']].map(([v, l]) => `<div class="tile"><div class="k">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
-    ${bodyH}${partH}${liftH}
+    ${bodyH}${partH}${regH}${liftH}
     ${list('잘한 점', good, 'good')}${list('고칠 점', fix, 'fix')}${list('다음 달 할 일', todo.slice(0, 3), 'todo')}`;
 }
 function openReport(a, b, title) {
