@@ -153,6 +153,28 @@ function activityHtml() {
     <section class="card act-card wk"><div class="ac-l"><div class="ac-h">이번 주 운동</div><div class="ac-big num">${hm}</div><div class="ac-sub">${wN}번 · ${fmtInt(wK)} kcal</div></div>
       <div class="ac-bars">${wk.map((d, i) => `<div class="${d.k === t ? 'on' : ''} ${d.k > t ? 'fut' : ''}"><i style="height:${d.min ? Math.max(8, d.min / top * 100) : 0}%"></i><span class="${i === 0 ? 'sun' : ''}">${WD[i]}</span></div>`).join('')}</div></section>`;
 }
+/* the exercises they actually do, by body part: how often, when last, the last top set and where it's heading */
+function myExercisesHtml() {
+  const t = today(), from = addDays(t, -55), all = setsBetween(from, t).filter(s => !isCardioSet(s));
+  if (!all.length) return '';
+  const by = {};
+  for (const s of all) { const x = by[s.eq] = by[s.eq] || { eq: s.eq, name: s.name, brand: s.brand, m: s.m, days: new Set(), sets: 0, last: '' }; x.days.add(s.date); x.sets++; if (s.date > x.last) x.last = s.date; }
+  const rows = Object.values(by), parts = STRENGTH_MUSCLES.filter(m => rows.some(r => r.m === m));
+  const cnt = m => rows.filter(r => r.m === m).reduce((a, r) => a + r.days.size, 0);
+  let M = state.myM && parts.includes(state.myM) ? state.myM : parts.slice().sort((a, b) => cnt(b) - cnt(a))[0];
+  const PG = {}; for (const p of progression()) PG[p.eq] = p.status;
+  const ST = { up: ['오르는 중', 'good'], flat: ['정체', 'warn'], down: ['내려감', 'warn'] };
+  const list = rows.filter(r => r.m === M).sort((a, b) => b.days.size - a.days.size || (a.last < b.last ? 1 : -1));
+  const topOf = r => { const S = all.filter(s => s.eq === r.eq && s.date === r.last).sort((a, b) => setKg(b) - setKg(a) || (b.r || 0) - (a.r || 0))[0]; return S ? (+S.w > 0 ? `${trimNum(S.w)}${S.u || 'kg'} × ${S.r}` : `${S.r}회`) : ''; };
+  return `<div class="sec-h"><h2>내 운동</h2><span class="aside">최근 8주 · 많이 한 순</span></div>
+  <section class="card myex">
+    <div class="chips">${parts.map(m => `<button class="chip ${m === M ? 'on' : ''}" data-act="my-part" data-m="${m}">${esc(mName(m))} <span class="num">${rows.filter(r => r.m === m).length}</span></button>`).join('')}</div>
+    ${list.map((r, i) => { const st = ST[PG[r.eq]];
+      return `<div class="prog-row myex-row" data-act="eq-hist" data-eq="${esc(r.eq)}"><div><div class="nm">${esc(r.name)}</div><div class="sub">${esc([/^(프리웨이트|내 기구|모름)$/.test(r.brand || '') ? '' : r.brand, `${r.days.size}회`, `마지막 ${shortDate(r.last)}`].filter(Boolean).join(' · '))}</div></div>
+        <div class="num top">${esc(topOf(r))}</div><div class="st">${st ? `<span class="${st[1]}">${st[0]}</span>` : ''}</div></div>${i === 5 && list.length > 6 ? `<details class="myex-more"><summary>${list.length - 6}개 더 보기</summary>` : ''}`; }).join('')}${list.length > 6 ? '</details>' : ''}
+    <div class="small muted" style="margin-top:6px">누르면 그 기구의 전체 기록이 열려요. 추세는 같은 기구로 3번 넘게 했을 때부터 보여요.</div>
+  </section>`;
+}
 function viewRecords() {
   const [y, m] = state.calM.split('-').map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), t = today();
@@ -196,6 +218,7 @@ function viewRecords() {
           ${(() => { const zero = STRENGTH_MUSCLES.filter(k => !cur[k] && k !== '코어'); return zero.length && span >= 13 ? `<div class="note">이번 달 직접 안 한 부위: ${zero.map(mName).join(' · ')}</div>` : ''; })()}</section>`;
     }
   }
+  h += myExercisesHtml();
   // streak
   let streakDays = 0, k = t; if (!trainedDay(k)) k = addDays(k, -1);
   // weekly streak = consecutive rolling weeks with ≥1 workout

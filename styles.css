@@ -1661,3 +1661,12 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .wk-ask { margin-top: 10px; }
 .wk-row p .ln { display: block; } .wk-row p .ln + .ln { margin-top: 4px; }
 .wk-row p .sub { display: block; font-size: 13px; font-weight: 500; color: var(--ink2); margin-top: 2px; }
+
+/* 내 운동: exercises by body part */
+.myex .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.myex .chip .num { opacity: .6; font-size: 11px; margin-left: 2px; }
+.myex-row { grid-template-columns: minmax(0, 1fr) auto 64px; cursor: pointer; }
+.myex-row .top { font-size: 13px; font-weight: 700; text-align: right; white-space: nowrap; }
+.myex-row .st { font-size: 12px; font-weight: 700; }
+.myex-row .st .good { color: var(--good); } .myex-row .st .warn { color: var(--warn); }
+.myex-more > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink2); padding: 8px 0; border-top: 1px solid var(--line); }

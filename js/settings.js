@@ -47,13 +47,16 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.27.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.27.2', items: [
+    '기록 탭에 "내 운동"이 생겼어요: 가슴·등·어깨·팔·하체·코어별로 최근 8주에 많이 한 운동, 마지막 날짜와 무게, 추세를 보여줘요. 누르면 그 기구 전체 기록이 열려요.',
+  ] },
   { v: '7.27.1', items: [
     '분석 피드백을 덜 단정적으로 고쳤어요: "기구를 너무 돌려 써요"는 "기록이 여러 기구로 나뉨"으로, "뒤처짐"은 비교 종목이 3개 이상일 때만 "변화 적음"으로 보여줘요.',
     '운동 순서와 한 번에 13세트 넘는 부위는 그 종목이 정체됐을 때만 짚어요. 선피로처럼 일부러 한 순서는 괜찮다고 적었어요.',
