@@ -1691,3 +1691,15 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .newbig .nb-d { font-size: 16px; font-weight: 600; line-height: 1.5; margin-top: 6px; word-break: keep-all; }
 .newbig .nb-w { font-size: 13px; font-weight: 800; color: var(--ink2); margin-top: 8px; }
 .newmore > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink2); padding: 6px 0; }
+
+/* end-of-workout check */
+.fc-q { padding: 12px 0; border-bottom: 1px solid var(--line); } .fc-q:last-of-type { border-bottom: 0; }
+.fc-h { font-size: 15px; font-weight: 800; margin-bottom: 8px; }
+.fc-h .req { font-size: 11px; font-weight: 800; color: #fff; background: var(--hi); border-radius: 6px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+.fc-scale button { height: 48px; font-size: 18px; font-weight: 900; }
+.fc-opts { display: flex; gap: 6px; } .fc-opts button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1.5px solid var(--line); background: transparent; font-weight: 700; color: var(--ink2); }
+.fc-opts button.on { border-color: var(--hi); background: color-mix(in srgb, var(--hi) 12%, transparent); color: var(--hi); }
+.fc-ex { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 8px; align-items: center; padding: 6px 0; }
+.fc-ex > span { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-ex .fc-opts button { padding: 7px 0; font-size: 12px; }
+#sheet.nox .sheet-head [data-act=sheet-close], #sheet.nox [data-act=sheet-close].iconbtn { visibility: hidden; }

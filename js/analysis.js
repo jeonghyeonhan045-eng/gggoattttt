@@ -289,11 +289,11 @@ function weekSummary(w) {
   const sessions = new Set(); let tonnage = 0;
   for (const s of sets) { sessions.add(s.date); tonnage += setKg(s) * (+s.r || 0); }
   for (let k = a; k <= b; k = addDays(k, 1)) if (trainedDay(k)) sessions.add(k);
-  const conds = [], sores = [], sleeps = [], rirs = [];
-  for (let k = a; k <= b; k = addDays(k, 1)) { const c = (DB.days[k] || {}).check || {}; if (c.cond) conds.push(c.cond); if (c.sore) sores.push(c.sore); if (c.sleep) sleeps.push(+c.sleep); }
+  const conds = [], sores = [], sleeps = [], rirs = []; let joint = 0, maxN = 0;
+  for (let k = a; k <= b; k = addDays(k, 1)) { const dd = DB.days[k] || {}, c = dd.check || {}; if (c.cond) conds.push(c.cond); if (c.sore) sores.push(c.sore); if (c.sleep) sleeps.push(+c.sleep); if (c.joint) joint++; maxN += Object.values(dd.effort || {}).filter(v => v === 'max').length; }
   for (const s of sets) if (s.rir != null) rirs.push(+s.rir);
   const avg = arr => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
-  return { a, b, sets: sets.length, sessions: sessions.size, tonnage, cond: avg(conds), condN: conds.length, sore: avg(sores), sleep: avg(sleeps), sleepN: sleeps.length, rir: avg(rirs), rirN: rirs.length };
+  return { a, b, sets: sets.length, sessions: sessions.size, tonnage, cond: avg(conds), condN: conds.length, sore: avg(sores), sleep: avg(sleeps), sleepN: sleeps.length, rir: avg(rirs), rirN: rirs.length, joint, maxN };
 }
 
 /* progression per equipment (not mixed across machines — their loads aren't 1:1) */
@@ -320,8 +320,10 @@ const orderShift = (eq, kNow, kThen) => { const a = eqPos(kNow, eq), b = eqPos(k
    to compare it with. The estimated 1RM stays as the long-term trend only. */
 function sameLoadDrop(list) {
   // the first set at each weight in a session (freshest, least likely to be a deliberately short or a fatigued later set)
-  const by = {}; for (const s of list.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { const k = `${s.w}${s.u || 'kg'}`, day = by[k] = by[k] || {}; if (day[s.date] == null) day[s.date] = +s.r || 0; }
-  const dates = [...new Set(list.map(s => s.date))].sort(), hits = [];
+  // a session they marked "가볍게" for this exercise isn't compared at all
+  const light = s => ((DB.days[s.date] || {}).effort || {})[s.eq] === 'light';
+  const by = {}; for (const s of list.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { if (light(s)) continue; const k = `${s.w}${s.u || 'kg'}`, day = by[k] = by[k] || {}; if (day[s.date] == null) day[s.date] = +s.r || 0; }
+  const dates = [...new Set(list.filter(s => !light(s)).map(s => s.date))].sort(), hits = [];
   for (const d of dates.slice(-4)) {
     let cmp = null;
     for (const day of Object.values(by)) { if (day[d] == null) continue; const before = Object.entries(day).filter(([k]) => k < d).map(([, r]) => r); if (before.length) { const best = Math.max(...before); cmp = cmp == null ? day[d] - best : Math.max(cmp, day[d] - best); } }
@@ -473,6 +475,8 @@ function deloadAnalysis() {
   if (DO && DO.recent - DO.base >= 0.1 && DO.recent >= 0.15) { perf += 2; reasons.push(`세트 사이 횟수가 평소보다 많이 떨어져요 — 첫 세트 대비 마지막 세트 평소 −${Math.round(DO.base * 100)}% → 최근 2주 −${Math.round(DO.recent * 100)}%.`); }
   else if (DO && DO.recent - DO.base >= 0.06 && DO.recent >= 0.12) { perf += 1; reasons.push(`세트 사이 횟수가 평소보다 조금 더 떨어져요 (평소 −${Math.round(DO.base * 100)}% → 최근 −${Math.round(DO.recent * 100)}%).`); }
   if (cur.condN >= 3 && cur.cond <= 2.5) { well += 2; reasons.push(`최근 7일 평균 컨디션 ${r1(cur.cond)}/5로 낮아요.`); }
+  else if (cur.condN >= 2 && cur.cond <= 2.5) { well += 1; reasons.push(`최근 컨디션 평균 ${r1(cur.cond)}/5로 낮은 편이에요.`); }
+  if (cur.joint >= 2) { well += 1; reasons.push(`이번 주 관절 불편을 ${cur.joint}번 체크했어요 — 피로와 별개로 그 동작은 무게를 낮추거나 바꿔보세요.`); }
   if (cur.sore != null && cur.sore >= 3.5) { well += 1; reasons.push(`근육통 평균 ${r1(cur.sore)}/5 — 회복이 따라오지 못하고 있어요.`); }
   if (cur.sleepN >= 3 && cur.sleep < 6) { well += 1; reasons.push(`평균 수면 ${r1(cur.sleep)}시간 — 잠이 부족하면 회복 여유가 줄어요.`); }
   if (cur.rirN >= 6 && cur.rir <= 0.7) { well += 1; reasons.push(`최근 세트 평균 RIR ${r1(cur.rir)} — 거의 매 세트 실패 지점까지 가고 있어요.`); }
