@@ -1712,3 +1712,11 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .fv-l { padding: 6px 0; border-top: 1px solid var(--line); } .fv-l b { display: block; font-size: 14px; line-height: 1.45; word-break: keep-all; }
 .fv-l span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.5; margin-top: 2px; word-break: keep-all; }
 .fv-n { margin-top: 8px; font-size: 14px; font-weight: 800; color: var(--hi); word-break: keep-all; }
+
+/* deload switch on the workout tab */
+.dlbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.dlbar b { font-size: 15px; } .dlbar .small { color: var(--ink2); margin-top: 2px; }
+.dlbar.on { border-left: 4px solid var(--hi); background: color-mix(in srgb, var(--hi) 7%, var(--card, #fff)); }
+.dlbar.sug { border-left: 4px solid var(--warn); }
+.dlbar .btn { flex: none; }
+.dlchip { text-align: right; margin: -2px 2px 4px; } .dlchip .linkbtn { font-size: 13px; color: var(--ink3); }

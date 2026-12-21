@@ -387,8 +387,8 @@ const ACT = {
   'fx-rs': el => { const id = fxList()[state.fx.i]; if (!id) return; DB.eqRest = DB.eqRest || {}; DB.eqRest[id] = +el.dataset.v; save(); fxRender(); },
   'dl-open': () => openDeloadRoutine(),
   'dl-plan': el => { deloadPlan(el.dataset.t, el.dataset.k, (deloadAnalysis().mode) || 'light'); closeSheet(); toast(`${el.dataset.t === today() ? '오늘' : '내일'} 계획: 디로딩 루틴`); },
-  'dl-start': () => { DB.settings.deload = { from: today(), to: addDays(today(), 6) }; save(); bump(); render(); openDeloadRoutine(); toast('디로딩 주간 시작 · 7일'); },
-  'dl-stop': () => { if (DB.settings.deload) DB.settings.deload.to = addDays(today(), -1); save(); bump(); render(); openDeloadRoutine(); },
+  'dl-start': el => { DB.settings.deload = { from: today(), to: addDays(today(), 6) }; save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); toast(`디로딩 주간 시작 · ${shortDate(addDays(today(), 6))}까지`); },
+  'dl-stop': el => { if (DB.settings.deload) DB.settings.deload.to = addDays(today(), -1); save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); else toast('디로딩 주간을 끝냈어요'); },
   'pre-wk': el => { DB.settings.preWeeks = +el.dataset.v; save(); bump(); render(); },
   'fx-unit': el => {
     const F = state.fx, id = fxList()[F.i], u = unitFor(id), nu = el.dataset.u; if (!id || u === nu) return;

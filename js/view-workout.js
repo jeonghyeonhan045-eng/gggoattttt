@@ -379,6 +379,14 @@ function viewWorkout() {
   if (k === today() && hcOn()) h += '<div id="watch-morning"></div>';
 
   if (state.upd && k === today()) h += `<section class="card updcard"><div class="row between" style="gap:10px"><div><b>새 버전 ${esc(state.upd.name)}</b><div class="small muted">앱 안에서 바로 받아 설치해요</div></div><button class="btn sm primary" style="flex:0 0 auto" data-act="app-update">${state.updBusy ? esc(state.updBusy) : '업데이트'}</button></div></section>`;
+  // deload switch, right where the workout is: on → what it means; suggested → highlighted; otherwise a quiet chip
+  if (k === today() && allSets().length) {
+    const D = DB.settings.deload;
+    if (deloadOn(k)) h += `<section class="card dlbar on"><div><b>디로딩 주간 · ${shortDate(D.to)}까지</b><div class="small">세트는 평소 절반, 세트마다 2–3회 남기기</div></div><button class="btn sm" data-act="dl-stop" data-q="1">끝내기</button></section>`;
+    else { const dl = deloadAnalysis(), sug = dl.level === 'bad' || (dl.surge && dl.surge.length);
+      h += sug ? `<section class="card dlbar sug"><div><b>${esc(dl.title)}</b><div class="small">피곤하면 이번 주를 디로딩 주간으로 해보세요</div></div><button class="btn sm primary" data-act="dl-start" data-q="1">디로딩 시작</button></section>`
+        : `<div class="dlchip"><button class="linkbtn" data-act="dl-start" data-q="1">디로딩 주간 시작</button></div>`; }
+  }
   // 1) today's workout + the main action
   if (k === today() && !d.fin && fxList().length) h += `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
   h += `<div class="sec-h" style="${installHint() ? '' : 'margin-top:6px'}"><h2>${k === today() ? '오늘의 운동' : esc(dateLabel(k)) + ' 운동'}</h2><span class="aside">${sets.length ? (sets.some(s => !isCardioSet(s)) ? `${sets.filter(s => !isCardioSet(s)).length}세트` : `유산소 ${trimNum(sets.reduce((a, s) => a + (+s.mins || 0), 0))}분`) : ''}<span id="wk-elapsed">${elapsedTxt(k)}</span></span></div>
