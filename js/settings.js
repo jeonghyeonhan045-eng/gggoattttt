@@ -47,13 +47,17 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.30.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.30.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.30.2', big: { t: '숫자 통일', d: '세트 수를 모든 화면에서 같은 방식으로 세요: 본세트만, 주로 쓰는 근육은 1, 돕는 근육은 0.5세트. 기간은 "최근 7일" 또는 "주 평균"으로 숫자 옆에 적었어요.', where: '분석·기록·리포트 전부' }, items: [
+    '해부도 순위, 부위별 세트, 월별 세트, 디로딩, 리포트가 같은 계산을 써요. 숫자가 다르면 기간이 다른 거예요(최근 7일 / 2주 평균 / 4주 평균).',
+    '세부 부위는 한 세트가 여러 곳에 겹쳐 들어가서, 더하면 큰 근육군 숫자보다 커져요.',
+  ] },
   { v: '7.30.1', big: { t: '운동 끝 체크', d: '운동 마무리를 누르면 오늘 컨디션·근육통·관절 불편·운동별 힘듦(가볍게/보통/한계까지)을 고르는 창이 떠요. 안 고르고 넘겨도 돼요. 앱이 "가볍게 한 날"과 "힘이 빠진 날"을 구분하는 데 써요.', where: '운동 탭 → 운동 마무리' }, items: [
     '전부 선택이에요. 건너뛰기나 ✕로 닫을 수 있어요.',
     '"가볍게"로 고른 운동은 무게 하락 비교에서 빠져요. 관절 불편이 일주일에 2번 이상이면 디로딩 판단에 들어가요.',

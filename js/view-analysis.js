@@ -339,7 +339,7 @@ function reportHtml(P) {
 
   const liftH = P.lifts.length ? `<div class="rp-k">힘 변화 · 처음 → 마지막</div>${P.lifts.map(x => `<div class="rp-lift"><span>${esc(x.name)}${x.order ? ` <em class="was">순서 ${x.order.from}→${x.order.to}번째</em>` : ''}</span><span class="num">${x.bw ? `${x.f}회 → ${x.l}회` : `${r1(x.f)} → ${r1(x.l)}kg`}</span><b class="num ${x.st === 'up' ? 'up' : x.st === 'down' ? 'dn' : 'muted'}">${x.pct > 0 ? '+' : ''}${Math.round(x.pct * 100)}%</b></div>`).join('')}<div class="note">무게는 추정 최대 무게(무게·횟수로 계산한 최대 무게)이에요.</div>` : '';
   const regH = RF.sorted.length >= 6 ? `<div class="rp-k" style="margin-top:10px">세부 부위 · 적은 순</div><div class="rp-parts">${RF.sorted.slice(0, 4).map(x => `<span class="${x.v < REG_RANGE[x.k][0] ? 'low' : ''}">${esc(REGIONS[x.k])} <b class="num">${r1(x.v)}</b></span>`).join('')}</div><div class="rp-k" style="margin-top:6px">세부 부위 · 많은 순</div><div class="rp-parts">${RF.sorted.slice(-4).reverse().map(x => `<span class="${x.v > REG_RANGE[x.k][1] ? 'high' : ''}">${esc(REGIONS[x.k])} <b class="num">${r1(x.v)}</b></span>`).join('')}</div>` : '';
-  const partH = `<div class="rp-k">부위별 주평균 세트</div><div class="rp-parts">${P.parts.filter(p => p.st !== 'none' || ['가슴', '등', '어깨', '다리'].includes(p.m)).map(p => `<span class="${p.st}">${esc(mName(p.m))} <b class="num">${r1(p.tot)}</b></span>`).join('')}</div>`;
+  const partH = `<div class="rp-k">부위별 세트 · 주 평균 <span class="small muted" style="font-weight:500">${VOL_NOTE}</span></div><div class="rp-parts">${P.parts.filter(p => p.st !== 'none' || ['가슴', '등', '어깨', '다리'].includes(p.m)).map(p => `<span class="${p.st}">${esc(mName(p.m))} <b class="num">${r1(p.tot)}</b></span>`).join('')}</div>`;
   const list = (k, arr, cls) => arr.length ? `<div class="rp-k">${k}</div><ul class="rp-list ${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   return `<div class="verdict ${lv === 'good' ? '' : lv}"><div class="vt"><span class="status ${lv}">${ICON[lv]} ${esc(head)}</span></div><div class="small" style="margin-top:4px">${esc(why)}</div></div>
     <div class="tiles fin-tiles" style="margin-top:10px">${[[`${P.sess.length}일`, '운동한 날'], [`${r1(P.perWeek)}회`, '주 평균'], [fmtInt(P.nSets), '근력 세트'], [`${fmtInt(P.carMin)}분`, '유산소']].map(([v, l]) => `<div class="tile"><div class="k">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
@@ -615,22 +615,19 @@ function analysisParts() {
   B[cur] = (B[cur] || '') + h; h = ''; cur = 'parts';
   // body map: which regions got the work
   {
-    const days = state.mapP === '28' ? 28 : 7, vals = {};
-    for (const s of setsBetween(addDays(today(), -(days - 1)), today())) {
-      if (isCardioSet(s)) continue;
-      const e = eqById(s.eq) || s;
-      for (const [k, v] of Object.entries(regionsOf(e.name || s.name, s.type || e.type, s.m || e.m, s.grip))) vals[k] = (vals[k] || 0) + v;
-    }
+    // same counting as every other set number: working sets, main mover 1 / helper 0.5; 4 weeks shown per week
+    const days = state.mapP === '28' ? 28 : 7, vals = regionTotals(addDays(today(), -(days - 1)), today());
+    if (days === 28) for (const k in vals) vals[k] /= 4;
     const ranked = Object.entries(vals).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]);
     const max = ranked.length ? ranked[0][1] : 0;
     const none = Object.keys(REGIONS).filter(k => !(vals[k] >= 0.5) && !ASSIST_REG.has(k));
-    h += `<div class="sec-h"><h2>운동한 부위</h2><div class="seg" style="width:150px">${[['7', '이번 주'], ['28', '4주']].map(([v, l]) => `<button class="${(state.mapP || '7') === v ? 'on' : ''}" data-act="map-p" data-v="${v}">${l}</button>`).join('')}</div></div>
+    h += `<div class="sec-h"><h2>운동한 부위</h2><div class="seg" style="width:150px">${[['7', '최근 7일'], ['28', '4주 평균']].map(([v, l]) => `<button class="${(state.mapP || '7') === v ? 'on' : ''}" data-act="map-p" data-v="${v}">${l}</button>`).join('')}</div></div>
     <section class="card">
       ${ranked.length ? `<div class="bodymaps">${bodySvg('front', vals, max, '앞')}${bodySvg('back', vals, max, '뒤')}</div>
         <div class="heatlegend"><span>적게</span><i style="background:${heatColor(0.15)}"></i><i style="background:${heatColor(0.5)}"></i><i style="background:${heatColor(0.8)}"></i><i style="background:${heatColor(1)}"></i><span>많이</span></div>
         <div class="maprank">${ranked.slice(0, 5).map(([k, v], i) => `<div><b>${i + 1}</b> ${REGIONS[k]} <span class="num">${r1(v)}세트</span></div>`).join('')}</div>
         ${none.length ? `<div class="small muted" style="margin-top:6px">거의 안 한 부위: ${none.map(k => REGIONS[k]).join(' · ')}</div>` : ''}
-        <div class="note">세트마다 주로 쓰는 근육 1, 보조 근육 0.5–0.25로 계산해요. 직접 추가한 기구도 이름(인클라인, 하이 로우, 해머 컬 등)과 동작 종류로 어느 부위인지 자동으로 나눠요. 부위를 누르면 세트 수가 보여요.</div>`
+        <div class="note">${VOL_NOTE} ${days === 28 ? '4주를 주당으로 나눈 값이에요.' : '최근 7일 합계예요.'} 세부 부위는 한 세트가 여러 곳에 겹쳐 들어가서, 더하면 큰 근육군 숫자보다 커져요. 직접 추가한 기구도 이름(인클라인, 하이 로우, 해머 컬 등)과 동작 종류로 어느 부위인지 자동으로 나눠요. 부위를 누르면 세트 수가 보여요.</div>`
       : '<div class="small muted">근력 운동을 기록하면 어느 부위를 했는지 해부도에 색으로 보여줘요.</div>'}
     </section>`;
   }
@@ -656,7 +653,7 @@ function analysisParts() {
   B[cur] = (B[cur] || '') + h; h = ''; cur = 'sum';
   h += goalTrainHtml(R, RW, ES);
   B[cur] = (B[cur] || '') + h; h = ''; cur = 'parts';
-  h += `<div class="sec-h"><h2>부위별 주간 세트</h2><span class="aside">최근 2주 주평균 · 누르면 세부 부위</span></div><section class="card">
+  h += `<div class="sec-h"><h2>부위별 주간 세트</h2><span class="aside">2주 평균 · 도우면 0.5세트 · 누르면 세부 부위</span></div><section class="card">
     ${bandHead(['적음', '효과 범위', '고볼륨'])}
     ${STRENGTH_MUSCLES.map(m => {
       const v = R.mv14.vol[m], dir = R.mv14.dW[m], ind = Math.max(0, v - dir);
@@ -697,7 +694,7 @@ function analysisParts() {
       ${dl.lowVol && dl.active >= 3 ? `<ul>${dl.okNotes.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : dl.level === 'info' ? `<ul><li>운동한 주가 ${dl.active}주예요. 3주 이상 쌓이면 판단을 시작해요.</li><li>컨디션 체크(운동 탭)를 같이 기록하면 더 정확해져요.</li></ul>`
         : `<ul>${dl.reasons.length ? dl.reasons.map(r => `<li>${esc(r)}</li>`).join('') : '<li>누적 피로 신호가 뚜렷하지 않아요.</li>'}${dl.okNotes.map(r => `<li class="muted">${esc(r)}</li>`).join('')}</ul>`}
     </div>
-    ${dl.surge && dl.surge.length && /만 줄이기$/.test(dl.title) ? `<div class="rx"><div class="k">추천: ${esc(dl.surge.map(x => mName(x.m)).join('·'))}만 평소 양으로 (1주)</div><table>${dl.surge.map(x => `<tr><td>${esc(mName(x.m))}</td><td>이번 주 ${x.c}세트 → 다음 주 <b>${x.avg}세트 안팎</b></td></tr>`).join('')}<tr><td>나머지</td><td>평소대로. 실패 지점까지 가는 세트만 줄이기</td></tr></table><div class="note">1주 뒤에도 피곤하거나 관절·잠이 나빠지면 그때 전체 디로딩(세트 절반)을 하세요.</div></div>`
+    ${dl.surge && dl.surge.length && /만 줄이기$/.test(dl.title) ? `<div class="rx"><div class="k">추천: ${esc(dl.surge.map(x => mName(x.m)).join('·'))}만 평소 양으로 (1주)</div><table>${dl.surge.map(x => `<tr><td>${esc(mName(x.m))}</td><td>최근 7일 ${x.c}세트 → 다음 주 <b>${x.avg}세트 안팎</b></td></tr>`).join('')}<tr><td>나머지</td><td>평소대로. 실패 지점까지 가는 세트만 줄이기</td></tr></table><div class="note">1주 뒤에도 피곤하거나 관절·잠이 나빠지면 그때 전체 디로딩(세트 절반)을 하세요.</div></div>`
     : dl.level === 'bad' || dl.level === 'warn' ? `<div class="rx"><div class="k">${dl.mode === 'rest' ? '추천: 3–5일 완전히 쉬기' : '추천: 운동은 하되 가볍게 (5–7일)'}</div>
       ${dl.mode === 'rest' ? `<div class="small" style="margin:4px 0 6px">${esc(dl.restWhy.join(' · '))} — 이럴 땐 가볍게라도 계속하는 것보다 쉬는 게 회복이 빨라요. 걷기·스트레칭 정도는 괜찮아요.</div>
       <table><tr><td>쉬는 기간</td><td>3–5일, 근육통·컨디션이 돌아오면 끝</td></tr>

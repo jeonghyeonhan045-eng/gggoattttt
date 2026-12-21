@@ -163,13 +163,14 @@ function monthMusclesHtml(y, m, days, t, nav) {
     if (a <= t) {
       const span = daysBetween(a, b), pm = new Date(y, m - 2, 1), pLast = new Date(y, m - 1, 0).getDate();
       const pStart = `${pm.getFullYear()}-${pad(pm.getMonth() + 1)}-01`, pEnd = addDays(pStart, Math.min(span, pLast - 1));
-      const cur = muscleVolume(setsBetween(a, b)).direct, prv = muscleVolume(setsBetween(pStart, pEnd)).direct;
+      const cur = muscleVolume(setsBetween(a, b)).vol, prv = muscleVolume(setsBetween(pStart, pEnd)).vol;
       const tot = STRENGTH_MUSCLES.reduce((x, k) => x + cur[k], 0), ptot = STRENGTH_MUSCLES.reduce((x, k) => x + prv[k], 0);
       const top = Math.max(1, ...STRENGTH_MUSCLES.map(k => cur[k]));
-      if (tot) h += `<div class="sec-h"><h2>${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="-1" aria-label="이전 달">‹</button>` : ''}${m}월 부위별 세트${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="1" aria-label="다음 달">›</button>` : ''}</h2><span class="aside">${ptot ? `지난달 같은 기간 ${ptot}세트 → ${tot}세트 (${tot >= ptot ? '+' : ''}${Math.round((tot - ptot) / ptot * 100)}%)` : '직접 한 세트'}</span></div>
+      if (tot) h += `<div class="sec-h"><h2>${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="-1" aria-label="이전 달">‹</button>` : ''}${m}월 부위별 세트${nav ? `<button class="iconbtn sm" data-act="cal-move" data-d="1" aria-label="다음 달">›</button>` : ''}</h2><span class="aside">${ptot ? `지난달 같은 기간 ${r1(ptot)} → ${r1(tot)}세트 (${tot >= ptot ? '+' : ''}${Math.round((tot - ptot) / ptot * 100)}%)` : '달 합계'}</span></div>
         <section class="card monthmus">${STRENGTH_MUSCLES.map(k => { const v = cur[k], p = prv[k], d = v - p;
-          return `<div class="mm"${nav ? ` data-act="my-part" data-m="${k}" style="cursor:pointer"` : ''}><span class="l">${mtag(k)}</span><span class="bar"><i style="width:${(v / top * 100).toFixed(1)}%;background:var(--m-${MKEY[k]})"></i></span><span class="v num">${v}</span><span class="dlt num ${!ptot ? '' : d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${ptot ? (d > 0 ? `+${d}` : d < 0 ? `${d}` : '=') : ''}</span></div>`; }).join('')}
-          ${(() => { const zero = STRENGTH_MUSCLES.filter(k => !cur[k] && k !== '코어'); return zero.length && span >= 13 ? `<div class="note">이번 달 직접 안 한 부위: ${zero.map(mName).join(' · ')}</div>` : ''; })()}</section>`;
+          return `<div class="mm"${nav ? ` data-act="my-part" data-m="${k}" style="cursor:pointer"` : ''}><span class="l">${mtag(k)}</span><span class="bar"><i style="width:${(v / top * 100).toFixed(1)}%;background:var(--m-${MKEY[k]})"></i></span><span class="v num">${r1(v)}</span><span class="dlt num ${!ptot ? '' : d > 0.4 ? 'up' : d < -0.4 ? 'dn' : ''}">${ptot ? (Math.abs(d) < 0.5 ? '=' : d > 0 ? `+${r1(d)}` : `${r1(d)}`) : ''}</span></div>`; }).join('')}
+          <div class="note">${VOL_NOTE}</div>
+          ${(() => { const zero = STRENGTH_MUSCLES.filter(k => !cur[k] && k !== '코어'); return zero.length && span >= 13 ? `<div class="note">이번 달 안 한 부위: ${zero.map(mName).join(' · ')}</div>` : ''; })()}</section>`;
     }
   
   return h;
