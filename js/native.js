@@ -125,7 +125,12 @@ async function hcSyncRuns(manual) {
       if (!sp || !a || !(b > a)) continue;
       if (seen.has(hid)) { // already in: for a few days, top up the distance if Samsung's records arrived late
         const old = b > to - 3 * 864e5 && (dayRO(toKey(new Date(a))).sets || []).find(x => x.hid === hid);
-        if (old && ok.includes('distance')) { const k2 = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, await hcRunKm(a, b)); if (k2 > (+old.km || 0) * 1.02 + 0.01) { old.km = k2; fixed.push(old); } }
+        if (old) { let ch = false;
+          if (ok.includes('distance')) { const k2 = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, await hcRunKm(a, b)); if (k2 > (+old.km || 0) * 1.02 + 0.01) { old.km = k2; ch = true; } }
+          // calories arrive late too: take Samsung's figure once it's in range of the (now corrected) speed estimate
+          const bw = (bodyEnergy().bw || 70), est = Math.max(0, cardioMet(old) - 1) * bw * (+old.mins || 0) / 60, kc = +w.totalEnergyBurned || 0;
+          if (kc > (+old.kcal || 0) * 1.05 && est > 0 && kc > est * 0.5 && kc < est * 2) { old.kcal = Math.round(kc); ch = true; }
+          if (ch) fixed.push(old); }
         continue;
       }
       const mins = Math.round((w.duration > 0 ? w.duration : (b - a) / 1000) / 60);
@@ -149,7 +154,9 @@ async function hcSyncRuns(manual) {
     }
     await hcSyncSteps(Math.max(from, to - 14 * 864e5), to);
     hc.seen = Array.from(seen).slice(-600); hc.runAt = to; save();
-    if (fixed.length && !added.length) { save(); bump(); render(); toast(`거리를 다시 맞췄어요 · ${fixed.map(x => `${x.sport} ${trimNum(x.km)}km`).slice(0, 3).join(', ')}`); }
+    if (fixed.length && !added.length) { save(); bump(); render(); toast(`삼성 헬스 기록을 다시 맞췄어요 · ${fixed.map(x => `${x.sport} ${trimNum(x.km)}km${x.kcal ? ` ${x.kcal}kcal` : ''}`).slice(0, 3).join(', ')}`); }
+    // a run that just ended: Samsung keeps writing its distance and calories for a while — look again in 10 and 30 minutes
+    if (added.some(x => x.end && Date.now() - x.end < 30 * 60000)) for (const m of [10, 30]) setTimeout(() => { if (hcOn() && !document.hidden) hcSyncRuns(false); }, m * 60000);
     if (added.length) { bump(); render(); toast(`운동 ${added.length}개를 달력에 넣었어요 · ${added.map(x => `${x.sport}${x.km ? ` ${trimNum(x.km)}km` : ` ${x.mins}분`}`).slice(0, 3).join(', ')}`); }
     else if (manual && !fixed.length) toast('새로 들어온 워치 운동이 없어요');
     return added.length;
@@ -238,7 +245,7 @@ async function hcSyncSteps(from, to) {
 function stepsMaybe() { if (P.Health && hcOn() && !state.hcBusy && Date.now() - (state.stepsAt || 0) > 30000) { state.stepsAt = Date.now(); hcSyncSteps(Date.now() - 2 * 864e5, Date.now()).then(() => { save(); if (state.tab === 'records') render(); }).catch(() => {}); } }
 if (P.Health) {
   setTimeout(() => { if (hcOn()) hcSyncRuns(false); }, 4000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden || !hcOn()) return; if (Date.now() - ((DB.settings.hc || {}).runAt || 0) > 10 * 60000) hcSyncRuns(false); else stepsMaybe(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !hcOn()) return; const fresh = (dayRO(today()).sets || []).some(x => x.hid && x.end && Date.now() - x.end < 60 * 60000); if (Date.now() - ((DB.settings.hc || {}).runAt || 0) > (fresh ? 2 : 10) * 60000) hcSyncRuns(false); else stepsMaybe(); });
 }
 /* ---------- the 오운완 watch app: workout mode mirrored on the wrist ----------
    phone → watch: current exercise, set, weight/reps, rest end (Data Layer). watch → phone: 완료 / +15초 / 휴식 끝. */
