@@ -107,7 +107,16 @@ function sessionReport(k) {
     const row = { eq, name, list, prev, next, u };
     if (!pb || !best) return { ...row, st: 'new' };
     const pct = (best - pb) / pb;
-    const st = pct >= 0.01 ? 'up' : pct <= -0.03 ? 'down' : 'same', order = st === 'down' ? orderShift(eq, k, prev.date) : null;
+    let st = pct >= 0.01 ? 'up' : pct <= -0.03 ? 'down' : 'same';
+    // "lower" only when the same weight went for fewer reps (first set at it, 2+ fewer). A lighter weight chosen on
+    // purpose — a deload week, a day marked 가볍게, or simply less on the bar — is 'light', not a fall.
+    if (st === 'down') {
+      const first = l => { const o = {}; for (const x of l.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { const kk = `${x.w}${x.u || 'kg'}`; if (o[kk] == null) o[kk] = +x.r || 0; } return o; };
+      const a = first(list), b = first(prev.sets), common = Object.keys(a).filter(w => b[w] != null && parseFloat(w) > 0);
+      const fell = common.some(w => a[w] <= b[w] - 2), lighter = Math.max(...list.map(setKg)) < Math.max(...prev.sets.map(setKg)) - 0.01;
+      if (!fell) st = deloadOn(k) || ((dayRO(k).effort || {})[eq] === 'light') || lighter ? 'light' : 'same';
+    }
+    const order = st === 'down' ? orderShift(eq, k, prev.date) : null;
     return { ...row, st: order ? 'order' : st, pct, order };
   });
   // rest between sets of the same exercise, from the log times (only when logged live)
@@ -220,7 +229,7 @@ function finishHtml(k) {
       <div class="fin-rank">${ranked.slice(0, 8).map(([r, v], i) => `<span><b>${i + 1}</b> ${REGIONS[r]} <i>${r1(v)}</i></span>`).join('')}</div>` : ''}
     ${R.cmp.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">종목별</h2><span class="aside">오늘 · 지난번 · 다음번</span></div>
       ${R.cmp.map(x => { const txt = l => { const w = l.map(s => fmtSetW(s)), same = w.every(v => v === w[0]); return same ? `${w[0]} × ${l.map(s => s.r).join('·')}` : l.map(s => fmtSetFull(s)).join(' / '); };
-        const tag = x.st === 'up' ? `<span class="status good">↑ 추정 최대 +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ 추정 최대 ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
+        const tag = x.st === 'light' ? `<span class="status info">가볍게 · 무게 낮춤</span>` : x.st === 'up' ? `<span class="status good">↑ 추정 최대 +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ 추정 최대 ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
         return `<div class="fin-ex"><div class="nm">${esc(x.name)} ${tag}</div>
           <div class="d">오늘 ${esc(txt(x.list))}${x.prev ? `<br><span class="muted">지난번 ${esc(txt(x.prev.sets))} · ${esc(shortDate(x.prev.date))}</span>` : ''}</div>
           ${x.next ? `<div class="nx">다음번 <b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b> — ${esc(x.next.why.replace(/^지난번/, '오늘').replace('(지난번 ', '(오늘 '))}</div>` : ''}</div>`; }).join('')}` : ''}
