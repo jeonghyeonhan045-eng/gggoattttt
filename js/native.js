@@ -64,8 +64,9 @@ async function hcMorning(k) {
   if (!hcOn()) return null;
   const from = Date.parse(addDays(k, -1) + 'T18:00:00'), to = Date.parse(k + 'T12:00:00');
   const [sl, rh, rh14] = await Promise.all([hcRead('sleep', from, to, 500), hcRead('restingHeartRate', Date.parse(k + 'T00:00:00'), Date.parse(k + 'T23:59:59'), 10), hcRead('restingHeartRate', Date.parse(addDays(k, -14) + 'T00:00:00'), Date.parse(k + 'T00:00:00'), 60)]);
-  const asleep = sl.filter(x => !x.sleepState || !/awake|outOfBed|inBed/i.test(x.sleepState));
-  const mins = asleep.reduce((a, x) => a + (Date.parse(x.endDate) - Date.parse(x.startDate)) / 60000, 0);
+  // phone and watch can both write the night: join overlapping stretches instead of adding them up
+  const iv = sl.filter(x => !x.sleepState || !/awake|outOfBed|inBed/i.test(x.sleepState)).map(x => [Date.parse(x.startDate), Date.parse(x.endDate)]).filter(([p, q]) => p && q > p).sort((x, y) => x[0] - y[0]);
+  let mins = 0, cur = null; for (const [p, q] of iv) { if (cur && p <= cur[1]) cur[1] = Math.max(cur[1], q); else { if (cur) mins += (cur[1] - cur[0]) / 60000; cur = [p, q]; } } if (cur) mins += (cur[1] - cur[0]) / 60000;
   const rest = rh.length ? Math.round(+rh[rh.length - 1].value) : null, base = rh14.length >= 5 ? Math.round(rh14.reduce((a, x) => a + (+x.value), 0) / rh14.length) : null;
   if (!mins && rest == null) return null;
   return { sleepMin: Math.round(mins) || null, rest, base };
@@ -104,9 +105,16 @@ async function hcRunKm(a, b) {
   try {
     const r = await P.Health.readSamples({ dataType: 'distance', startDate: new Date(a - 60000).toISOString(), endDate: new Date(b + 60000).toISOString(), limit: 5000, ascending: true });
     let D = (r && r.samples) || []; D = hcDedupe(D.filter(x => Date.parse(x.endDate) - Date.parse(x.startDate) < 6 * 3600e3));
-    const per = {};
-    for (const x of D) { const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), lo = Math.max(t0, a), hi = Math.min(t1, b); if (hi <= lo) continue; per[hcDev(x)] = (per[hcDev(x)] || 0) + (+x.value || 0) * (hi - lo) / (t1 - t0); }
-    const m = Math.max(0, ...Object.values(per)); return m >= 50 ? Math.round(m / 10) / 100 : 0;
+    // minute by minute, the device that measured more in that minute (watch and phone can each hold part of the run,
+    // or both the same part) — then add the minutes up. Same merge as daily steps and distance.
+    const mn = {};
+    for (const x of D) { const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = hcDev(x);
+      for (let m = Math.floor(Math.max(t0, a) / 60000); m * 60000 < Math.min(t1, b); m++) { const lo = Math.max(t0, a, m * 60000), hi = Math.min(t1, b, (m + 1) * 60000); if (hi <= lo) continue; const o = mn[m] || (mn[m] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); } }
+    // one device that covered (nearly) the whole run is the answer as is; the minute merge is for a run split between devices
+    const span = Math.max(1, Math.round((b - a) / 60000)), tot = {}, cov = {};
+    for (const o of Object.values(mn)) for (const [d, v] of Object.entries(o)) { tot[d] = (tot[d] || 0) + v; cov[d] = (cov[d] || 0) + 1; }
+    const full = Object.keys(tot).filter(d => cov[d] >= span * 0.85).sort((x, y) => tot[y] - tot[x])[0];
+    const m = full ? tot[full] : Object.values(mn).reduce((t, o) => t + Math.max(...Object.values(o)), 0); return m >= 50 ? Math.round(m / 10) / 100 : 0;
   } catch (e) { return 0; }
 }
 async function hcSyncRuns(manual) {
@@ -125,7 +133,12 @@ async function hcSyncRuns(manual) {
       if (!sp || !a || !(b > a)) continue;
       if (seen.has(hid)) { // already in: for a few days, top up the distance if Samsung's records arrived late
         const old = b > to - 3 * 864e5 && (dayRO(toKey(new Date(a))).sets || []).find(x => x.hid === hid);
-        if (old && ok.includes('distance')) { const k2 = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, await hcRunKm(a, b)); if (k2 > (+old.km || 0) * 1.02 + 0.01) { old.km = k2; fixed.push(old); } }
+        if (old) { let ch = false;
+          if (ok.includes('distance')) { const k2 = Math.max(w.totalDistance > 0 ? Math.round(w.totalDistance / 10) / 100 : 0, await hcRunKm(a, b)); if (k2 > (+old.km || 0) * 1.02 + 0.01) { old.km = k2; ch = true; } }
+          // calories arrive late too: take Samsung's figure once it's in range of the (now corrected) speed estimate
+          const bw = (bodyEnergy().bw || 70), est = Math.max(0, cardioMet(old) - 1) * bw * (+old.mins || 0) / 60, kc = +w.totalEnergyBurned || 0;
+          if (kc > (+old.kcal || 0) * 1.05 && est > 0 && kc > est * 0.5 && kc < est * 2) { old.kcal = Math.round(kc); ch = true; }
+          if (ch) fixed.push(old); }
         continue;
       }
       const mins = Math.round((w.duration > 0 ? w.duration : (b - a) / 1000) / 60);
@@ -149,7 +162,9 @@ async function hcSyncRuns(manual) {
     }
     await hcSyncSteps(Math.max(from, to - 14 * 864e5), to);
     hc.seen = Array.from(seen).slice(-600); hc.runAt = to; save();
-    if (fixed.length && !added.length) { save(); bump(); render(); toast(`거리를 다시 맞췄어요 · ${fixed.map(x => `${x.sport} ${trimNum(x.km)}km`).slice(0, 3).join(', ')}`); }
+    if (fixed.length && !added.length) { save(); bump(); render(); toast(`삼성 헬스 기록을 다시 맞췄어요 · ${fixed.map(x => `${x.sport} ${trimNum(x.km)}km${x.kcal ? ` ${x.kcal}kcal` : ''}`).slice(0, 3).join(', ')}`); }
+    // a run that just ended: Samsung keeps writing its distance and calories for a while — look again in 10 and 30 minutes
+    if (added.some(x => x.end && Date.now() - x.end < 30 * 60000)) for (const m of [10, 30]) setTimeout(() => { if (hcOn() && !document.hidden) hcSyncRuns(false); }, m * 60000);
     if (added.length) { bump(); render(); toast(`운동 ${added.length}개를 달력에 넣었어요 · ${added.map(x => `${x.sport}${x.km ? ` ${trimNum(x.km)}km` : ` ${x.mins}분`}`).slice(0, 3).join(', ')}`); }
     else if (manual && !fixed.length) toast('새로 들어온 워치 운동이 없어요');
     return added.length;
@@ -180,11 +195,11 @@ async function hcSyncSteps(from, to) {
   // Samsung Health writes the phone's count and the watch's count as separate records under the same app, so
   // Health Connect's own total adds them up (too high). Merge like Samsung does: for each hour, take the device
   // that counted more in that hour, not both. Read day by day so a busy day's 1-minute records all fit.
-  let got = false;
+  let got = false; const failed = new Set(); // a day whose read failed keeps what it had
   for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) {
     const a = fromKey(k).getTime(), b = Math.min(to, a + 864e5);
     let S; try { const r = await P.Health.readSamples({ dataType: 'steps', startDate: new Date(a).toISOString(), endDate: new Date(b).toISOString(), limit: 20000, ascending: true }); S = (r && r.samples) || []; } catch (e) { S = null; }
-    if (!S) continue; got = true;
+    if (!S) { failed.add(k); continue; } got = true;
     const sam = S.filter(x => /shealth|samsung/i.test(`${x.sourceId || ''} ${x.sourceName || ''}`)); if (sam.length) S = sam; // other step apps (Google Fit…) would count the same walk again
     // Samsung Health also writes one record per day covering 00:00–23:59 with its own merged total (phone + watch),
     // the number the watch face and Samsung Health show. When it's there, that is the answer for the day.
@@ -222,7 +237,7 @@ async function hcSyncSteps(from, to) {
     const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
     for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); }
   } catch (e) { return; }
-  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps) delete DB.days[k].steps; }
+  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { if (failed.has(k) && got) continue; const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps && got) delete DB.days[k].steps; }
   // active calories per day, as Samsung Health counts them (walking included): the number its 활동 칼로리 shows
   if (ok.includes('calories')) try {
     const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
@@ -238,7 +253,7 @@ async function hcSyncSteps(from, to) {
 function stepsMaybe() { if (P.Health && hcOn() && !state.hcBusy && Date.now() - (state.stepsAt || 0) > 30000) { state.stepsAt = Date.now(); hcSyncSteps(Date.now() - 2 * 864e5, Date.now()).then(() => { save(); if (state.tab === 'records') render(); }).catch(() => {}); } }
 if (P.Health) {
   setTimeout(() => { if (hcOn()) hcSyncRuns(false); }, 4000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden || !hcOn()) return; if (Date.now() - ((DB.settings.hc || {}).runAt || 0) > 10 * 60000) hcSyncRuns(false); else stepsMaybe(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !hcOn()) return; const fresh = (dayRO(today()).sets || []).some(x => x.hid && x.end && Date.now() - x.end < 60 * 60000); if (Date.now() - ((DB.settings.hc || {}).runAt || 0) > (fresh ? 2 : 10) * 60000) hcSyncRuns(false); else stepsMaybe(); });
 }
 /* ---------- the 오운완 watch app: workout mode mirrored on the wrist ----------
    phone → watch: current exercise, set, weight/reps, rest end (Data Layer). watch → phone: 완료 / +15초 / 휴식 끝. */

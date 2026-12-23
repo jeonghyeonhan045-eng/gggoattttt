@@ -47,13 +47,19 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.31.3 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.32.0', big: { t: '갤럭시 연동 고침', d: '삼성 헬스 러닝 거리·칼로리가 끝난 직후엔 덜 들어오던 문제, 워치와 폰에 나눠 기록된 러닝 거리가 짧게 나오던 문제, 잠이 두 배로 잡히던 문제, 걸음 수가 사라지던 문제를 고쳤어요.', where: '운동 탭 · 러닝 기록' }, items: [
+    '방금 끝난 러닝은 10분·30분 뒤 다시 확인해서 거리와 칼로리를 맞춰요. 맞춰지면 알려줘요.',
+    '걸음 수를 읽다 실패한 날, 이미 있던 걸음 수가 지워지던 문제를 고쳤어요.',
+    '디로딩 주간엔 마무리 화면이 "다음 목표" 대신 디로딩 전 기록 기준 "복귀 후 목표"를 보여줘요.',
+    '무게를 낮춘 날(디로딩·가볍게)은 마무리 화면에서 "낮아짐"이 아니라 "가볍게"로 나와요.',
+  ] },
   { v: '7.31.2', big: { t: '디로딩 버튼 위치', d: '디로딩 주간 시작·끝내기를 운동 탭 맨 위로 옮겼어요. 앱이 피로를 감지하면 강조돼서 보여요.', where: '운동 탭 맨 위' }, items: [] },
   { v: '7.31.0', big: { t: '오늘 평가', d: '운동 마무리 화면 맨 위에 그날을 내 기록과 비교한 평가가 나와요: 평소 그 부위 날보다 몇 % 했는지, 한계까지 간 세트, 같은 무게 첫 세트가 지난번보다 늘었는지. 디로딩 주간이면 디로딩답게 했는지도 봐줘요.', where: '운동 마무리 → 결과 보기' }, items: [
     '같은 무게끼리만 비교해서, 가볍게 한 날을 "떨어졌다"고 하지 않아요.',

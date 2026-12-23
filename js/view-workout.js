@@ -103,8 +103,10 @@ function sessionReport(k) {
     const prev = prevSessionOfEq(eq, k), best = Math.max(...list.map(setE1));
     const pb = prev ? Math.max(...prev.sets.map(setE1)) : null;
     const e = eqById(eq) || list[0], name = e.name, u = list[list.length - 1].u || 'kg';
-    const next = progressionHint(e, { date: k, sets: list }, u);
-    const row = { eq, name, list, prev, next, u };
+    // in a deload week the light sets aren't a base to build on: aim from the last session before the deload ("복귀 후 목표")
+    const DL = deloadOn(k) && DB.settings.deload, pre = DL ? prevSessionOfEq(eq, DL.from) : null;
+    const next = DL ? (pre ? progressionHint(e, pre, u) : null) : progressionHint(e, { date: k, sets: list }, u);
+    const row = { eq, name, list, prev, next, u, pre };
     if (!pb || !best) return { ...row, st: 'new' };
     const pct = (best - pb) / pb;
     let st = pct >= 0.01 ? 'up' : pct <= -0.03 ? 'down' : 'same';
@@ -195,12 +197,13 @@ function finishHtml(k) {
   // next time: only exercises whose numbers change (up, or reps to aim for), weight first
   const pri = x => x.next.kind === 'up' || x.next.next ? 0 : x.next.kind === 'hold' ? 1 : 2;
   const sameAsToday = x => { const top = x.list.reduce((a, s) => setKg(s) > setKg(a) ? s : a, x.list[0]); return !x.next.next && Math.abs((+x.next.w || 0) - (+top.w || 0)) < 0.01 && +x.next.r === +top.r; };
-  const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal' && !sameAsToday(x)).sort((a, b) => pri(a) - pri(b)).slice(0, 4);
+  const nexts = R.cmp.filter(x => x.next && x.next.kind !== 'goal' && (x.pre || !sameAsToday(x))).sort((a, b) => pri(a) - pri(b)).slice(0, 4);
   // one line under each target: today's reps and what moves the weight (the bold number already says what to do)
   const workOf = x => { const t = topOf(x.list); return x.list.filter(s => Math.abs(setKg(s) - t) < 0.01); };
   const perSet = x => (x.next.kind === 'reps' || x.next.kind === 'hold') && !x.next.next && +x.next.r <= Math.max(...workOf(x).map(s => +s.r));
   const nextTxt = x => `${sgTxt(x.next, x.u, eqById(x.eq) || x.list[0])}${perSet(x) ? '씩' : ''}`;
-  const nextWhy = x => { const e = eqById(x.eq) || x.list[0], wk = workOf(x), reps = (wk.length >= 2 ? wk : x.list).map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
+  const nextWhy = x => x.pre ? `디로딩 전 ${shortDate(x.pre.date)} ${x.pre.sets.map(s => fmtSetFull(s)).slice(0, 3).join(', ')} 기준 — 복귀하면 여기서 다시` : nextWhy0(x);
+  const nextWhy0 = x => { const e = eqById(x.eq) || x.list[0], wk = workOf(x), reps = (wk.length >= 2 ? wk : x.list).map(s => +s.r), rr = reps.join('·'), [, hi] = repRange(e, reps.filter(Boolean));
     if (perSet(x)) return `오늘 ${trimNum(r1(fromKg(topOf(x.list), x.u)))}${x.u} ${rr}회 · 모든 세트 ${x.next.r}회부터 맞추기, ${hi}회가 되면 무게 올림`;
     return x.next.next ? `오늘 ${rr}회 · 더 어려운 동작으로` : x.next.kind === 'up' ? `오늘 ${rr}회 · 범위 끝이라 무게를 올려요` : x.next.kind === 'hold' ? `오늘 ${rr}회 · 세트끼리 횟수를 고르게` : `오늘 ${rr}회 · 모든 세트 ${x.next.r > hi ? hi + 2 : hi}회면 ${+x.next.w > 0 ? (isAssist(e) ? '보조를 줄여요' : '무게 올림') : '더 어렵게'}`; };
   const FK_ICON = { pr: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>', good: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', warn: '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
@@ -219,7 +222,7 @@ function finishHtml(k) {
       state.prBanner = state.prBanner && state.prBanner.k === k ? state.prBanner : { eq: top.x.eq, k, id: top.x.id, at: 0, text: `${(eqById(top.x.eq) || top.x).name} ${fmtSetFull(top.x)}`, was: top.old ? fmtSetFull(top.old) : '' };
       return `<div class="fin-pr"><div><span>오늘의 PR${mp.length > 1 ? ` · 외 ${mp.length - 1}개` : ''}</span><b>${esc((eqById(top.x.eq) || top.x).name)} ${esc(fmtSetFull(top.x))}</b>${top.old ? `<i>전 최고 ${esc(fmtSetFull(top.old))}${top.pct > 0 ? ` · +${Math.round(top.pct * 100)}%` : ''}</i>` : ''}</div><button class="btn sm" data-act="pr-share">PR 카드</button></div>`; })()}
     ${key.length ? `<div class="fin-sec">오늘의 핵심</div><div class="fin-key">${key.map(([lv, t, sub]) => `<div class="fk ${lv}">${fkIcon(lv)}<div><b>${esc(t)}</b><span>${esc(sub)}</span></div></div>`).join('')}</div>` : ''}
-    ${n0 ? `<div class="fin-sec">다음 운동 목표</div>
+    ${n0 ? `<div class="fin-sec">${n0.pre ? '복귀 후 목표 · 이번 주는 가볍게' : '다음 운동 목표'}</div>
       <div class="fin-goal"><div class="fg-nm">${esc(n0.name)}</div><div class="fg-v num">${esc(nextTxt(n0))}</div><div class="fg-why">${esc(nextWhy(n0))}</div></div>
       ${nRest.length ? `<div class="fin-next">${nRest.map(x => `<div class="fn"><span>${esc(x.name)}</span><b class="num">${esc(nextTxt(x))}</b></div>`).join('')}</div>` : ''}` : ''}
     ${R.str.length || carMin ? kcalLineHtml(k) : ''}
@@ -232,7 +235,7 @@ function finishHtml(k) {
         const tag = x.st === 'light' ? `<span class="status info">가볍게 · 무게 낮춤</span>` : x.st === 'up' ? `<span class="status good">↑ 추정 최대 +${Math.round(x.pct * 100) || 1}%</span>` : x.st === 'order' ? `<span class="status info">↓ ${Math.round(x.pct * 100)}% · 순서 ${x.order.from}→${x.order.to}번째</span>` : x.st === 'down' ? `<span class="status warn">↓ 추정 최대 ${Math.round(x.pct * 100)}%</span>` : x.st === 'same' ? '<span class="status info">= 비슷</span>' : '<span class="status info">첫 기록</span>';
         return `<div class="fin-ex"><div class="nm">${esc(x.name)} ${tag}</div>
           <div class="d">오늘 ${esc(txt(x.list))}${x.prev ? `<br><span class="muted">지난번 ${esc(txt(x.prev.sets))} · ${esc(shortDate(x.prev.date))}</span>` : ''}</div>
-          ${x.next ? `<div class="nx">다음번 <b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b> — ${esc(x.next.why.replace(/^지난번/, '오늘').replace('(지난번 ', '(오늘 '))}</div>` : ''}</div>`; }).join('')}` : ''}
+          ${x.next ? `<div class="nx">${x.pre ? '복귀 후' : '다음번'} <b class="num">${esc(sgTxt(x.next, x.u, eqById(x.eq) || x.list[0]))}</b> — ${esc(x.next.why.replace(/^지난번/, '오늘').replace('(지난번 ', '(오늘 '))}</div>` : ''}</div>`; }).join('')}` : ''}
     ${fb.length ? `<div class="sec-h" style="margin-top:12px"><h2 style="font-size: 15px">분석</h2></div>
       ${fb.map(([lv, t, dd, src]) => `<div class="mixtip"><b><span class="status ${lv}">${ICON[lv]}</span> ${esc(t)}</b><div class="d">${esc(dd)}</div>${src ? `<div class="src">근거: ${esc(src)}</div>` : ''}</div>`).join('')}` : ''}`;
   return `${topHtml}
