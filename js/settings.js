@@ -47,13 +47,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.32.1', items: [
+    '인바디 결과지를 앨범에서 올릴 때 "읽는 중" 표시가 사라져 멈춘 것처럼 보이던 문제를 고쳤어요. 이제 몇 초째인지 보여주고, 3분이 넘으면 멈추고 알려줘요.',
+    '글자가 깨져 못 읽던 골격근량도 읽어요. 확실하지 않으면 노란 표시가 떠요.',
+    '인식 중에 화면이 바뀌어도 채운 숫자나 직접 입력한 숫자가 지워지지 않아요.',
+  ] },
   { v: '7.32.0', big: { t: '갤럭시 연동 고침', d: '삼성 헬스 러닝 거리·칼로리가 끝난 직후엔 덜 들어오던 문제, 워치와 폰에 나눠 기록된 러닝 거리가 짧게 나오던 문제, 잠이 두 배로 잡히던 문제, 걸음 수가 사라지던 문제를 고쳤어요.', where: '운동 탭 · 러닝 기록' }, items: [
     '방금 끝난 러닝은 10분·30분 뒤 다시 확인해서 거리와 칼로리를 맞춰요. 맞춰지면 알려줘요.',
     '걸음 수를 읽다 실패한 날, 이미 있던 걸음 수가 지워지던 문제를 고쳤어요.',
