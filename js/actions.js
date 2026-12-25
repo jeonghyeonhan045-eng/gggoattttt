@@ -531,7 +531,7 @@ const ACT = {
     for (const [k] of IB_EXTRA.concat(IB_SEG)) { const v = num('#ib-x-' + k); if (v != null) e[k] = v; }
     let msg = '저장했어요';
     if (state.ibPhoto) { PHOTOS[id] = state.ibPhoto; savePhotos(); }
-    DB.inbody.push(e); state.ibPhoto = null; save(); render(); toast(msg);
+    DB.inbody.push(e); state.ibPhoto = null; state.ibForm = {}; state.ibUnsure = {}; state.ibOcr = null; save(); render(); toast(msg);
   },
   'ib-del': el => askConfirm('이 측정 기록을 삭제할까요?', '삭제', () => {
     DB.inbody = DB.inbody.filter(e => e.id !== el.dataset.id); delete PHOTOS[el.dataset.id]; savePhotos(); save(); render(); toast('삭제했어요');
@@ -709,7 +709,9 @@ document.addEventListener('pointerout', ev => { if (ev.pointerType === 'mouse' &
 for (const type of ['input', 'change']) {
   document.addEventListener(type, ev => {
     // a value you typed over yourself no longer counts as an unverified photo reading
-    if (type === 'input' && ev.target.classList && ev.target.classList.contains('ocrunsure')) ev.target.classList.remove('ocrunsure');
+    if (type === 'input' && ev.target.classList && ev.target.classList.contains('ocrunsure')) { ev.target.classList.remove('ocrunsure'); if (state.ibUnsure) delete state.ibUnsure[ev.target.id]; }
+    // inbody form: keep what's typed, so a redraw (a sync on returning to the app) doesn't wipe it
+    if (ev.target.id && /^ib-(w|m|fk|fp|date|x-)/.test(ev.target.id)) (state.ibForm = state.ibForm || {})[ev.target.id] = ev.target.value;
     const el = ev.target.closest('[data-on]');
     if (el && ON[el.dataset.on]) ON[el.dataset.on](el, ev);
   });
