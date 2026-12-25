@@ -310,6 +310,39 @@ async function readFields(worker, canvas, data) {
         for (const n of d.text.replace(/(\d)\s*\.\s*(\d)/g, '$1.$2').match(/\d+\.\d(?!\d)/g) || []) { const v = +n.slice(-4); if (v >= 8 && v <= 80) (out.smm = out.smm || []).push(v); } // the bar reads as extra digits in front
       }
     }
+    // still nothing: the muscle row is the one line between the weight row and the fat row of the muscle-fat chart;
+    // its label and scale can both come back as noise ("Sn ose … 4]. 8"), so take the number-looking words in it,
+    // fix the usual look-alikes (] | l I → 1, O → 0) and re-read that box digits-only
+    if (!out.smm) {
+      const ma = lines.findIndex(l => /muscle-?fat|근육.?지방|골격근.*분석/i.test((l.text || '').replace(/\s/g, '')));
+      const rowOf = (re, from) => lines.findIndex((l, i) => i > from && re.test((l.text || '').replace(/\s/g, '')));
+      const fi = ma >= 0 ? rowOf(/체지[방바][량랑향]/, ma) : -1;
+      if (ma >= 0 && fi > ma + 1) {
+        for (const ln of lines.slice(ma + 2, fi).reverse()) { // the line just above the fat row first
+          const ws = (ln.words || []).slice().sort((x, y) => x.bbox.x0 - y.bbox.x0);
+          const fix = t => t.replace(/[\]|lI!\[]/g, '1').replace(/[Oo]/g, '0');
+          let hit = null;
+          for (let i = 0; i < ws.length && !hit; i++) {
+            if (!/^\d/.test(ws[i].text)) continue;
+            let j = i, t = fix(ws[i].text); while (j + 1 < ws.length && /^[\d.,\]|lI!]+$/.test(ws[j + 1].text) && t.length < 6) t += fix(ws[++j].text);
+            const m = t.replace(/,/g, '.').replace(/\.+/g, '.').match(/^(\d{2})\.?(\d)$/);
+            if (m) hit = { v: +(m[1] + '.' + m[2]), b: ws.slice(i, j + 1) };
+          }
+          if (!hit || hit.v < 10 || hit.v > 70) continue;
+          (out.smm = out.smm || []).push(hit.v);
+          const nh = Math.max(...hit.b.map(w => w.bbox.y1 - w.bbox.y0));
+          const cx0 = Math.max(0, hit.b[0].bbox.x0 - nh * 0.9), cx1 = Math.min(canvas.width, hit.b[hit.b.length - 1].bbox.x1 + nh * 0.4);
+          const cy0 = Math.max(0, Math.min(...hit.b.map(w => w.bbox.y0)) - nh * 0.35), cy1 = Math.min(canvas.height, Math.max(...hit.b.map(w => w.bbox.y1)) + nh * 0.35);
+          const c = document.createElement('canvas'); c.width = Math.round((cx1 - cx0) * 3); c.height = Math.round((cy1 - cy0) * 3);
+          if (c.width >= 30 && c.height >= 12) {
+            c.getContext('2d').drawImage(canvas, cx0, cy0, cx1 - cx0, cy1 - cy0, 0, 0, c.width, c.height);
+            await worker.setParameters({ tessedit_char_whitelist: '0123456789.', tessedit_pageseg_mode: '7' });
+            for (const img of [c, binarize(c)]) { const { data: d } = await worker.recognize(img); const n = (d.text.replace(/(\d)\s*\.\s*(\d)/g, '$1.$2').match(/\d{2}\.\d(?!\d)/) || [])[0]; if (n && +n >= 10 && +n <= 70) out.smm.push(+n); }
+          }
+          break;
+        }
+      }
+    }
     await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
   } catch (e) {}
   return out;
@@ -366,6 +399,8 @@ function solveInbody(Z, base) {
   for (const k of ['water', 'protein', 'mineral']) if (r[k] == null) delete r[k];
   return r;
 }
+/* an inbody field's value and look, kept across redraws */
+function ibVal(id) { const v = (state.ibForm || {})[id]; if (v == null || v === '') return ''; return `value="${esc(String(v))}" class="ocrfill${(state.ibUnsure || {})[id] ? ' ocrunsure' : ''}"`; }
 let tessLoading = null;
 function loadTess() {
   if (window.Tesseract) return Promise.resolve();
@@ -440,9 +475,16 @@ function ocrCanvas(img, target) {
   return c;
 }
 async function ocrInbody(file) {
-  const st = $('#ib-ocr'); const say = (t, cls) => { if (st) { st.className = 'ocrstat ' + (cls || ''); st.innerHTML = t; } };
-  let ocrDone = false, zooming = false;
+  // status and filled values live in state: coming back from the photo picker redraws the screen (syncs run on return),
+  // and a status written into the old element would vanish — it looked frozen
+  const t0 = Date.now();
+  const say = (t, cls) => { state.ibOcr = { msg: t, cls: cls || '' }; const st = $('#ib-ocr'); if (st) { st.className = 'ocrstat ' + (cls || ''); st.innerHTML = t; } };
+  let ocrDone = false, zooming = false, worker = null;
+  const myRun = state.ibRun = (state.ibRun || 0) + 1; // a newer photo cancels this one
+  const tick = setInterval(() => { if (ocrDone) return clearInterval(tick);
+    if (state.ibRun !== myRun || Date.now() - t0 > 180e3) { ocrDone = true; clearInterval(tick); try { worker && worker.terminate(); } catch (e) {} if (state.ibRun === myRun) say('3분 넘게 걸려서 멈췄어요. 결과지를 화면 가득 반듯하게 다시 찍거나, 숫자를 직접 입력해 주세요.', 'bad'); return; } const sec = Math.round((Date.now() - t0) / 1000), cur = (state.ibOcr || {}).msg || ''; if (/중…/.test(cur)) say(cur.replace(/ · \d+초.*$/, '') + ` · ${sec}초${sec > 90 ? ' — 오래 걸리면 직접 입력해도 돼요' : ''}`, 'busy'); }, 1000);
   // a new photo starts clean: numbers an earlier reading filled in would look like this one's
+  state.ibForm = {}; state.ibUnsure = {};
   document.querySelectorAll('.ocrfill').forEach(el => { if (el.id !== 'ib-date') el.value = ''; el.classList.remove('ocrfill', 'ocrunsure'); });
   say('사진에서 숫자를 읽는 중… <span class="muted">처음 한 번은 글자 인식 데이터(약 8MB)를 받느라 30초쯤 걸려요</span>', 'busy');
   try {
@@ -451,12 +493,13 @@ async function ocrInbody(file) {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
     URL.revokeObjectURL(url);
     let canvas = ocrCanvas(img, 2000);
-    const worker = await Tesseract.createWorker(['kor', 'eng'], 1, {
+    worker = await Tesseract.createWorker(['kor', 'eng'], 1, {
       workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess', gzip: true,
       logger: m => { if (!ocrDone && !zooming && m.status === 'recognizing text') say(`사진에서 숫자를 읽는 중… ${Math.round(m.progress * 100)}%`, 'busy'); },
     });
     // 1) read the whole sheet once to find where each label sits
     const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
+    if (ocrDone) return;
     const text = data.text, base = parseInbody(text);
     // 2) for every number on the sheet, cut out its row next to the label and read digits only (much more accurate)
     zooming = true; say('숫자 줄을 하나씩 확대해서 읽는 중…', 'busy');
@@ -474,9 +517,10 @@ async function ocrInbody(file) {
     for (const k of ['bmr', 'vfl', 'date', 'whr', 'ecw', 'pa']) if (base[k] != null && r[k] == null) r[k] = base[k];
     window.__ocrZ = Z; window.__ocrLines = (data.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || [])).map(l => (l.words || []).map(w => w.text).join('|'));
     window.__ocrText = text; // kept for troubleshooting a misread sheet
+    if (ocrDone) return; // timed out or replaced meanwhile
     ocrDone = true;
     await worker.terminate();
-    const fill = (id, v, unsure) => { const el = $(id); if (el && v != null) { el.value = v; el.classList.add('ocrfill'); el.classList.toggle('ocrunsure', !!unsure); } };
+    const fill = (id, v, unsure) => { if (v == null) return; state.ibForm[id.slice(1)] = v; state.ibUnsure[id.slice(1)] = !!unsure; const el = $(id); if (el) { el.value = v; el.classList.add('ocrfill'); el.classList.toggle('ocrunsure', !!unsure); } };
     fill('#ib-w', r.weight, r.unsure.includes('weight')); fill('#ib-m', r.muscle, r.unsure.includes('muscle')); fill('#ib-fk', r.fatKg, r.unsure.includes('fatKg')); fill('#ib-fp', r.fatPct, r.unsure.includes('fatPct'));
     if (r.date) fill('#ib-date', r.date);
     let extra = 0; for (const [k] of IB_EXTRA) if (r[k] != null) { fill('#ib-x-' + k, r[k]); extra++; }
@@ -488,8 +532,9 @@ async function ocrInbody(file) {
       say(un.length || miss.length ? `읽었어요.${un.length ? ` <b class="warnc">${un.map(k => NAME[k]).join('·')}은 확실하지 않아요 — 결과지와 비교해 주세요.</b>` : ''}${miss.length ? ` ${miss.map(k => NAME[k]).join('·')}은 직접 넣어주세요.` : ''}` : '읽었어요. 숫자가 서로 맞아서 맞게 읽은 것 같아요.', un.length || miss.length ? 'warn' : 'ok');
     }
   } catch (e) {
-    say('글자 인식을 불러오지 못했어요(인터넷 연결 확인). 숫자는 직접 입력해 주세요.', 'bad');
-  }
+    if (ocrDone || state.ibRun !== myRun) return;
+    say('글자 인식을 불러오지 못했어요. 숫자는 직접 입력해 주세요.', 'bad');
+  } finally { ocrDone = true; clearInterval(tick); }
 }
 
 /* ---------- InBody analysis (evidence-based) ---------- */
@@ -1139,17 +1184,17 @@ function viewBody() {
         <input type="file" id="ib-file" accept="image/*" capture="environment" class="hidden" data-on="ib-file">
         <input type="file" id="ib-file-album" accept="image/*" class="hidden" data-on="ib-file">
       <div class="note" style="margin-top:6px">결과지를 찍으면 숫자를 자동으로 읽어서 아래 칸에 채워요. 결과지 전체가 반듯하게, 그림자 없이 나오게 찍어주세요.</div></div></div>
-    <div id="ib-ocr" class="ocrstat"></div>
-    <div class="grid2"><div class="field"><label>측정일</label><input type="date" id="ib-date" value="${state.date}"></div>
-      <div class="field"><label>체중 (kg)</label><input type="number" inputmode="decimal" id="ib-w" placeholder="72.5"></div></div>
-    <div class="grid3"><div class="field"><label>골격근량</label><input type="number" inputmode="decimal" id="ib-m" placeholder="kg"></div>
-      <div class="field"><label>체지방량</label><input type="number" inputmode="decimal" id="ib-fk" placeholder="kg"></div>
-      <div class="field"><label>체지방률</label><input type="number" inputmode="decimal" id="ib-fp" placeholder="%"></div></div>
+    <div id="ib-ocr" class="ocrstat ${(state.ibOcr || {}).cls || ''}">${(state.ibOcr || {}).msg || ''}</div>
+    <div class="grid2"><div class="field"><label>측정일</label><input type="date" id="ib-date" value="${(state.ibForm || {})['ib-date'] || state.date}"></div>
+      <div class="field"><label>체중 (kg)</label><input type="number" inputmode="decimal" id="ib-w" placeholder="72.5" ${ibVal('ib-w')}></div></div>
+    <div class="grid3"><div class="field"><label>골격근량</label><input type="number" inputmode="decimal" id="ib-m" placeholder="kg" ${ibVal('ib-m')}></div>
+      <div class="field"><label>체지방량</label><input type="number" inputmode="decimal" id="ib-fk" placeholder="kg" ${ibVal('ib-fk')}></div>
+      <div class="field"><label>체지방률</label><input type="number" inputmode="decimal" id="ib-fp" placeholder="%" ${ibVal('ib-fp')}></div></div>
     <div class="note">체중과 체지방량을 넣으면 체지방률은 비워도 자동 계산돼요.</div>
-    <details class="more" id="ib-more"><summary>결과지의 다른 항목도 넣기 · 선택</summary>
-      <div class="grid3">${IB_EXTRA.map(([k, l, u]) => `<div class="field"><label>${l}${u ? ` <span class="muted">${u}</span>` : ''}</label><input type="number" inputmode="decimal" step="any" id="ib-x-${k}"></div>`).join('')}</div>
+    <details class="more" id="ib-more" ${Object.keys(state.ibForm || {}).some(k => k.startsWith('ib-x-')) ? 'open' : ''}><summary>결과지의 다른 항목도 넣기 · 선택</summary>
+      <div class="grid3">${IB_EXTRA.map(([k, l, u]) => `<div class="field"><label>${l}${u ? ` <span class="muted">${u}</span>` : ''}</label><input type="number" inputmode="decimal" step="any" id="ib-x-${k}" ${ibVal('ib-x-' + k)}></div>`).join('')}</div>
       <div class="flabel" style="margin-top:12px">부위별 근육량 (kg) · 결과지의 "부위별 근육분석"</div>
-      <div class="grid3">${IB_SEG.map(([k, l]) => `<div class="field" style="margin-top:4px"><label>${l}</label><input type="number" inputmode="decimal" step="any" id="ib-x-${k}"></div>`).join('')}</div>
+      <div class="grid3">${IB_SEG.map(([k, l]) => `<div class="field" style="margin-top:4px"><label>${l}</label><input type="number" inputmode="decimal" step="any" id="ib-x-${k}" ${ibVal('ib-x-' + k)}></div>`).join('')}</div>
       <div class="note">넣은 만큼 분석이 늘어나요: 내장지방·복부지방률(뱃살), 세포외수분비(붓기·염증), 위상각(근육 상태), 팔·다리 근육량(좌우 균형·근감소 기준).</div>
     </details>
     <button class="btn primary block" style="margin-top:12px;padding:13px" data-act="ib-save">기록 저장</button>
