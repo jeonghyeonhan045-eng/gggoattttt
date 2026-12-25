@@ -493,10 +493,17 @@ async function ocrInbody(file) {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
     URL.revokeObjectURL(url);
     let canvas = ocrCanvas(img, 2000);
+    // the engine itself should be ready within a minute; if not, say so instead of waiting the full limit
+    const slow = setTimeout(() => { if (!ocrDone && state.ibRun === myRun && !zooming && !/%/.test((state.ibOcr || {}).msg || '')) { ocrDone = true; try { worker && worker.terminate(); } catch (e) {} say('글자 인식 엔진을 켜지 못했어요. 숫자는 직접 입력해 주세요.', 'bad'); } }, 60e3);
     worker = await Tesseract.createWorker(['kor', 'eng'], 1, {
-      workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess', gzip: true,
+      workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess',
+      // the Android build unpacks *.traineddata.gz into plain *.traineddata, so the app asks for the plain file;
+      // asking for .gz there finds nothing and the engine waits forever without an error
+      gzip: !isNative,
       logger: m => { if (!ocrDone && !zooming && m.status === 'recognizing text') say(`사진에서 숫자를 읽는 중… ${Math.round(m.progress * 100)}%`, 'busy'); },
     });
+    clearTimeout(slow);
+    if (ocrDone) { try { await worker.terminate(); } catch (e) {} return; }
     // 1) read the whole sheet once to find where each label sits
     const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
     if (ocrDone) return;

@@ -47,13 +47,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.32.2', items: [
+    '안드로이드 앱에서 인바디 결과지·기구 스티커 글자 인식이 아예 시작되지 않던 문제를 고쳤어요. 앱 안에 든 글자 데이터 파일을 못 찾고 있었어요.',
+    '사진 한 장을 고르면 인식이 두 번 동시에 돌던 문제를 고쳐서 더 빨라졌어요.',
+    '인식 엔진이 1분 안에 안 켜지면 기다리게 두지 않고 바로 알려줘요.',
+  ] },
   { v: '7.32.1', items: [
     '인바디 결과지를 앨범에서 올릴 때 "읽는 중" 표시가 사라져 멈춘 것처럼 보이던 문제를 고쳤어요. 이제 몇 초째인지 보여주고, 3분이 넘으면 멈추고 알려줘요.',
     '글자가 깨져 못 읽던 골격근량도 읽어요. 확실하지 않으면 노란 표시가 떠요.',

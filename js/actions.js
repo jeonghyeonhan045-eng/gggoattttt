@@ -670,7 +670,7 @@ const ON = {
     try {
       await loadTess();
       const url = URL.createObjectURL(f), img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; }); URL.revokeObjectURL(url);
-      const worker = await Tesseract.createWorker(['kor', 'eng'], 1, { workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess', gzip: true });
+      const worker = await Tesseract.createWorker(['kor', 'eng'], 1, { workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess', gzip: !isNative }); // the Android build stores the language files unpacked
       const { data } = await worker.recognize(ocrCanvas(img, 1800)); await worker.terminate();
       const reg = regionsFromSticker(data.text), keys = Object.keys(reg);
       if (!S || S.kind !== 'ceq') return;
@@ -689,7 +689,8 @@ const ON = {
   'pf-height': (el, ev) => { if (ev.type !== 'change') return; const v = parseFloat(el.value); DB.settings.profile = Object.assign({}, DB.settings.profile, { height: v >= 120 && v <= 230 ? v : null }); save(); render(); },
   'st-autorest': el => { DB.settings.autoRest = el.checked; save(); },
   'st-notify': el => { DB.settings.notify = el.checked; save(); if (!el.checked) cancelRestNotif(); },
-  'ib-file': async el => {
+  'ib-file': async (el, ev) => {
+    if (ev && ev.type === 'input') return; // a file pick fires input and change: read the photo once, not twice
     const f = el.files && el.files[0]; if (!f) return;
     const data = await compressImage(f, 900, .72);
     if (!data) { toast('사진을 읽지 못했어요'); return; }
