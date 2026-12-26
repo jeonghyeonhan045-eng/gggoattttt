@@ -299,14 +299,17 @@ function weekSummary(w) {
 }
 
 /* progression per equipment (not mixed across machines — their loads aren't 1:1) */
-function lightWeeks() {
-  return memo('lightWeeks', () => {
+function lightWeeks(volOnly) {
+  return memo(volOnly ? 'lightWeeksV' : 'lightWeeks', () => {
     const ws = []; for (let w = 7; w >= 0; w--) ws.push(weekSummary(w));
     const peak = Math.max(0, ...ws.map(x => x.sets));
     // a light week = lighter sessions (or just one), not a week that happened to get one session fewer:
     // a 4-on-2-off or 3-on-2-off rhythm doesn't line up with Mon–Sun weeks
     const per = ws.filter(x => x.sessions).map(x => x.sets / x.sessions).sort((a, b) => a - b), perMed = per.length ? per[(per.length - 1) >> 1] : 0;
-    return ws.map((x, i) => peak > 0 && x.sessions >= 1 && x.sets <= 0.65 * peak && i > 0 && ws.slice(0, i).some(y => y.sets >= 0.7 * peak) && (x.sessions <= 1 || x.sets / x.sessions <= 0.75 * perMed));
+    // a week the user marked as a deload is light whatever its set count
+    // a week with a marked deload day breaks the hard-training run (volOnly: the trend, which drops the deload sets themselves instead)
+    const marked = x => !volOnly && workSets(setsBetween(x.a, x.b)).some(s => !isCardioSet(s) && deloadOn(s.date));
+    return ws.map((x, i) => (marked(x) && x.sessions >= 1) || peak > 0 && x.sessions >= 1 && x.sets <= 0.65 * peak && i > 0 && ws.slice(0, i).some(y => y.sets >= 0.7 * peak) && (x.sessions <= 1 || x.sets / x.sessions <= 0.75 * perMed));
   });
 }
 /* where an exercise sat in that day's order (1 = first). Done later, the same lift reads lower from fatigue. */
@@ -334,10 +337,10 @@ function sameLoadDrop(list) {
   const last2 = hits.slice(-2);
   return last2.length === 2 && last2.every(h => h.drop);
 }
-function progression() {
+function progression(o) {
   const weeks = 8, from = weekRange(weeks - 1)[0];
-  const light = lightWeeks();
-  const recent = setsBetween(from, today()).filter(s => !isCardioSet(s) && setKg(s) > 0);
+  const light = lightWeeks(true);
+  const recent = setsBetween(from, today()).filter(s => !isCardioSet(s) && setKg(s) > 0 && !deloadOn(s.date)); // deload sets are light on purpose, not a trend
   const byEq = {};
   for (const s of recent) (byEq[s.eq] = byEq[s.eq] || []).push(s);
   const rows = [];
@@ -382,12 +385,18 @@ function progression() {
     rows.push({ eq, name: e.name, brand: e.brand, type: list[0].type, m: list[0].m, n: list.length, sessions: sessions.size, wk, rec, prior, pct, status, order, top });
   }
   rows.sort((x, y) => y.n - x.n);
-  return rows.slice(0, 8);
+  return o && o.all ? rows : rows.slice(0, 8); // the analysis shows the top 8; 내 운동 lists every exercise
 }
 
 /* deload routine from their own sessions: same exercises and order, about half the sets, their usual working
    weight with 2–3 reps left in the tank (rest mode: the comeback week — 70% of the sets at ~90% of the weight) */
-function deloadOn(k) { const D = DB.settings.deload; return !!(D && k >= D.from && k <= D.to); }
+/* deload weeks: the current one (settings.deload) and the earlier ones (settings.deloads), so the analysis still knows them later */
+function deloadWins() { return (DB.settings.deloads || []).concat(DB.settings.deload ? [DB.settings.deload] : []).filter(D => D && D.from && D.to && D.to >= D.from); }
+/* during a deload, the plan builds on the last normal session (before the deload began) */
+function dlPrev(eqId, k) { const D = deloadWins().find(x => k >= x.from && k <= x.to); return D ? prevSessionOfEq(eqId, D.from) || prevSessionOfEq(eqId, k) : prevSessionOfEq(eqId, k); }
+/* the deload hint without a deload plan: last normal session's working weight, 2 reps short */
+function dlHint(prev, u) { const w = prev && workSetOf(prev.sets); if (!w) return null; return { kind: 'hold', w: !(+w.w > 0) ? w.w : w.u === u ? +w.w : r1(fromKg(setKg(w), u)), r: Math.max(1, (+w.r || 0) - 2), why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' }; }
+function deloadOn(k) { return deloadWins().some(D => k >= D.from && k <= D.to); }
 function deloadSession(srcK, mode) {
   const ss = (dayRO(srcK).sets || []).filter(s => !isCardioSet(s)), by = {};
   for (const s of ss) (by[s.eq] = by[s.eq] || []).push(s);
@@ -484,9 +493,11 @@ function deloadAnalysis() {
   if (cur.rirN >= 6 && cur.rir <= 0.7) { well += 1; reasons.push(`최근 세트 평균 RIR ${r1(cur.rir)} — 거의 매 세트 실패 지점까지 가고 있어요.`); }
 
   const light = lightWeeks();
-  const inDeload = deloadOn(today()) || light[light.length - 1];
-  const justDeloaded = !inDeload && light[light.length - 2];
-  const recovering = !inDeload && (light[light.length - 2] || light[light.length - 3]);
+  // a marked deload that has ended still sits inside the last 7 days: it's over, not "in progress"
+  const endedMarked = !deloadOn(today()) && deloadWins().some(D => D.to < today() && D.to >= weekRange(0)[0]);
+  const inDeload = deloadOn(today()) || (light[light.length - 1] && !endedMarked);
+  const justDeloaded = !inDeload && (light[light.length - 2] || endedMarked);
+  const recovering = !inDeload && (light[light.length - 2] || light[light.length - 3] || endedMarked);
   if (recovering && perf) {
     // strength usually takes 1–2 weeks to come back after a light week
     for (let k = reasons.length - 1; k >= 0; k--) if (/떨어/.test(reasons[k])) reasons.splice(k, 1);
@@ -640,18 +651,18 @@ function buildReport() {
   const short = span14 < 14, s14 = setsBetween(addDays(b, -13), b);
   for (const m of STRENGTH_MUSCLES) {
     let span = span14;
-    if (short) { const ds = [...new Set(s14.filter(x => x.m === m && !isCardioSet(x)).map(x => x.date))].sort(); if (ds.length >= 2) span = Math.max(3, daysBetween(ds[0], ds[ds.length - 1]) * ds.length / (ds.length - 1)); }
+    if (short) { const ds = [...new Set(s14.filter(x => x.m === m && !isCardioSet(x)).map(x => x.date))].sort(); if (ds.length >= 3) span = Math.min(span14, Math.max(7, daysBetween(ds[0], ds[ds.length - 1]) * ds.length / (ds.length - 1))); } // two days aren't a rhythm yet, and a guess never makes one week hold more than was done
     mv14.ratio[m] = span14 / span;
     mv14.dW[m] = mv14.direct[m] * 7 / span;
   }
   // indirect sets follow the frequency of the exercise that produced them (rows → biceps at the back-day rate)
   if (short) {
     const raw = mv14.vol; mv14.vol = {}; for (const m of STRENGTH_MUSCLES) mv14.vol[m] = 0;
-    for (const x of s14) {
+    for (const x of workSets(s14)) { // the same counting as everywhere else: ramp-up sets out, minor helpers 0
       if (isCardioSet(x) || mv14.vol[x.m] == null) continue;
       const f = 7 / span14 * (mv14.ratio[x.m] || 1);
       mv14.vol[x.m] += f;
-      for (const [m2, v] of Object.entries((TYPE_INFO[x.type] || {}).sec || {})) if (mv14.vol[m2] != null && m2 !== x.m) mv14.vol[m2] += v * f;
+      for (const [m2, v] of Object.entries((TYPE_INFO[x.type] || {}).sec || {})) if (mv14.vol[m2] != null && m2 !== x.m) mv14.vol[m2] += countW(v) * f;
     }
     void raw;
   } else for (const m of STRENGTH_MUSCLES) mv14.vol[m] = mv14.vol[m] * 7 / span14;

@@ -90,7 +90,7 @@ function sessionReport(k) {
   const ts = str.map(s => s.t).filter(Boolean).sort((a, b) => a - b); // a run before lifting isn't lifting time
   const span = activeSpan(ts);
   // typed in → that; sets entered all at once (minutes apart they can't be) → ~2.5 min a set, marked as a guess
-  const minsEst = !(d.mins > 0) && str.length >= 3 && (span == null || span < str.length * 1.2);
+  const minsEst = !(d.mins > 0) && str.length >= 3 && (span == null || span < str.length * 1.2 || str.filter(s => s.tEst).length * 2 > str.length); // mostly added later: those carry made-up times
   const HSm = hrStats(k), mins0 = d.mins > 0 ? +d.mins : minsEst ? Math.round(str.length * 2.5) : span;
   const mins = !(d.mins > 0) && HSm && HSm.mins > (mins0 || 0) ? HSm.mins : mins0; // the watch saw the whole session
   const vol = str.reduce((a, s) => a + setKg(s) * (+s.r || 0), 0);
@@ -104,8 +104,8 @@ function sessionReport(k) {
     const pb = prev ? Math.max(...prev.sets.map(setE1)) : null;
     const e = eqById(eq) || list[0], name = e.name, u = list[list.length - 1].u || 'kg';
     // in a deload week the light sets aren't a base to build on: aim from the last session before the deload ("복귀 후 목표")
-    const DL = deloadOn(k) && DB.settings.deload, pre = DL ? prevSessionOfEq(eq, DL.from) : null;
-    const next = DL ? (pre ? progressionHint(e, pre, u) : null) : progressionHint(e, { date: k, sets: list }, u);
+    const DL = deloadWins().find(D => k >= D.from && k <= D.to), pre = DL ? prevSessionOfEq(eq, DL.from) : null; // the deload this day belongs to, past ones too
+    hintRef = k; let next; try { next = DL ? (pre ? progressionHint(e, pre, u) : null) : progressionHint(e, { date: k, sets: list }, u); } finally { hintRef = null; } // a past day's report: measured from that day, not today
     const row = { eq, name, list, prev, next, u, pre };
     if (!pb || !best) return { ...row, st: 'new' };
     const pct = (best - pb) / pb;
@@ -137,7 +137,7 @@ function finishHtml(k) {
   const ranked = Object.entries(R.reg).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]);
   const fb = [];
   if (R.str.length) {
-    const dirG = R.groups.map(m => `${mName(m)} ${R.str.filter(s => s.m === m).length}`).join(' · ');
+    const wsR = workSets(R.str), dirG = R.groups.map(m => `${mName(m)} ${wsR.filter(s => s.m === m).length}`).join(' · '); // ramp-up sets out, like the weekly counts next to it
     const main = ranked.filter(([r, v]) => !ASSIST_REG.has(r) && v >= Math.max(1.5, ranked[0][1] * 0.5)).slice(0, 4).map(([r]) => REGIONS[r]);
     const also = ranked.filter(([r]) => !ASSIST_REG.has(r) && !main.includes(REGIONS[r])).slice(0, 4).map(([r]) => REGIONS[r]);
     const kind = (() => { const has = m => R.groups.includes(m); const up = ['가슴', '어깨', '팔', '등'].filter(has).length;
@@ -351,12 +351,12 @@ function sessionVerdict(k) {
   else if (prN) { lv = 'good'; head = `최고 기록이 나온 날이에요 — ${prN}`; }
   else if (up.length && !dn.length) { lv = 'good'; head = '지난번보다 강해졌어요'; }
   else { lv = 'good'; head = '평소 수준으로 잘 했어요'; }
-  if (vs.length) lines.push(['vol', vs.map(x => `${mName(x.m)} ${x.n}세트 · 평소 ${x.usual}세트`).join(' / ') + (ratio != null ? ` — 평소의 ${Math.round(ratio * 100)}%` : ''), light ? (ratio != null && ratio <= 0.65 ? '세트는 디로딩 기준(평소의 절반 안팎)에 맞아요.' : '디로딩 주간인데 세트가 평소의 2/3를 넘어요. 다음엔 절반 정도로.') : ratio >= 1.3 ? '한 부위를 평소보다 많이 했어요. 이런 날이 몰리면 피로가 쌓여요.' : '']);
-  if (grind.length) lines.push(['grind', `한계 근처까지 간 세트: ${grind.slice(0, 2).map(g => `${g.nm} ${trimNum(parseFloat(g.w))}${g.w.replace(/[\d.]/g, '')} ${g.f}→${g.lo}회`).join(', ')}`, light ? '디로딩 땐 세트마다 2–3회 남기고 끝내야 피로가 풀려요. 횟수가 크게 빠지기 전에 멈추세요.' : '마지막 세트에서 횟수가 크게 빠졌어요. 자극은 충분했고, 매 세트를 이렇게 하면 회복이 늦어져요.']);
+  if (vs.length) lines.push(['vol', vs.map(x => `${mName(x.m)} ${x.n}세트 · 평소 ${x.usual}세트`).join(' / ') + (ratio != null ? ` — 평소의 ${Math.round(ratio * 100)}%` : ''), deload ? (ratio != null && ratio <= 0.65 ? '세트는 디로딩 기준(평소의 절반 안팎)에 맞아요.' : '디로딩 주간인데 세트가 평소의 2/3를 넘어요. 다음엔 절반 정도로.') : light ? '평소보다 적게 한 날이에요.' : ratio >= 1.3 ? '한 부위를 평소보다 많이 했어요. 이런 날이 몰리면 피로가 쌓여요.' : '']);
+  if (grind.length) lines.push(['grind', `한계 근처까지 간 세트: ${grind.slice(0, 2).map(g => `${g.nm} ${trimNum(parseFloat(g.w))}${g.w.replace(/[\d.]/g, '')} ${g.f}→${g.lo}회`).join(', ')}`, deload ? '디로딩 땐 세트마다 2–3회 남기고 끝내야 피로가 풀려요. 횟수가 크게 빠지기 전에 멈추세요.' : '마지막 세트에서 횟수가 크게 빠졌어요. 자극은 충분했고, 매 세트를 이렇게 하면 회복이 늦어져요.']);
   if (same.length) lines.push(['same', '같은 무게, 지난번과 비교', same.slice(0, 4).map(x => `${x.nm} ${trimNum(parseFloat(x.w))}${x.w.replace(/[\d.]/g, '')} 첫 세트 ${x.was}→${x.now}회${x.d >= 1 ? ' ↑' : x.d <= -2 ? ' ↓' : ''}`).join(' · ')]);
   const markedLightButGrind = grind.filter(g => Object.entries(byEq).some(([eq, l]) => ef[eq] === 'light' && (eqById(eq) || l[0]).name === g.nm));
   if (markedLightButGrind.length) lines.push(['note', '"가볍게"로 고른 운동인데 한계까지 갔어요', '다음엔 "보통"이나 "한계까지"로 골라주세요. 그래야 무게 하락 판정이 정확해요.']);
-  const next = heavyDeload ? `남은 디로딩 날엔 세트를 평소의 절반으로${grind.length ? ', 2–3회 남기고 끝내기' : ''}` : light ? (grind.length ? '남은 디로딩 날엔 같은 무게로 2–3회 남기고 끝내기' : '이대로 이번 주 마무리') : dn.length >= 2 ? '잠·컨디션 체크하고, 다음에도 줄면 그 부위 세트를 줄이기' : up.length ? `${up[0].nm} 다음엔 같은 무게로 한 개 더, 또는 무게 올리기` : '';
+  const next = heavyDeload ? `남은 디로딩 날엔 세트를 평소의 절반으로${grind.length ? ', 2–3회 남기고 끝내기' : ''}` : deload ? (grind.length ? '남은 디로딩 날엔 같은 무게로 2–3회 남기고 끝내기' : '이대로 이번 주 마무리') : light && !grind.length ? '' : dn.length >= 2 ? '잠·컨디션 체크하고, 다음에도 줄면 그 부위 세트를 줄이기' : up.length ? `${up[0].nm} 다음엔 같은 무게로 한 개 더, 또는 무게 올리기` : '';
   return { lv, head, lines, next };
 }
 function finCheckHtml(k) {
@@ -400,7 +400,7 @@ function viewWorkout() {
         : `<div class="dlchip"><button class="linkbtn" data-act="dl-start" data-q="1">디로딩 주간 시작</button></div>`; }
   }
   // 1) today's workout + the main action
-  if (k === today() && !d.fin && fxList().length) h += `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
+  if (isLive(k) && !d.fin && fxList().length) h += /* a session past midnight is still today's */ `<button class="btn primary block fxbtn" data-act="focus-open">▶ 운동 모드 — 한 종목씩 크게</button>`;
   h += `<div class="sec-h" style="${installHint() ? '' : 'margin-top:6px'}"><h2>${k === today() ? '오늘의 운동' : esc(dateLabel(k)) + ' 운동'}</h2><span class="aside">${sets.length ? (sets.some(s => !isCardioSet(s)) ? `${sets.filter(s => !isCardioSet(s)).length}세트` : `유산소 ${trimNum(sets.reduce((a, s) => a + (+s.mins || 0), 0))}분`) : ''}<span id="wk-elapsed">${elapsedTxt(k)}</span></span></div>
   ${sets.length && d.fin ? `<section class="card fincard"><div class="row between" style="gap:10px"><div><b>✓ ${k === today() ? '오늘' : ''} 운동 완료</b><div class="small muted">${(() => { const R = sessionReport(k); return [R.mins ? `${R.minsEst ? '약 ' : ''}${R.mins}분` : '', `${R.str.length}세트`, R.car.length ? `유산소 ${trimNum(R.car.reduce((a, s) => a + (+s.mins || 0), 0))}분` : ''].filter(Boolean).join(' · '); })()}</div></div>
       <button class="btn sm primary" data-act="fin-open">요약·피드백</button></div>
@@ -453,7 +453,7 @@ function viewWorkout() {
       </div>`;
     }
     h += '</div>';
-    if (!d.fin && sets.some(s => !isCardioSet(s))) h += `<button class="btn block finbtn" data-act="day-finish">✓ ${k === today() ? '오늘' : '이날'} 운동 마무리하기</button>`;
+    if (!d.fin && sets.some(s => !isCardioSet(s))) h += `<button class="btn block finbtn" data-act="day-finish">✓ ${isLive(k) ? '오늘' : '이날'} 운동 마무리하기</button>`;
   }
 
   if (liftedDay(k) && k === today()) h += `<div class="sec-h"><h2>다음 운동</h2></div>` + recCardHtml(k);
@@ -657,8 +657,8 @@ function fxList() {
   return ids.filter(id => { const e = eqById(id) || eqOrRecord(id); return e && e.kind !== 'cardio'; });
 }
 function fxTarget(id) {
-  const d = dayRO(state.date), tg = d.plan && d.plan.tg && d.plan.tg[id], prev = prevSessionOfEq(id, state.date);
-  return { tg, n: tg ? tgSets(tg) : prev ? prev.sets.length : 3, prev };
+  const d = dayRO(state.date), tg = d.plan && d.plan.tg && d.plan.tg[id], dl = deloadOn(state.date), prev = dl ? dlPrev(id, state.date) : prevSessionOfEq(id, state.date);
+  return { tg, n: tg ? tgSets(tg) : prev ? (dl ? Math.ceil(prev.sets.length / 2) : prev.sets.length) : 3, prev };
 }
 /* the set that stands for last time's work: the weight done for the most sets (ties → heavier) — not a warm-up, not a lone heavy single */
 function workSetOf(L) { const S = L.filter(x => !isCardioSet(x)); if (!S.length) return L[0] || null; const n = {}; for (const x of S) { const k = Math.round(setKg(x) * 10); n[k] = (n[k] || 0) + 1; }
@@ -668,7 +668,7 @@ function fxPrefill() {
   const e = eqById(id) || eqOrRecord(id), u = unitFor(id), todays = (dayRO(state.date).sets || []).filter(s => s.eq === id);
   const { prev } = fxTarget(id), last = todays[todays.length - 1], plan = dayRO(state.date).plan, dlx = plan && plan.dl && plan.dl[id];
   const gl = goalOf(state.date, id);
-  const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev ? progressionHint(e, prev, u) : null;
+  const sg = !last && gl ? { kind: 'goal', w: gl.u === u || !(gl.w > 0) ? gl.w : r1(fromKg(toKg(gl.w, gl.u), u)), r: gl.r, why: '전날 잡은 내 목표예요' } : !last && dlx ? { w: dlx.u === u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : !last && prev && deloadOn(state.date) ? dlHint(prev, u) : !last && prev ? progressionHint(e, prev, u) : null;
   const src = last || (sg && !sg.next ? { w: sg.w, r: sg.r, u } : prev ? workSetOf(prev.sets) : null);
   const tgR = plan && plan.tg && plan.tg[id] ? +((String(plan.tg[id]).match(/[×x]\s*(\d+)/) || [])[1] || 0) : 0;
   F.w = src ? (src.u === u || !src.u ? +src.w || 0 : r1(fromKg(setKg(src), u))) : isBarbell(e) ? (u === 'lb' ? 45 : 20) : 0; F.r = src ? +src.r || tgR || 10 : tgR || 10; F.sg = sg;
@@ -723,7 +723,7 @@ function focusHtml() {
     <div class="fx-dots">${Array.from({ length: Math.max(n, did.length) }, (_, k) => `<span class="${k < did.length ? 'on' : 'todo'}">${k < did.length ? esc(`${did[k].w > 0 ? trimNum(did[k].w) : ''}${did[k].w > 0 ? '×' : ''}${did[k].r}`) : k + 1}</span>`).join('')}</div>
     ${(sg => sg ? `<div class="small muted fx-goal">${sg[0] === id ? `세트 끝나면 쉬지 말고 바로 <b>${esc((eqById(sg[1]) || eqOrRecord(sg[1]) || {}).name || '')}</b>` : `세트 끝나고 쉰 다음 <b>${esc((eqById(sg[0]) || eqOrRecord(sg[0]) || {}).name || '')}</b>로 돌아가요`} · 화면이 알아서 넘어가요</div>` : did.length && did.length < n ? `<div class="small muted fx-goal">${tg ? `루틴 목표 ${n}세트` : `지난번에 ${n}세트 해서 ${n}세트까지 표시`} — 끝났으면 <b>다음 종목</b>으로 넘어가면 돼요</div>` : '')(ssPair(state.date, id))}
     ${rem != null ? `<div class="fx-rest" id="fx-rest"><span class="small">휴식</span><b class="num" id="fx-rest-t">${fmtSec(Math.ceil(rem))}</b>
-        <div class="row" style="gap:6px"><button class="btn sm" data-act="fx-add15">+15초</button><button class="btn sm" data-act="fx-skip">건너뛰기</button></div></div>` : did.length && state.date === today() ? `<button class="btn sm block" style="margin:6px 0" data-act="timer-start" data-s="${restFor(id)}">휴식 ${fmtSec(restFor(id))} 시작</button>` : ''}
+        <div class="row" style="gap:6px"><button class="btn sm" data-act="fx-add15">+15초</button><button class="btn sm" data-act="fx-skip">건너뛰기</button></div></div>` : did.length && isLive(state.date) ? `<button class="btn sm block" style="margin:6px 0" data-act="timer-start" data-s="${restFor(id)}">휴식 ${fmtSec(restFor(id))} 시작</button>` : ''}
     ${bw ? '' : `<div class="fx-opts"><div class="unitseg"><button class="${u === 'kg' ? 'on' : ''}" data-act="fx-unit" data-u="kg">kg</button><button class="${u === 'lb' ? 'on' : ''}" data-act="fx-unit" data-u="lb">lb</button></div>
       <div class="fx-inc"><span class="small muted">한 번에</span>${steps.map(v => `<button class="${v === step ? 'on' : ''}" data-act="fx-inc" data-v="${v}">${v}</button>`).join('')}</div></div>
       <div class="fx-step"><span class="lb">무게 ${u}</span><button class="btn" data-act="fx-w" data-d="${-step}" aria-label="무게 줄이기">−</button><input class="num fx-wi" type="number" inputmode="decimal" step="any" min="0" value="${trimNum(F.w)}" data-on="fx-wi" aria-label="무게 직접 입력"><button class="btn" data-act="fx-w" data-d="${step}" aria-label="무게 늘리기">+</button></div>`}
@@ -1041,7 +1041,7 @@ function openPicker() {
 /* the region this exercise mainly works, if the last two weeks left it short or only indirectly worked */
 function needRegionOf(e) {
   const need = memo('needRegs', () => { const RF = typeof recentRegionFindings === 'function' ? recentRegionFindings() : { out: [], lows: [] };
-    return new Set(RF.lows.map(x => x.k).concat(RF.out.filter(f => f.kind === 'indirect').map(f => f.k))); });
+    return new Set(RF.lows.map(x => x.k).concat(RF.out.filter(f => ['indirect', 'none', 'thin'].includes(f.kind)).map(f => f.k))); });
   if (!need.size) return null;
   const R = regionsOf(e.name, typeOfEq(e), e.m, null), k = Object.keys(R).filter(r => R[r] >= 0.75 && need.has(r)).sort((a, b) => R[b] - R[a])[0];
   return k ? REGIONS[k] : null;
@@ -1196,9 +1196,9 @@ function openSetSheet(eqId, editId) {
 }
 /* the set table: rows still to do, prefilled from last session (set by set), the plan target, or today's last set */
 function targetFor(eqId) {
-  const plan = dayRO(state.date).plan, tg = plan && plan.tg && plan.tg[eqId];
-  const prev = prevSessionOfEq(eqId, state.date);
-  const n = tg ? tgSets(tg) : prev ? prev.sets.length : 3;
+  const plan = dayRO(state.date).plan, tg = plan && plan.tg && plan.tg[eqId], dl = deloadOn(state.date);
+  const prev = dl ? dlPrev(eqId, state.date) : prevSessionOfEq(eqId, state.date);
+  const n = tg ? tgSets(tg) : prev ? (dl ? Math.ceil(prev.sets.length / 2) : prev.sets.length) : 3; // deload: half the sets
   const m = tg && String(tg).match(/×\s*(\d+)/);
   return { n: Math.min(Math.max(n, 1), 10), reps: m ? +m[1] : null, prev };
 }
@@ -1249,12 +1249,12 @@ function gripHtml(e, type) {
 function setSheetHtml(e) {
   hintShown = false;
   const S = state.sheet, type = typeOfEq(e);
-  const prev = prevSessionOfEq(e.id, state.date);
+  const prev = deloadOn(state.date) ? dlPrev(e.id, state.date) : prevSessionOfEq(e.id, state.date);
   const pr = prOfEq(e.id), tpr = prOfType(type);
   const todays = dayRO(state.date).sets.filter(s => s.eq === e.id);
   const fav = DB.fav.includes(e.id);
   const pl = dayRO(state.date).plan, dlx = pl && pl.dl && pl.dl[e.id] && !todays.length ? pl.dl[e.id] : null;
-  const sg = dlx ? { kind: 'hold', w: dlx.u === S.u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), S.u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : progressionHint(e, prev, S.u);
+  const sg = dlx ? { kind: 'hold', w: dlx.u === S.u ? dlx.w : r1(fromKg(toKg(dlx.w, dlx.u), S.u)), r: dlx.r, why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' } : deloadOn(state.date) ? (todays.length ? null : dlHint(prev, S.u)) : progressionHint(e, prev, S.u);
   const prevTxt = i => { if (!prev) return '–'; const p = prev.sets[i]; return !p ? '–' : +p.w > 0 ? `${trimNum(p.u === S.u ? p.w : r1(fromKg(setKg(p), S.u)))}×${p.r}` : `${p.r}${isTimed(e) ? '초' : '회'}`; };
   const wPh = e.bw || BW_NEXT[e.id] ? '맨몸' : '0';
   const note = (DB.eqNote || {})[e.id] || '', showNote = !!note || S.noteOpen;
@@ -1307,7 +1307,7 @@ function setSheetHtml(e) {
         ${sideOn(e.id) ? `<span class="lr2"><input type="number" inputmode="numeric" placeholder="왼" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 왼쪽 횟수"><input type="number" inputmode="numeric" placeholder="오" value="${r.r2 == null || r.r2 === '' ? (r.r === '' ? '' : esc(r.r)) : esc(r.r2)}" data-on="row-r2" data-i="${j}" aria-label="${i + 1}세트 오른쪽 횟수"></span>` : `<input type="number" inputmode="numeric" placeholder="0" value="${r.r === '' ? '' : esc(r.r)}" data-on="row-r" data-i="${j}" aria-label="${i + 1}세트 횟수">`}
         <button class="ck" data-act="row-check" data-i="${j}" aria-label="${i + 1}세트 완료">✓</button></div>`; }).join('')}
     </div>
-    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${state.date === today() && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-act="row-add">+ 세트 추가</button><button class="btn sm ghost" data-act="wu-add">+ 웜업</button>${S.rows.length ? `<button class="btn sm ghost" data-act="row-del">− 마지막 줄 빼기</button>` : ''}${isLive(state.date) && todays.length && timerRemain() == null ? `<button class="btn sm" style="margin-left:auto" data-act="timer-start" data-s="${restFor(e.id)}">휴식 ${fmtSec(restFor(e.id))} 시작</button>` : ''}</div>
     <div class="preview" id="ss-prev">${nextPreview()}</div>
     ${(() => { const chips = [S.rows.length && !showTc ? '<button data-act="tc-open">▶ 페이스메이커 (숫자 세기)</button>' : '', !gsOn ? '<button data-act="gs-add">+ 슈퍼세트 (같이하기)</button>' : '', !side ? '<button data-act="side-tog">유니래터럴 (좌우 따로)</button>' : '', !showNote ? '<button data-act="note-open">메모</button>' : ''].filter(Boolean);
       if (!chips.length) return '';
@@ -1438,9 +1438,11 @@ function goalCountTxt(k) {
 }
 /* back after 2+ weeks on this lift: no increase; redo the last weight and see how it goes (no automatic cut —
    strength mostly holds over a few weeks). Applied on top of whatever the rules below suggest. */
+/* the day a hint is for: the open day, or the day a finish report is about (set around that call) */
+let hintRef = null;
 function progressionHint(e, prev, u) {
   const h = progressionCore(e, prev, u); if (!h || !prev || !prev.date) return h;
-  const gap = Math.round((fromKey(state.date || today()) - fromKey(prev.date)) / 864e5);
+  const gap = Math.round((fromKey(hintRef || state.date || today()) - fromKey(prev.date)) / 864e5);
   if (gap < 14 || !(h.kind === 'up' || h.kind === 'reps')) return h;
   const ss = prev.sets.filter(x => !isCardioSet(x)), top = ss.reduce((a, x) => setKg(x) > setKg(a) ? x : a, ss[0]);
   const w = h.kind === 'up' && !isAssist(e) ? r1(h.w - eqStepOf(e, u)) : h.w;
@@ -1492,7 +1494,7 @@ function eqStepOf(e, u) { return (DB.eqStep || {})[e.id + u] || (u === 'lb' ? 5 
 /* rep range for double progression: compound lifts 8–12, single-joint 10–15; someone clearly training heavy (≤5 reps) keeps 3–5 */
 function repRange(e, reps) {
   // 1) the plan's own range (3×6–10)
-  const tg = ((dayRO(state.date).plan || {}).tg || {})[e.id], m = tg && String(tg).match(/[×x]\s*(\d+)\s*[–-]\s*(\d+)/);
+  const tg = ((dayRO(hintRef || state.date).plan || {}).tg || {})[e.id], m = tg && String(tg).match(/[×x]\s*(\d+)\s*[–-]\s*(\d+)/);
   if (m) return [+m[1], +m[2]];
   const t = String(typeOfEq(e) || e.type || ''), nm = (e.name || '') + ' ' + t;
   // 2) movement type (single-joint vs multi-joint, by name — TYPE_INFO.sec counts volume, it doesn't say how many joints move)

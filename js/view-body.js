@@ -478,13 +478,13 @@ async function ocrInbody(file) {
   // status and filled values live in state: coming back from the photo picker redraws the screen (syncs run on return),
   // and a status written into the old element would vanish — it looked frozen
   const t0 = Date.now();
-  const say = (t, cls) => { state.ibOcr = { msg: t, cls: cls || '' }; const st = $('#ib-ocr'); if (st) { st.className = 'ocrstat ' + (cls || ''); st.innerHTML = t; } };
+  const myRun = state.ibRun = (state.ibRun || 0) + 1; // a newer photo, or saving, cancels this one
+  const say = (t, cls) => { if (state.ibRun !== myRun) return; state.ibOcr = { msg: t, cls: cls || '' }; const st = $('#ib-ocr'); if (st) { st.className = 'ocrstat ' + (cls || ''); st.innerHTML = t; } };
   let ocrDone = false, zooming = false, worker = null;
-  const myRun = state.ibRun = (state.ibRun || 0) + 1; // a newer photo cancels this one
   const tick = setInterval(() => { if (ocrDone) return clearInterval(tick);
     if (state.ibRun !== myRun || Date.now() - t0 > 180e3) { ocrDone = true; clearInterval(tick); try { worker && worker.terminate(); } catch (e) {} if (state.ibRun === myRun) say('3분 넘게 걸려서 멈췄어요. 결과지를 화면 가득 반듯하게 다시 찍거나, 숫자를 직접 입력해 주세요.', 'bad'); return; } const sec = Math.round((Date.now() - t0) / 1000), cur = (state.ibOcr || {}).msg || ''; if (/중…/.test(cur)) say(cur.replace(/ · \d+초.*$/, '') + ` · ${sec}초${sec > 90 ? ' — 오래 걸리면 직접 입력해도 돼요' : ''}`, 'busy'); }, 1000);
   // a new photo starts clean: numbers an earlier reading filled in would look like this one's
-  state.ibForm = {}; state.ibUnsure = {};
+  const keepDate = (state.ibForm || {})['ib-date']; state.ibForm = keepDate ? { 'ib-date': keepDate } : {}; state.ibUnsure = {}; // the date typed before picking stays
   document.querySelectorAll('.ocrfill').forEach(el => { if (el.id !== 'ib-date') el.value = ''; el.classList.remove('ocrfill', 'ocrunsure'); });
   say('사진에서 숫자를 읽는 중… <span class="muted">처음 한 번은 글자 인식 데이터(약 8MB)를 받느라 30초쯤 걸려요</span>', 'busy');
   try {
@@ -857,7 +857,7 @@ function macroPlan() {
 function macroCardHtml() {
   const M = macroPlan();
   if (!M) return `<section class="card" style="margin-top:10px"><h3>하루 섭취 목표</h3><div class="small muted">체중이나 인바디를 기록하면 목표에 맞는 칼로리·탄단지를 계산해요.</div></section>`;
-  const g = GOALS[M.key], adj = { cut: `감량 주 0.7% (하루 약 −${fmtInt(M.tdee - M.kcal)}kcal)`, recomp: '유지보다 5% 적게', keep: '유지', leanbulk: '유지보다 7% 많게', bulk: '유지보다 15% 많게' }[M.key];
+  const g = GOALS[goalKey()], adj = { cut: `감량 주 0.7% (하루 약 −${fmtInt(M.tdee - M.kcal)}kcal)`, recomp: '유지보다 5% 적게', keep: '유지', leanbulk: '유지보다 7% 많게', bulk: '유지보다 15% 많게' }[M.key];
   const pct = x => Math.round(x / M.kcal * 100);
   return `<section class="card" style="margin-top:10px"><div class="row between"><h3 style="margin:0">하루 섭취 목표</h3><span class="small muted">${esc(g.l)} 기준</span></div>
     <div class="macro4">
@@ -1007,8 +1007,8 @@ const poseName = p => (EYE_POSES.find(x => x[0] === p) || [, p])[1];
 async function eyeAdd(dataUrl, pose, date) {
   const url = await eyeShrink(dataUrl), id = 'eye-' + uid();
   await eyePut(id, url);
+  for (const x of (DB.eye || []).filter(x => x.date === date && x.pose === pose)) eyeDel(x.id).catch(() => {}); // the replaced photo's file goes too
   DB.eye = (DB.eye || []).filter(x => !(x.date === date && x.pose === pose)); // one photo per pose per day: the new one replaces
-  for (const x of Object.values(EYE_CACHE)) void x;
   DB.eye.push({ id, date, pose }); save(); return id;
 }
 function eyeHtml() {
@@ -1055,7 +1055,8 @@ async function eyeShoot() {
   const c0 = $('#eye-count'); if (c0) c0.textContent = '';
   const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; const g = cv.getContext('2d');
   if ((state.eyeFace || 'user') === 'user') { g.translate(cv.width, 0); g.scale(-1, 1); }
-  g.drawImage(v, 0, 0); await eyeAdd(cv.toDataURL('image/jpeg', 0.9), state.eyePose, today());
+  g.drawImage(v, 0, 0);
+  try { await eyeAdd(cv.toDataURL('image/jpeg', 0.9), state.eyePose, today()); } catch (e) { toast('사진을 저장하지 못했어요 — 저장 공간을 확인해 주세요'); return; }
   const i = EYE_POSES.findIndex(x => x[0] === state.eyePose), nx = EYE_POSES.slice(i + 1).find(([p]) => !eyeOf(today(), p).length); // skip poses already taken today
   toast(`${poseName(state.eyePose)} 저장${nx ? ` · 다음은 ${nx[1]}` : ' · 2장 다 찍었어요'}`);
   if (nx) { state.eyePose = nx[0]; setSheetBody(eyeCamHtml(), true); const vv = $('#eye-video'); if (vv && state.eyeStream) { vv.srcObject = state.eyeStream; vv.classList.toggle('mirror', (state.eyeFace || 'user') === 'user'); } eyeHydrate(); }
@@ -1165,7 +1166,8 @@ function eqHistHtml(id) {
 }
 function openEqHist(id) { const e = eqById(id) || eqOrRecord(id) || {}; openSheet([e.brand, '기록'].filter(Boolean).join(' '), e.name || '', eqHistHtml(id), { kind: 'eqhist', eq: id }); }
 function viewBody() {
-  const list = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const all = DB.inbody.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const list = all.filter(e => e.weight != null || e.muscle != null || e.fatKg != null); // a photo-only record has nothing to analyse
   const last = list[list.length - 1], prev = list[list.length - 2], first = list[0];
   const delta = (cur, base, key, inv) => {
     if (!cur || !base || cur[key] == null || base[key] == null) return '';
@@ -1206,8 +1208,8 @@ function viewBody() {
     </details>
     <button class="btn primary block" style="margin-top:12px;padding:13px" data-act="ib-save">기록 저장</button>
   </section>`;
-  if (list.length) {
-    h += `<section class="card" style="margin-top:10px"><h3>히스토리</h3>${list.slice().reverse().map(e => `<div class="ibrow">
+  if (all.length) {
+    h += `<section class="card" style="margin-top:10px"><h3>히스토리</h3>${all.slice().reverse().map(e => `<div class="ibrow">
       <button class="th" ${e.hasPhoto ? `data-act="ib-photo" data-id="${esc(e.id)}"` : ''}>${e.hasPhoto && PHOTOS[e.id] ? `<img src="${PHOTOS[e.id]}" alt="결과지">` : '—'}</button>
       <div class="main"><div class="dt">${esc(e.date)}</div><div class="nums">${[e.weight != null ? `체중 ${trimNum(e.weight)}` : '', e.muscle != null ? `골격근 ${trimNum(e.muscle)}` : '', e.fatKg != null ? `체지방 ${trimNum(e.fatKg)}kg` : '', e.fatPct != null ? `${trimNum(e.fatPct)}%` : ''].filter(Boolean).join(' · ') || '사진만'}${IB_EXTRA.concat(IB_SEG).filter(([k]) => e[k] != null).length ? ` <span class="muted">+${IB_EXTRA.concat(IB_SEG).filter(([k]) => e[k] != null).length}항목</span>` : ''}</div></div>
       <button class="x" data-act="ib-del" data-id="${esc(e.id)}" aria-label="삭제">×</button></div>`).join('')}</section>`;

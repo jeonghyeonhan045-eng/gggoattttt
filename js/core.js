@@ -267,8 +267,11 @@ function lastSetOfEq(eqId) {
 }
 /* most recent earlier session's sets for this equipment */
 function prevSessionOfEq(eqId, beforeKey) {
-  const list = allSets().filter(s => s.eq === eqId && s.date < beforeKey);
+  let list = allSets().filter(s => s.eq === eqId && s.date < beforeKey);
   if (!list.length) return null;
+  // after a deload, the session to build on is the last normal one: light deload sessions (or ones marked 가볍게)
+  // would set the table to 3 rows and the targets to deload weights. Kept only when nothing else exists.
+  if (typeof deloadOn === 'function' && !deloadOn(beforeKey)) { const real = list.filter(s => !deloadOn(s.date) && (dayRO(s.date).effort || {})[eqId] !== 'light'); if (real.length) list = real; }
   const d = list[list.length - 1].date;
   return { date: d, sets: list.filter(s => s.date === d) };
 }

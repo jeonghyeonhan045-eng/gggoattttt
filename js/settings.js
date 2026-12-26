@@ -47,13 +47,29 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.32.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.33.0', big: { t: '세부 근육 피드백이 더 정확해졌어요', d: '직접 하는 운동이 없는 부위뿐 아니라, 하긴 하는데 너무 적은 부위(예: 옆어깨 주 4세트)도 알려줘요. 디로딩 주간은 분석에서 정체·하락으로 잡지 않아요.', where: '분석 탭 · 이번 주 · 세부 근육' }, items: [
+    '디로딩이 끝난 뒤 세트 표와 추천이 디로딩 때 가벼운 기록이 아니라 그 전 평소 기록을 기준으로 나와요.',
+    '디로딩 주간엔 세트 표도 평소 절반, 평소 무게, 2–3회 남기기로 채워져요.',
+    '디로딩을 안 켰는데 마무리 평가에 "디로딩" 이야기가 나오던 문제를 고쳤어요.',
+    '자정을 넘겨 운동하면 운동 모드·휴식 버튼이 사라지던 문제를 고쳤어요. 워치 심박도 운동한 날로 들어가요.',
+    '운동 모드에서 완료 버튼을 두 번 눌러도 한 세트만 기록돼요. 마무리하면 휴식 타이머도 멈춰요.',
+    '지난 날짜에 "세트 끝"을 누르면 그날 마지막 세트가 그대로 복사돼요. 나중에 채운 날의 운동 시간은 "약"으로 보여줘요.',
+    '삼성 헬스 권한을 다시 받아도 지웠던 러닝 기록이 다시 들어오지 않아요. 손으로 먼저 적은 러닝은 두 번 들어가지 않고, 짧게 두 번 뛴 건 둘 다 들어와요.',
+    '수면에서 깨어 있던 시간을 빼요. 걸음 수를 못 읽은 날 숫자가 부풀지 않고, 자정을 걸친 기록은 날마다 나눠서 세요.',
+    '오늘 체중을 지우면 다시 들어오지 않아요(새로 잰 체중은 들어와요).',
+    '"가져오기 전으로 되돌리기"를 하면 인바디 사진이 모두 사라지던 문제를 고쳤어요.',
+    '사진 인식 중에 저장하면 기록이 반쪽 두 개로 나뉘던 문제, 사진을 고르면 측정일이 오늘로 바뀌던 문제를 고쳤어요.',
+    '체지방률(%)만 넣어도 체지방량을 계산해서 목표 피드백과 또래 비교가 나와요.',
+    '직접 추가한 기구 분류를 고쳤어요: 트라이셉 킥백, 인클라인 컬, 업라이트 로우, 페이스 풀, 이너·아웃 타이 등.',
+    '기록이 2주 안 된 사람의 주간 세트가 부풀려 나오던 문제를 고쳤어요.',
+  ] },
   { v: '7.32.2', items: [
     '안드로이드 앱에서 인바디 결과지·기구 스티커 글자 인식이 아예 시작되지 않던 문제를 고쳤어요. 앱 안에 든 글자 데이터 파일을 못 찾고 있었어요.',
     '사진 한 장을 고르면 인식이 두 번 동시에 돌던 문제를 고쳐서 더 빨라졌어요.',
@@ -249,8 +265,10 @@ function importText(text) {
       DB = Object.assign(def, db); DB.settings = Object.assign(defSettings, db.settings || {});
       DB.settings.goals = Object.assign(DEFAULTS().settings.goals, (db.settings || {}).goals || {});
       DB.timer = { endAt: null, dur: DB.settings.rest, paused: null };
-      if (j.photos && Object.keys(j.photos).length) { PHOTOS = j.photos; savePhotos(); } // a photo-less backup ('사진 빼고') keeps the photos already here
+      if (j.photos && Object.keys(j.photos).length) { PHOTOS = Object.assign({}, PHOTOS, j.photos); savePhotos(); } // merged: photos already here stay, so 되돌리기 still has them // a photo-less backup ('사진 빼고') keeps the photos already here
       let eyeFail = 0;
+      // a backup without 눈바디 photos ('사진 빼고' or a code) would leave empty tiles: keep only entries whose photo exists
+      if (!j.eye && (DB.eye || []).length) { const have = new Set(); for (const x of DB.eye) { try { if (await eyeGet(x.id)) have.add(x.id); } catch (e) {} } DB.eye = DB.eye.filter(x => have.has(x.id)); }
       if (j.eye) await Promise.all(Object.entries(j.eye).map(([id, u]) => eyePut(id, u).catch(() => { eyeFail++; })));
       save(); applyTheme(); closeSheet(); render();
       toast(eyeFail ? `백업을 불러왔어요 · 눈바디 사진 ${eyeFail}장은 못 넣었어요` : '백업을 불러왔어요');

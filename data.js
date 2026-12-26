@@ -74,6 +74,11 @@ const TYPE_NAMES = Object.keys(TYPE_INFO);
 
 /* keyword → pattern, most specific first. Muscle-aware fallbacks live in inferType() */
 const TYPE_KEYWORDS = [
+  // names that contain a more general keyword further down (킥백 → glutes, 컬 inside 인클라인, 로우 inside 업라이트 …)
+  ['트라이셉 킥백', '트라이셉 익스텐션'], ['인클라인 컬', '바이셉 컬'], ['인클라인 덤벨 컬', '바이셉 컬'], ['인클라인 바이셉', '바이셉 컬'],
+  ['업라이트 로우', '레터럴 레이즈'], ['upright row', '레터럴 레이즈'], ['데드버그', '복근 크런치'], ['데드 버그', '복근 크런치'], ['벤치 딥', '트라이셉 딥'],
+  ['벤트오버 레터럴', '리어 델트'], ['벤트 오버 레터럴', '리어 델트'], ['벤트오버 레이즈', '리어 델트'], ['이너 타이', '힙 어덕션'], ['아웃 타이', '힙 어브덕션'],
+  ['원암 풀다운', '랫 풀다운'], ['원 암 풀다운', '랫 풀다운'], ['풀 업', '풀업'], ['페이스 풀', '리어 델트'], ['face pull', '리어 델트'], ['풀스루', '힙 익스텐션'], ['풀 스루', '힙 익스텐션'], ['pull through', '힙 익스텐션'],
   // machine nicknames and brand model names that don't contain the movement word
   ['바이킹', '숄더 프레스'], ['viking', '숄더 프레스'], ['재머', '숄더 프레스'], ['잼머', '숄더 프레스'], ['jammer', '숄더 프레스'], ['랜드마인 프레스', '숄더 프레스'],
   ['글루트 드라이브', '힙 쓰러스트'], ['글루트드라이브', '힙 쓰러스트'], ['glute drive', '힙 쓰러스트'], ['힙 트러스트', '힙 쓰러스트'], ['힙트러스트', '힙 쓰러스트'], ['hip thrust', '힙 쓰러스트'], ['힙 프레스', '힙 쓰러스트'],
@@ -136,8 +141,11 @@ const TYPE_KEYWORDS = [
 function inferType(name, m) {
   // "Iso-Lateral" is Hammer Strength's series name, not a lateral raise
   const n = String(name || '').toLowerCase().replace(/아이소\s*-?\s*[래레]터럴|iso\s*-?\s*lateral/g, ' ');
+  // a kickback filed under arms is the triceps one (under legs or no muscle it's the glute kickback)
+  if (/킥백|kickback/.test(n) && m === '팔') return '트라이셉 익스텐션';
+  const ns = n.replace(/\s+/g, ''); // "이너타이" and "이너 타이" are the same name
   for (const [kw, t] of TYPE_KEYWORDS) {
-    if (n.indexOf(kw) > -1) {
+    if (n.indexOf(kw) > -1 || (kw.includes(' ') && ns.indexOf(kw.toLowerCase().replace(/\s+/g, '')) > -1)) { // spaceless only for spaced keywords: "리버스컬" mustn't match 스컬
       if (t) return t;
       break; // ambiguous keyword (e.g. "컬") → decide by muscle below
     }

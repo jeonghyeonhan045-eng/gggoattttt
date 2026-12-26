@@ -2,7 +2,7 @@ name: android-apk
 on:
   push:
     branches: [main]
-    paths: ['js/**', 'data.js', 'anatomy.js', 'styles.css', 'index.html', 'native/**', '.github/workflows/android.yml']
+    paths: ['js/**', 'data.js', 'anatomy.js', 'styles.css', 'index.html', 'native/**', 'icons/**', 'tess/**', 'voice/**', 'manifest.webmanifest', '.github/workflows/android.yml']
   workflow_dispatch:
     inputs:
       stable:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 concurrency:
   group: apk
-  cancel-in-progress: true
+  cancel-in-progress: false # a test push right after a [stable] one must not cancel the stable build
 jobs:
   # nothing reaches anyone's phone unless the data-safety and recommendation tests pass
   test:

@@ -24,7 +24,7 @@ function goalTrainHtml(R, RW, ES) {
   // trained regions that sit under their range, biggest gap first
   const trainedG = Object.keys(REG_GROUP).filter(m => (R.mv14.dW[m] || 0) >= 0.5);
   // sub-regions: no set quotas (app estimates) — only regions worked indirectly, with nothing aimed at them
-  const lowRegs = (typeof recentRegionFindings === 'function' ? recentRegionFindings().out : []).filter(f => f.kind === 'indirect').map(f => ({ k: f.k, v: RW[f.k] || 0 }));
+  const lowRegs = (typeof recentRegionFindings === 'function' ? recentRegionFindings().out : []).filter(f => ['indirect', 'none'].includes(f.kind)) // this card labels them as helper-only work.map(f => ({ k: f.k, v: RW[f.k] || 0 }));
   const regTxt = l => l.slice(0, 2).map(x => x.k === 'triceps' ? '삼두 장두(오버헤드 없음)' : `${REGIONS[x.k]} ${r1(x.v)}세트(간접)`).join(', ');
   const progItem = need => down.length >= 2
     ? ['warn', `추정 최대 무게가 떨어진 종목 ${down.length}개`, `${down.slice(0, 2).map(r => r.name).join(', ')}. ${need}`]
@@ -205,7 +205,8 @@ function periodReport(a, b) {
   const mv = muscleVolume(str);
   const parts = STRENGTH_MUSCLES.map(m => { const v = mv.direct[m] / wk, tot = mv.vol[m] / wk, [lo, hi] = volRange(m); return { m, v, tot, lo, hi, st: v < 0.5 ? 'none' : tot < lo ? 'low' : tot > hi ? 'high' : 'ok' }; });
   // strength: first vs last session of each exercise done 2+ times in the period
-  const byEq = {}; for (const s of str) (byEq[s.eq] = byEq[s.eq] || []).push(s);
+  // deload sessions and ones marked 가볍게 were light on purpose: comparing against them reads as a stall or a drop
+  const byEq = {}; for (const s of str) { if (deloadOn(s.date) || (dayRO(s.date).effort || {})[s.eq] === 'light') continue; (byEq[s.eq] = byEq[s.eq] || []).push(s); }
   const lifts = Object.entries(byEq).map(([eq, list]) => {
     const ds = [...new Set(list.map(s => s.date))].sort(); if (ds.length < 2) return null;
     const bw = list.every(s => !(setKg(s) > 0)), score = s => bw ? +s.r || 0 : setE1(s);
@@ -232,7 +233,7 @@ function periodReport(a, b) {
   }
   const wv = wpct != null ? weightVerdict(wpct) : null;
   const RW = regionTotals(a, b); for (const k in RW) RW[k] /= wk;
-  return { a, b, days, wk, sess, perWeek, carMin, parts, lifts, up, down, ibPair, ibv, wpct, wd, wv, nSets: str.length, RW, split: regionSplit(a, b) };
+  return { a, b, days, span: daysBetween(a, b) + 1, wk, sess, perWeek, carMin, parts, lifts, up, down, ibPair, ibv, wpct, wd, wv, nSets: str.length, RW, split: regionSplit(a, b) };
 }
 /* the exercise they already do that works a region hardest (most-used first), else a common one */
 const REG_EX = { lowback: '백 익스텐션', hams: '레그 컬이나 루마니안 데드리프트', chestU: '인클라인 프레스', deltR: '리어 델트 플라이', deltS: '레터럴 레이즈',
@@ -273,17 +274,28 @@ function regionFindings(P) {
   const lows = [];
   const v = k => RW[k] || 0, SP = P.split || {};
   // a region that only ever gets helper work: these grow mainly from their own exercise
+  // a region that grows mainly from its own exercise: none of it (or only helper work), or direct work but under the
+  // range the 부위 tab uses — all of them are collected and the biggest gaps shown, not just the first one found
+  const cand = [];
   for (const k of Object.keys(REG_DIRECT)) {
-    if (out.length >= 3 || lows.some(x => x.k === k) || !pool.includes(k)) continue;
-    const x = SP[k] || { d: 0, i: 0 }, d = (k === 'triceps' ? (SP.ohTri || 0) : x.d) / P.wk, i = (k === 'triceps' ? x.d + x.i : x.i) / P.wk;
-    if (d < 1 && i >= 2) { out.push({ kind: 'indirect', k, t: k === 'triceps' ? `삼두 주 ${r1(v(k))}세트 중 오버헤드 익스텐션이 거의 없어요` : `${REGIONS[k]} 주 ${r1(v(k))}세트가 거의 다 다른 운동에서 간접으로 나와요`, d: REG_DIRECT[k][0], src: REG_DIRECT[k][1], a: k === 'triceps' ? `삼두: ${exForOverhead() || '케이블 오버헤드 익스텐션'} 주 3세트 넣기` : `${REGIONS[k]}: ${exForRegion(k) || REG_EX[k]} 주 3세트 직접 넣기` }); break; }
+    if (lows.some(x => x.k === k) || !pool.includes(k)) continue;
+    const x = SP[k] || { d: 0, i: 0 }, d = (k === 'triceps' ? (SP.ohTri || 0) : x.d) / P.wk, i = (k === 'triceps' ? x.d + x.i : x.i) / P.wk, lo = (REG_RANGE[k] || [0])[0];
+    const ex = k === 'triceps' ? (exForOverhead() || '케이블 오버헤드 익스텐션') : (exForRegion(k) || REG_EX[k]), base = { k, d: REG_DIRECT[k][0], src: REG_DIRECT[k][1] };
+    if (d < 1) cand.push(Object.assign(base, { kind: i >= 2 ? 'indirect' : 'none', gap: 100 + lo,
+      t: k === 'triceps' ? (i >= 2 ? `삼두 주 ${r1(v(k))}세트 중 오버헤드 익스텐션이 거의 없어요` : '삼두 장두를 늘리는 오버헤드 익스텐션이 없어요') : i >= 2 ? `${REGIONS[k]} 주 ${r1(v(k))}세트가 거의 다 다른 운동에서 간접으로 나와요` : `${jo(REGIONS[k], '을', '를')} 직접 하는 운동이 없어요`,
+      a: `${k === 'triceps' ? '삼두' : REGIONS[k]}: ${ex} 주 3세트 ${k === 'triceps' ? '넣기' : '직접 넣기'}` }));
+    else if (k !== 'triceps' && v(k) < lo) cand.push(Object.assign(base, { kind: 'thin', gap: lo - v(k),
+      t: `${REGIONS[k]} 주 ${r1(v(k))}세트로 적어요 (직접 ${r1(d)}세트)`, a: `${REGIONS[k]}: ${ex} 주 ${Math.ceil(lo - v(k))}세트 더 — 효과 범위는 주 ${lo}세트부터` }));
   }
+  cand.sort((a, b) => b.gap - a.gap);
+  for (const c of cand.slice(0, 2)) { delete c.gap; out.push(c); }
   // a lot of work on a muscle group (research range, Pelland-style counting) while its lifts stall — groups, not sub-regions
-  const stallM = new Set(P.lifts.filter(l => l.st === 'flat' || l.st === 'down').map(l => l.m));
+  // stalling = at least half of that group's tracked lifts flat or down (one stuck lift while another climbs isn't too much volume)
+  const stallM = new Set(STRENGTH_MUSCLES.filter(m => { const L = P.lifts.filter(l => l.m === m); return L.length && L.filter(l => l.st === 'flat' || l.st === 'down').length * 2 >= L.length; }));
   const hiG = (P.parts || []).filter(p => !MULTI_HEAD[p.m] && p.tot != null && p.tot > p.hi && stallM.has(p.m)).sort((a, b) => b.tot / b.hi - a.tot / a.hi)[0];
   if (hiG && out.length < 3) { const l = P.lifts.find(x => x.m === hiG.m && x.st !== 'up');
     out.push({ kind: 'high', m: hiG.m, t: `${mName(hiG.m)} 주 ${r1(hiG.tot)}세트로 많은데 ${l ? l.name : ''} 기록은 ${l && l.st === 'down' ? '내려갔어요' : '그대로예요'}`, a: `${mName(hiG.m)}: 세트를 ${Math.ceil(hiG.tot - hiG.hi)}개 줄이고 무게를 지키기` }); }
-  const balanced = !out.some(f => f.kind === 'indirect') && pool.length >= 6;
+  const balanced = !cand.length && pool.length >= 6;
   return { out, lows, balanced, sorted: pool.map(k => ({ k, v: v(k) })).sort((a, b) => a.v - b.v) };
 }
 function reportHtml(P) {
@@ -295,7 +307,7 @@ function reportHtml(P) {
   const body = P.ibv ? P.ibv.lv : P.wv ? P.wv.lv : null; // good / warn / info / null
   // the verdict: body change and training read together
   let lv, head, why;
-  if (P.sess.length < 4 || P.days < 14) { lv = 'info'; head = '아직 판단하기엔 기록이 적어요'; why = `기록 ${P.days}일치 · 운동한 날 ${P.sess.length}일. 아래 숫자는 참고로 보고, 2주 이상 쌓이면 방향을 판단해요.`; }
+  if (P.sess.length < 4 || P.days < 14) { lv = 'info'; head = '아직 판단하기엔 기록이 적어요'; why = `기록 ${P.span}일치 · 운동한 날 ${P.sess.length}일. 아래 숫자는 참고로 보고, 2주 이상 쌓이면 방향을 판단해요.`; }
   else if (body === 'good' && trainOk) { lv = 'good'; head = `${G.l} 목표대로 가고 있어요`; why = '몸 변화와 운동량이 둘 다 목표 방향이에요.'; }
   else if (body === 'good') { lv = 'info'; head = '몸은 목표대로, 운동은 더 채울 곳이 있어요'; why = '지금 변화를 이어가려면 아래 "고칠 점"의 운동 쪽을 채우세요.'; }
   else if (body === 'warn' && trainOk) { lv = 'warn'; head = '운동은 충분한데 몸 변화가 목표와 달라요'; why = `운동량과 무게는 괜찮아서 원인은 식사(칼로리·단백질) 쪽일 가능성이 커요.`; }
@@ -574,11 +586,11 @@ function weeklyCardHtml(R, prog) {
     <div class="wk-head">${esc(F.head)}</div>
     <div class="wk-nums">
       <div><b class="num">${F.ws.sessions}</b><span>운동한 날</span>${deltaTxt(F.ws.sessions, F.pw.sessions)}</div>
-      <div><b class="num">${fmtInt(F.ws.sets)}</b><span>근력 세트</span>${deltaTxt(F.ws.sets, F.pw.sets)}</div>
+      <div><b class="num">${fmtInt(F.ws.sets)}</b><span>본세트</span>${deltaTxt(F.ws.sets, F.pw.sets)}</div>
       <div><b class="num">${F.prs}</b><span>PR</span></div>
     </div>
     <div class="wk-row good"><span class="k">잘한 것</span><p>${F.good.length ? F.good.map(x => `<span class="ln">${esc(x)}</span>`).join('') : '이번 주는 아직 없어요'}</p></div>
-    ${F.reg.length || F.regOk ? `<div class="wk-reg"><div class="wk-reg-h"><span class="k">세부 근육</span><span class="small muted">최근 2주 · 직접 하는 운동이 있나</span></div>
+    ${F.reg.length || F.regOk ? `<div class="wk-reg"><div class="wk-reg-h"><span class="k">세부 근육</span><span class="small muted">최근 2주 · 직접 하는 운동과 양</span></div>
       ${F.reg.length ? F.reg.map(r => `<div class="wk-reg-i ${r.kind}"><b>${esc(r.t)}</b>${r.d ? `<p>${esc(r.d)}${r.src ? ` <span class="src">${esc(r.src)}</span>` : ''}</p>` : ''}<div class="wk-reg-a">→ ${esc(r.a.replace(/^[^:]+: /, ''))}</div></div>`).join('')
         : `<div class="wk-reg-i ok"><b>윗가슴 · 옆어깨 · 뒤어깨 · 허벅지 뒤 · 삼두 장두 모두 직접 하고 있어요</b></div>`}</div>` : ''}
     ${f && !f.fromReg ? `<div class="wk-row ${f.lv === 'info' ? 'warn' : f.lv}"><span class="k">${f.lv === 'bad' ? '꼭 챙길 것' : '아쉬운 것'}</span><p>${(([h0, ...r]) => `${esc(h0)}${r.length ? `<span class="sub">${esc(r.join(', '))}</span>` : ''}`)(fixTxt.split(' · '))}</p></div>` : ''}
@@ -592,7 +604,7 @@ function weeklyCardHtml(R, prog) {
 function weeklyPrompt() {
   const R = buildReport(), prog = progression(), F = weeklyFeedback(R, prog), L = [];
   L.push(`내 헬스 기록 주간 요약이야 (${F.a} ~ ${F.b}, 오운완 앱).`);
-  L.push(`운동한 날 ${F.ws.sessions}일 (지난주 ${F.pw.sessions}일), 근력 세트 ${F.ws.sets} (지난주 ${F.pw.sets}), PR ${F.prs}개.`);
+  L.push(`운동한 날 ${F.ws.sessions}일 (지난주 ${F.pw.sessions}일), 본세트(워밍업 제외) ${F.ws.sets} (지난주 ${F.pw.sets}), PR ${F.prs}개.`);
   L.push('부위별 주간 세트(최근 2주 평균): ' + STRENGTH_MUSCLES.map(m => `${mName(m)} ${r1(R.mv14.vol[m])}`).join(', '));
   const pg = prog.filter(p => p.status !== 'idle').slice(0, 10).map(p => `${p.name} ${{ up: '상승', flat: '정체', down: '하락' }[p.status] || '기록 중'}${p.top && +p.top.w > 0 ? ` (최근 ${trimNum(p.top.w)}${p.top.u || 'kg'}×${p.top.r})` : ''}`);
   if (pg.length) L.push('종목별 추이: ' + pg.join(', '));
@@ -687,7 +699,7 @@ function analysisParts() {
   // deload
   const vlv = dl.level;
   h += fold('deload', '디로딩 판단', esc(dl.title), `<section class="card">
-    ${barChart(dl.weeks.map((x, i) => ({ label: x.w === 0 ? '이번주' : `${x.w}주전`, v: x.sets, hl: x.w === 0, tip: `${shortDate(x.a)}–${shortDate(x.b)} · ${x.sets}세트 · ${x.sessions}회${x.cond != null ? ` · 컨디션 ${r1(x.cond)}` : ''}` })), { aria: '주간 근력 세트 수', ref: dl.peak ? Math.round(dl.peak * .7) : null, refLabel: '고볼륨 기준(최고의 70%)' })}
+    ${barChart(dl.weeks.map((x, i) => ({ label: x.w === 0 ? '최근 7일' : `${x.w}주전`, v: x.sets, hl: x.w === 0, tip: `${shortDate(x.a)}–${shortDate(x.b)} · ${x.sets}세트 · ${x.sessions}회${x.cond != null ? ` · 컨디션 ${r1(x.cond)}` : ''}` })), { aria: '주간 근력 세트 수', ref: dl.peak ? Math.round(dl.peak * .7) : null, refLabel: '고볼륨 기준(최고의 70%)' })}
     <div class="note" style="margin-top:4px">점선 = 고볼륨 기준(8주 중 최고 주의 70%). 막대를 누르면 주간 상세.</div>
     <div class="verdict ${vlv === 'info' ? '' : vlv}" style="margin-top:10px">
       <div class="vt"><span class="status ${vlv}">${ICON[vlv]} ${esc(dl.title)}</span></div>

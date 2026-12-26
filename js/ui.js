@@ -109,8 +109,14 @@ function render() {
    Chrome skips entries pushed without a user tap, so the base guard is added on the first tap. */
 const hist = { pushed: 0, ignore: 0, tapped: false };
 function wantedDepth() { return (hist.tapped ? 1 : 0) + (state.tab !== 'workout' ? 1 : 0) + (state.sheet || document.querySelector('.cfm') ? 1 : 0); }
+// run once after the current tap: closing a sheet and opening another in the same tick must cancel out, or the
+// history.go(-1) from the close lands after the open's pushState and the back button drifts out of the app
+let histT = 0;
 function syncHistory() {
-  if (isNative) return; // the native back button is handled by the App plugin
+  if (isNative || histT) return; // the native back button is handled by the App plugin
+  histT = setTimeout(() => { histT = 0; syncHistoryNow(); }, 0);
+}
+function syncHistoryNow() {
   const want = wantedDepth();
   try {
     while (hist.pushed < want) { history.pushState({ ow: hist.pushed + 1 }, ''); hist.pushed++; }

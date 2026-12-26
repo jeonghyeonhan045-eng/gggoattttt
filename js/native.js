@@ -27,15 +27,18 @@ async function hcConnect() {
     if (!a || !a.available) { toast('Health Connect가 없어요. 플레이 스토어에서 Health Connect를 설치해 주세요'); return false; }
     const r = await P.Health.requestAuthorization({ read: HC_READ, write: [] });
     const ok = (r && r.readAuthorized) || [];
-    DB.settings.hc = { on: ok.length > 0, ok, at: Date.now() }; save();
+    // keep what's already been imported (seen ids): reconnecting must not bring back records deleted here
+    DB.settings.hc = Object.assign({}, DB.settings.hc, { on: ok.length > 0, ok, at: Date.now() }); save();
     toast(ok.length ? `연결했어요 · ${ok.length}가지 읽기 허용` : '허용된 항목이 없어요. 삼성 헬스 → 설정 → Health Connect에서 켜 주세요');
-    HC.cache = {}; render(); return ok.length > 0;
+    HC.cache = {}; HC.recent = {}; render(); return ok.length > 0;
   } catch (e) { toast('연결하지 못했어요'); return false; }
 }
 async function hcRead(type, from, to, limit = 1000) {
   if (!hcOn()) return [];
   const key = `${type}|${from}|${to}`, recent = to > Date.now() - 2 * 3600e3; if (!recent && HC.cache[key]) return HC.cache[key];
-  try { const r = await P.Health.readSamples({ dataType: type, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit, ascending: true }); const L = (r && r.samples) || []; if (!recent) HC.cache[key] = L; return L; }
+  // resting heart rate, weight and sleep change a few times a day: every redraw of the workout tab asked again
+  const slow = /^(restingHeartRate|weight|sleep)$/.test(type), sk = type + '|' + Math.floor(from / 6e5) + '|' + Math.floor(to / 6e5); if (slow && HC.recent && HC.recent[sk] && Date.now() - HC.recent[sk].at < 10 * 6e4) return HC.recent[sk].L;
+  try { const r = await P.Health.readSamples({ dataType: type, startDate: new Date(from).toISOString(), endDate: new Date(to).toISOString(), limit, ascending: true }); const L = (r && r.samples) || []; if (!recent && L.length) HC.cache[key] = L; if (slow && L.length) (HC.recent = HC.recent || {})[sk] = { at: Date.now(), L }; return L; } // an empty read isn't kept: the watch may sync it later
   catch (e) { return []; }
 }
 /* the workout window: first set − 5 min to last set + 5 min (gaps over 20 min split it; the longest part counts) */
@@ -65,7 +68,8 @@ async function hcMorning(k) {
   const from = Date.parse(addDays(k, -1) + 'T18:00:00'), to = Date.parse(k + 'T12:00:00');
   const [sl, rh, rh14] = await Promise.all([hcRead('sleep', from, to, 500), hcRead('restingHeartRate', Date.parse(k + 'T00:00:00'), Date.parse(k + 'T23:59:59'), 10), hcRead('restingHeartRate', Date.parse(addDays(k, -14) + 'T00:00:00'), Date.parse(k + 'T00:00:00'), 60)]);
   // phone and watch can both write the night: join overlapping stretches instead of adding them up
-  const iv = sl.filter(x => !x.sleepState || !/awake|outOfBed|inBed/i.test(x.sleepState)).map(x => [Date.parse(x.startDate), Date.parse(x.endDate)]).filter(([p, q]) => p && q > p).sort((x, y) => x[0] - y[0]);
+  // Android gives one record per night with its stages: count the asleep stages only (awake time in bed is left out)
+  const iv = sl.flatMap(x => Array.isArray(x.stages) && x.stages.length ? x.stages.filter(g => !/awake|outOfBed|inBed/i.test(g.stage || '')) : (!x.sleepState || !/awake|outOfBed|inBed/i.test(x.sleepState)) ? [x] : []).map(x => [Date.parse(x.startDate), Date.parse(x.endDate)]).filter(([p, q]) => p && q > p).sort((x, y) => x[0] - y[0]);
   let mins = 0, cur = null; for (const [p, q] of iv) { if (cur && p <= cur[1]) cur[1] = Math.max(cur[1], q); else { if (cur) mins += (cur[1] - cur[0]) / 60000; cur = [p, q]; } } if (cur) mins += (cur[1] - cur[0]) / 60000;
   const rest = rh.length ? Math.round(+rh[rh.length - 1].value) : null, base = rh14.length >= 5 ? Math.round(rh14.reduce((a, x) => a + (+x.value), 0) / rh14.length) : null;
   if (!mins && rest == null) return null;
@@ -89,7 +93,9 @@ async function fillWatch() {
     el.innerHTML = w && w.avgHr ? `<div class="small muted">워치 심박 평균 ${w.avgHr} · 최고 ${w.maxHr} (기록이 적어 칼로리 계산엔 안 썼어요)</div>` : `<div class="small muted">이 시간대 워치 심박 기록이 없어요. 칼로리는 운동 시간·체중으로 추정했어요.</div>`; }
   if (k === today() && DB.settings.hc && DB.settings.hc.ok && DB.settings.hc.ok.includes('weight')) {
     const d = dayRO(k), ws = await hcRead('weight', Date.parse(k + 'T00:00:00'), Date.now(), 5);
-    if (ws.length && !(d.check || {}).bw) { const c = (day(k).check = day(k).check || {}); c.bw = r1(+ws[ws.length - 1].value); save(); }
+    // each weigh-in comes in once: clearing it here keeps it cleared, a newer weigh-in still comes in
+    const lw = ws[ws.length - 1], lt = lw && (lw.startDate || lw.endDate || '');
+    if (lw && !(d.check || {}).bw && d.bwHc !== lt) { const dd = day(k), c = (dd.check = dd.check || {}); c.bw = r1(+lw.value); dd.bwHc = lt; save(); }
   }
 }
 /* ---------- runs and walks from Samsung Health → the calendar ----------
@@ -157,7 +163,9 @@ async function hcSyncRuns(manual) {
       // Samsung's own calorie figure, kept only when it's in the same ballpark as the speed-based estimate
       const bw = (bodyEnergy().bw || 70), est = Math.max(0, cardioMet(set) - 1) * bw * mins / 60;
       if (w.totalEnergyBurned > 0 && est > 0 && w.totalEnergyBurned > est * 0.5 && w.totalEnergyBurned < est * 2) set.kcal = Math.round(w.totalEnergyBurned);
-      if (dayRO(k).sets && dayRO(k).sets.some(x => x.hid === hid || (isCardioSet(x) && x.t && Math.abs(x.t - a) < 10 * 60000 && Math.abs((+x.mins || 0) - mins) <= 5))) { seen.add(hid); continue; } // typed in by hand already
+      // typed in by hand already: a hand-typed record's time is when it was typed, not when the run started, so match
+      // the same exercise that day by length or distance. Another watch session (hid) is a real second session, never a copy.
+      if (dayRO(k).sets && dayRO(k).sets.some(x => x.hid === hid || (!x.hid && isCardioSet(x) && (x.eq === e.id || x.type === e.type) && x.t && x.t > a - 3600e3 && x.t < b + 6 * 3600e3 && (Math.abs((+x.mins || 0) - mins) <= 5 || (x.km && km && Math.abs(x.km - km) <= Math.max(0.3, km * 0.1)))))) { seen.add(hid); continue; }
       day(k).sets.push(set); seen.add(hid); added.push(set);
     }
     await hcSyncSteps(Math.max(from, to - 14 * 864e5), to);
@@ -209,7 +217,8 @@ async function hcSyncSteps(from, to) {
     for (const x of S) {
       const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = hcDev(x);
       // a record that crosses an hour mark is split by time
-      for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3), hi = Math.min(t1, (h + 1) * 3600e3); if (hi <= lo) continue; const o = hr[h] || (hr[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); }
+      // clipped to this day: a record crossing midnight counts its part on each day, not all of it on both
+      for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3, a), hi = Math.min(t1, (h + 1) * 3600e3, b); if (hi <= lo) continue; const o = hr[h] || (hr[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); }
     }
     by[k] = whole.length ? Math.max(...whole.map(x => +x.value || 0)) : Object.values(hr).reduce((sum, o) => sum + Math.max(...Object.values(o)), 0);
     // walked minutes that day: minutes with 40+ steps, from records short enough to say which minute
@@ -228,7 +237,7 @@ async function hcSyncSteps(from, to) {
       const dWhole = D.filter(x => Date.parse(x.endDate) - Date.parse(x.startDate) >= 20 * 3600e3); D = hcDedupe(D.filter(x => !dWhole.includes(x)));
       const dh = {};
       for (const x of D) { const t0 = Date.parse(x.startDate), t1 = Math.max(t0 + 1000, Date.parse(x.endDate) || t0), n = +x.value || 0, dev = hcDev(x);
-        for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3), hi = Math.min(t1, (h + 1) * 3600e3); if (hi <= lo) continue; const o = dh[h] || (dh[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); } }
+        for (let h = Math.floor(t0 / 3600e3); h * 3600e3 < t1; h++) { const lo = Math.max(t0, h * 3600e3, a), hi = Math.min(t1, (h + 1) * 3600e3, b); if (hi <= lo) continue; const o = dh[h] || (dh[h] = {}); o[dev] = (o[dev] || 0) + n * (hi - lo) / (t1 - t0); } }
       const m = dWhole.length ? Math.max(...dWhole.map(x => +x.value || 0)) : Object.values(dh).reduce((sum, o) => sum + Math.max(...Object.values(o)), 0); // metres
       if (m >= 50) day(k).dkm = Math.round(m / 10) / 100; else if (DB.days[k]) delete DB.days[k].dkm;
     } catch (e) {}
@@ -237,7 +246,8 @@ async function hcSyncSteps(from, to) {
     const r = await P.Health.queryAggregated({ dataType: 'steps', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
     for (const x of (r && r.samples) || []) { const k = toKey(new Date(Date.parse(x.startDate) + 3600e3)); by[k] = (by[k] || 0) + (+((x.values || {}).sum ?? x.value) || 0); }
   } catch (e) { return; }
-  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { if (failed.has(k) && got) continue; const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps && got) delete DB.days[k].steps; }
+  // when nothing could be read, Health Connect's total (phone + watch added up, too high) only fills days with no count yet
+  for (let k = toKey(new Date(start)); k <= today(); k = addDays(k, 1)) { if (failed.has(k) && (got || dayRO(k).steps)) continue; const n = Math.round(by[k] || 0); if (n > 0) day(k).steps = n; else if (DB.days[k] && DB.days[k].steps && got) delete DB.days[k].steps; }
   // active calories per day, as Samsung Health counts them (walking included): the number its 활동 칼로리 shows
   if (ok.includes('calories')) try {
     const r = await P.Health.queryAggregated({ dataType: 'calories', startDate: new Date(start).toISOString(), endDate: new Date(to).toISOString(), bucket: 'day', aggregation: 'sum' });
@@ -304,7 +314,7 @@ function wearPush() {
 function wearAction(json) {
   let a; try { a = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; }
   if (!a || !a.a) return;
-  if (a.a === 'hr') { const d = day(today()); d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
+  if (a.a === 'hr') { const d = day(typeof liveDay === 'function' ? liveDay() : today()); /* after midnight the session's heart rate stays on the session's day */ d.hr = d.hr || []; const seen = new Set(d.hr.map(x => x[0])); for (const x of a.s || []) if (Array.isArray(x) && !seen.has(x[0]) && x[1] > 30 && x[1] < 230) d.hr.push([+x[0], +x[1]]); save(); wearPush(); return; }
   if (a.id === 'test') { toast('시험 알림이라 기록하지 않았어요 — 운동 모드에서 뜨는 알림으로 해 보세요'); return; }
   if (a.ts && Date.now() - a.ts > 30 * 60e3) { toast('오래전에 누른 워치 버튼이라 기록하지 않았어요'); return; }
   state.liveTap = true; state.tapTs = a.ts && Date.now() - a.ts > 5000 ? a.ts : null; try { wearAct(a); } finally { state.liveTap = false; state.tapTs = null; }
@@ -511,7 +521,7 @@ function timerAdd(d) {
 /* minutes since the first set of today's session, shown while you are training.
    Hidden when the sets look like they were logged afterwards, or the session was finished. */
 function elapsedTxt(k) {
-  if (k !== today()) return '';
+  if (!isLive(k)) return '';
   const d = dayRO(k), ts = (d.sets || []).map(s => s.t).filter(Boolean).sort((a, b) => a - b);
   if (!ts.length || d.fin) return '';
   const now = Date.now(), first = ts[0], last = ts[ts.length - 1];
@@ -552,7 +562,7 @@ function renderTimer() {
     st.classList.toggle('hidden', !show);
     if (show) { $('#st-time').textContent = fmtSec(Math.ceil(r)); st.classList.toggle('low', r <= 10); }
   }
-  if (!active && state.sheet && state.sheet.kind === 'set' && !document.querySelector('#sheet-body [data-act="timer-start"]') && dayRO(state.date).sets.some(x => x.eq === state.sheet.eq) && state.date === today() && !document.activeElement.matches('#sheet-body input')) refreshSetSheet();
+  if (!active && state.sheet && state.sheet.kind === 'set' && !document.querySelector('#sheet-body [data-act="timer-start"]') && dayRO(state.date).sets.some(x => x.eq === state.sheet.eq) && isLive(state.date) && !document.activeElement.matches('#sheet-body input')) refreshSetSheet();
   if (!active) {
     if (!bar.classList.contains('done')) { bar.classList.add('hidden'); document.body.classList.remove('has-timer'); }
     return;

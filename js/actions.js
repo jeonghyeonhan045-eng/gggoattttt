@@ -19,6 +19,7 @@ function addStrengthSet(e, w, u, r, rir) {
   // a set added to a past day (fixing a log later) is timed right after that day's last set, not today
   const past = !isLive(state.date), lastT = past ? Math.max(0, ...(dayRO(state.date).sets || []).map(x => x.t || 0)) : 0;
   const set = { id: uid(), eq: e.id, name: e.name, brand: e.brand, m: e.m, type: typeOfEq(e), w: wv, u, kg: r1(toKg(wv, u) * 100) / 100, r, t: past ? (lastT ? lastT + 150000 : Date.parse(state.date + 'T12:00:00')) : state.tapTs || Date.now() };
+  if (past) set.tEst = 1; // a made-up time: the session length from these is only a guess
   const gp = gripOf(e); if (gp) set.grip = gp;
   if (rir != null) set.rir = rir;
   const before = (() => { let b = null; for (const x of allSets()) if (x.eq === e.id && x.date < state.date && !isCardioSet(x) && better(x, b)) b = x; return b; })();
@@ -174,7 +175,7 @@ const ACT = {
   'set-grip': el => { const S = state.sheet; if (!S || !S.e) return; DB.gripPref = Object.assign({}, DB.gripPref, { [gripKey(S.e)]: el.dataset.g }); save(); refreshSetSheet(); },
   'set-quick': el => {
     const e = eqOrRecord(el.dataset.eq); if (!e) return;
-    const last = lastSetOfEq(e.id); if (!last) { openSetSheet(e.id); return; }
+    const last = (dayRO(state.date).sets || []).filter(s => s.eq === e.id).pop() || lastSetOfEq(e.id); if (!last) { openSetSheet(e.id); return; } // the day's own last set — what the button shows
     const u = unitFor(e.id), w = last.u === u ? +last.w : r1(fromKg(setKg(last), u));
     const set = addStrengthSet(e, w, u, +last.r, null);
     state.fix = { id: set.id, at: Date.now() }; state.openEq = e.id; render();
@@ -211,7 +212,7 @@ const ACT = {
   'eq-hist': el => openEqHist(el.dataset.eq),
   'hc-connect': async () => { await hcConnect(); if (state.sheet && state.sheet.kind === 'settings') openSettings(); },
   'hc-settings': async () => { try { await P.Health.openHealthConnectSettings(); } catch (e) { toast('설정을 열 수 없어요'); } },
-  'hc-off': () => { DB.settings.hc = { on: false, ok: [] }; save(); HC.cache = {}; if (state.sheet && state.sheet.kind === 'settings') openSettings(); render(); toast('연결을 끊었어요. 권한은 Health Connect 설정에서 지울 수 있어요'); },
+  'hc-off': () => { DB.settings.hc = { on: false, ok: [], seen: (DB.settings.hc || {}).seen || [] }; /* imported ids stay: reconnecting won't bring back deleted records */ save(); HC.cache = {}; HC.recent = {}; if (state.sheet && state.sheet.kind === 'settings') openSettings(); render(); toast('연결을 끊었어요. 권한은 Health Connect 설정에서 지울 수 있어요'); },
   'new-ok': () => closeSheet(),
   'new-tour': () => { closeSheet(); setTimeout(() => openTutorial(0), 250); },
   'bk-csv': () => { toast(saveBlob(setsCsv(), 'text/csv;charset=utf-8', `오운완-세트-${today()}.csv`) ? '엑셀 파일을 저장했어요' : '저장하지 못했어요'); },
@@ -371,7 +372,7 @@ const ACT = {
   'routine-load': () => openRoutineSheet(),
   'routines-open': () => openRoutines(),
   'tut-go': el => tutShow(+el.dataset.i),
-  'day-finish': () => { const k = state.date; day(k).fin = Date.now(); state.openEq = '-'; save(); render(); openFinCheck(k); },
+  'day-finish': () => { const k = state.date; day(k).fin = Date.now(); state.openEq = '-'; if (isLive(k) && timerRemain() != null) timerStop(); /* no "next set!" alert after finishing */ save(); render(); openFinCheck(k); },
   'fc-set': el => { const k = state.sheet.k, d = day(k), f = el.dataset.f, v = +el.dataset.v; d.check = Object.assign({}, d.check, { [f]: f === 'joint' ? v : (d.check || {})[f] === v && f !== 'cond' ? null : v }); save(); setSheetBody(finCheckHtml(k), true); },
   'fc-eff': el => { const k = state.sheet.k, d = day(k), eq = el.dataset.eq; d.effort = Object.assign({}, d.effort); d.effort[eq] = d.effort[eq] === el.dataset.v ? undefined : el.dataset.v; if (!d.effort[eq]) delete d.effort[eq]; save(); setSheetBody(finCheckHtml(k), true); },
   'fc-done': () => { const k = state.sheet.k; render(); openFinish(k); },
@@ -387,7 +388,7 @@ const ACT = {
   'fx-rs': el => { const id = fxList()[state.fx.i]; if (!id) return; DB.eqRest = DB.eqRest || {}; DB.eqRest[id] = +el.dataset.v; save(); fxRender(); },
   'dl-open': () => openDeloadRoutine(),
   'dl-plan': el => { deloadPlan(el.dataset.t, el.dataset.k, (deloadAnalysis().mode) || 'light'); closeSheet(); toast(`${el.dataset.t === today() ? '오늘' : '내일'} 계획: 디로딩 루틴`); },
-  'dl-start': el => { DB.settings.deload = { from: today(), to: addDays(today(), 6) }; save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); toast(`디로딩 주간 시작 · ${shortDate(addDays(today(), 6))}까지`); },
+  'dl-start': el => { const P0 = DB.settings.deload; if (P0 && P0.from < today() && P0.to >= P0.from) { const L = DB.settings.deloads = (DB.settings.deloads || []).filter(x => x.from !== P0.from); L.push({ from: P0.from, to: P0.to < today() ? P0.to : addDays(today(), -1) }); DB.settings.deloads = L.slice(-12); } /* the earlier deload stays known to the analysis */ DB.settings.deload = { from: today(), to: addDays(today(), 6) }; save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); toast(`디로딩 주간 시작 · ${shortDate(addDays(today(), 6))}까지`); },
   'dl-stop': el => { if (DB.settings.deload) DB.settings.deload.to = addDays(today(), -1); save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); else toast('디로딩 주간을 끝냈어요'); },
   'pre-wk': el => { DB.settings.preWeeks = +el.dataset.v; save(); bump(); render(); },
   'fx-unit': el => {
@@ -410,6 +411,9 @@ const ACT = {
     if (!e) { toast('이 날짜엔 운동 목록이 없어요 — 오늘 화면에서 다시 열어 주세요'); closeSheet(); render(); return; }
     if (!isLive(state.date) && state.date < today()) { closeSheet(); state.date = today(); render(); toast('어제 운동은 끝난 걸로 했어요 — 오늘 기록으로 시작해요'); return; } // workout mode left open overnight
     if (!(opts && opts.zeroOk) && !zeroOk(e, F.w)) { askConfirm('무게를 안 넣었어요 — 맨몸(0kg)으로 기록할까요?', '맨몸으로 기록', () => { state.zeroOk[id] = 1; ACT['fx-done'](el, { zeroOk: 1 }); }); return; }
+    // a double tap on the same spot would log the set twice: the same weight × reps again within 1.5 s is the same set
+    const prevT = (dayRO(state.date).sets || []).filter(s => s.eq === id).pop();
+    if (prevT && Date.now() - (prevT.t || 0) < 1500 && +prevT.w === +F.w && +prevT.r === +F.r) return;
     const metBefore = goalMet(state.date, id);
     state.liveTap = true; try { addStrengthSet(e, F.w, unitFor(id), F.r); } finally { state.liveTap = false; } bump(); render();
     if (!metBefore && goalMet(state.date, id)) setTimeout(() => toast(`목표 달성 · ${goalTxt(goalOf(state.date, id))} ✓`), 300);
@@ -510,9 +514,12 @@ const ACT = {
   'stat-p': el => { state.statP = el.dataset.v; const y = window.scrollY; render(); window.scrollTo(0, y); },
 
   'ib-save': () => {
+    const busyOk = state.ibBusyOk; state.ibBusyOk = false; // a separate flag: it must not also skip the number check below
+    if ((state.ibOcr || {}).cls === 'busy' && !busyOk) { askConfirm('사진에서 숫자를 아직 읽는 중이에요. 지금 저장하면 읽은 숫자는 들어가지 않아요.', '지금 저장', () => { state.ibBusyOk = true; ACT['ib-save'](); }); return; }
     const num = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v; };
-    const w = num('#ib-w'), m = num('#ib-m'), fk = num('#ib-fk'); let fp = num('#ib-fp');
+    const w = num('#ib-w'), m = num('#ib-m'); let fk = num('#ib-fk'), fp = num('#ib-fp');
     if (fp == null && fk != null && w) fp = r1(fk / w * 100);
+    if (fk == null && fp != null && w) fk = r1(w * fp / 100); // only % typed: the analyses all need the kg
     if (w == null && m == null && fk == null && fp == null && !state.ibPhoto) { toast('숫자나 사진 중 하나는 넣어주세요'); return; }
     const out = [[w, 25, 300, '체중'], [m, 5, 120, '골격근량'], [fk, 0.5, 200, '체지방량'], [fp, 1, 75, '체지방률']].find(([v, lo, hi]) => v != null && (v < lo || v > hi));
     if (out) { toast(`${out[3]} ${out[0]}은(는) 사람 수치로 보기 어려워요 — 다시 확인해 주세요`); return; }
@@ -524,8 +531,9 @@ const ACT = {
     if (w && fk != null && m != null && (m < (w - fk) * 0.45 || m > (w - fk) * 0.66)) bad.push(`골격근량 ${m}kg이 제지방량(${r1(w - fk)}kg)의 보통 범위(45–66%)를 벗어나요`);
     const still = $$('#ib-w.ocrunsure, #ib-m.ocrunsure, #ib-fk.ocrunsure, #ib-fp.ocrunsure').map(el => ({ 'ib-w': '체중', 'ib-m': '골격근량', 'ib-fk': '체지방량', 'ib-fp': '체지방률' })[el.id]);
     if (still.length) bad.push(`${still.join(', ')}은(는) 사진에서 검증하지 못한 값이에요`);
-    if (bad.length && !state.ibForce) { askConfirm(`숫자를 한 번 더 확인해 주세요:\n• ${bad.join('\n• ')}\n\n결과지와 같다면 그대로 저장하세요.`, '그대로 저장', () => { state.ibForce = true; ACT['ib-save'](); }); return; }
+    if (bad.length && !state.ibForce) { askConfirm(`숫자를 한 번 더 확인해 주세요:\n• ${bad.join('\n• ')}\n\n결과지와 같다면 그대로 저장하세요.`, '그대로 저장', () => { state.ibForce = true; state.ibBusyOk = busyOk; ACT['ib-save'](); }); return; }
     state.ibForce = false;
+    state.ibRun = (state.ibRun || 0) + 1; // a reading still running must not fill the emptied form after saving
     const id = 'ib' + uid();
     const e = { id, date: $('#ib-date').value || today(), weight: w, muscle: m, fatKg: fk, fatPct: fp, hasPhoto: !!state.ibPhoto };
     for (const [k] of IB_EXTRA.concat(IB_SEG)) { const v = num('#ib-x-' + k); if (v != null) e[k] = v; }
@@ -615,7 +623,7 @@ const ACT = {
     try { navigator.clipboard.writeText(state.bkLite || '').then(() => { markBackup(); toast('복사했어요 — 카톡 나에게 보내기에 붙여넣으세요'); }, fallback); } catch (e) { fallback(); }
   },
   'import-undo': () => askConfirm('가져오기 전 기록으로 되돌릴까요? 가져온 뒤에 쌓은 기록은 사라져요.', '되돌리기', () => {
-    try { const d = JSON.parse(lsGet('ironlog_v2_before_import')); if (!d || !d.days) throw 0; lsSet(KEY, JSON.stringify(d)); localStorage.removeItem('ironlog_v2_before_import'); localStorage.removeItem('ironlog_v2_before_import_at'); load(); bump(); closeSheet(); render(); toast('가져오기 전으로 되돌렸어요'); } catch (e) { toast('되돌릴 기록을 읽지 못했어요'); }
+    try { const d = JSON.parse(lsGet('ironlog_v2_before_import')); if (!d || !d.days) throw 0; lsSet(KEY, JSON.stringify(d)); localStorage.removeItem('ironlog_v2_before_import'); localStorage.removeItem('ironlog_v2_before_import_at'); load(); photosReady = photosBoot(); /* load() empties PHOTOS: read them back from IndexedDB before any save can sync the empty set */ bump(); closeSheet(); render(); toast('가져오기 전으로 되돌렸어요'); } catch (e) { toast('되돌릴 기록을 읽지 못했어요'); }
   }),
   'broken-save': () => { const raw = lsGet(LOAD_BROKEN || '') || ''; if (P.Filesystem && P.Share) P.Filesystem.writeFile({ path: 'ounwan-broken.json', data: raw, directory: 'CACHE', encoding: 'utf8' }).then(r => P.Share.share({ url: r.uri, title: '오운완 손상된 기록' })).catch(() => {}); else saveBlob(raw, 'application/json', 'ounwan-broken.json'); },
   'reset': () => askConfirm('모든 운동·식단·인바디 기록을 지울까요? 되돌릴 수 없어요. 먼저 백업을 권해요.', '전부 초기화', () => {
@@ -693,7 +701,7 @@ const ON = {
     if (ev && ev.type === 'input') return; // a file pick fires input and change: read the photo once, not twice
     const f = el.files && el.files[0]; if (!f) return;
     const data = await compressImage(f, 900, .72);
-    if (!data) { toast('사진을 읽지 못했어요'); return; }
+    if (!data) { toast(/heic|heif/i.test(f.type || f.name || '') ? 'HEIC 사진은 못 읽어요 — 결과지를 캡처해서 올리거나 카메라를 JPEG로 바꿔 주세요' : '사진을 읽지 못했어요'); return; }
     state.ibPhoto = data; const pv = $('#ib-pv'); if (pv) pv.innerHTML = `<img src="${data}" alt="">`;
     ocrInbody(f); el.value = ''; // the same photo can be picked again
   },

@@ -184,7 +184,7 @@ function myExercisesHtml() {
   const rows = Object.values(by), parts = STRENGTH_MUSCLES.filter(m => rows.some(r => r.m === m));
   const cnt = m => rows.filter(r => r.m === m).reduce((a, r) => a + r.days.size, 0);
   let M = state.myM && parts.includes(state.myM) ? state.myM : parts.slice().sort((a, b) => cnt(b) - cnt(a))[0];
-  const PG = {}; for (const p of progression()) PG[p.eq] = p.status;
+  const PG = {}; for (const p of progression({ all: true })) PG[p.eq] = p.status;
   const ST = { up: ['오르는 중', 'good'], flat: ['정체', 'warn'], down: ['내려감', 'warn'] };
   const list = rows.filter(r => r.m === M).sort((a, b) => b.days.size - a.days.size || (a.last < b.last ? 1 : -1));
   const topOf = r => { const S = all.filter(s => s.eq === r.eq && s.date === r.last).sort((a, b) => setKg(b) - setKg(a) || (b.r || 0) - (a.r || 0))[0]; return S ? (+S.w > 0 ? `${trimNum(S.w)}${S.u || 'kg'} × ${S.r}` : `${S.r}회`) : ''; };
@@ -194,7 +194,7 @@ function myExercisesHtml() {
     ${list.map((r, i) => { const st = ST[PG[r.eq]];
       return `<div class="prog-row myex-row" data-act="eq-hist" data-eq="${esc(r.eq)}"><div><div class="nm">${esc(r.name)}</div><div class="sub">${esc([/^(프리웨이트|내 기구|모름)$/.test(r.brand || '') ? '' : r.brand, `${r.days.size}회`, `마지막 ${shortDate(r.last)}`].filter(Boolean).join(' · '))}</div></div>
         <div class="num top">${esc(topOf(r))}</div><div class="st">${st ? `<span class="${st[1]}">${st[0]}</span>` : ''}</div></div>${i === 5 && list.length > 6 ? `<details class="myex-more"><summary>${list.length - 6}개 더 보기</summary>` : ''}`; }).join('')}${list.length > 6 ? '</details>' : ''}
-    <div class="small muted" style="margin-top:6px">누르면 그 기구의 전체 기록이 열려요. 추세는 같은 기구로 3번 넘게 했을 때부터 보여요.</div>
+    <div class="small muted" style="margin-top:6px">누르면 그 기구의 전체 기록이 열려요. 추세는 같은 기구로 3번 이상 했을 때부터 보여요.</div>
   </section>`;
 }
 function viewRecords() {
