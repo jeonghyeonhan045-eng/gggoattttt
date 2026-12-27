@@ -94,7 +94,9 @@ function ownOrder(T) {
   const lastD = days[days.length - 1], prevS = days.length > 1 ? days[days.length - 2].sig : lastD.sig, n0 = order.indexOf(prevS);
   const last = cov(lastD).reduce((a, m) => ((order.indexOf(m) - n0 + order.length) % order.length) > ((order.indexOf(a) - n0 + order.length) % order.length) ? m : a), at = order.indexOf(last);
   const next = [...order.slice(at + 1), ...order.slice(0, at)].filter(m => !done.includes(m));
-  const cand = next.map(m => { const d = days.slice().reverse().find(x => x.sig === m); return { sig: m, src: d.k, ms: d.ms, l: d.ms.map(mName).join('·') }; });
+  // the day is named by the part that's due plus what came with it last time, minus parts already done this round
+  // (the last shoulder day was back + shoulders: right after a back day that reads "등·어깨" again)
+  const cand = next.map(m => { const d = days.slice().reverse().find(x => x.sig === m), ms = d.ms.filter(x => x === m || !done.includes(x)); return { sig: m, src: d.k, ms, l: ms.map(mName).join('·') }; });
   if (!cand.length) return null;
   const from = order.indexOf(cand[0].sig);
   // mention the round only when it changed the pick (the plain next part needs no explaining)
@@ -415,6 +417,17 @@ function deloadWins() { return (DB.settings.deloads || []).concat(DB.settings.de
 function dlPrev(eqId, k) { const D = deloadWins().find(x => k >= x.from && k <= x.to); return D ? prevSessionOfEq(eqId, D.from) || prevSessionOfEq(eqId, k) : prevSessionOfEq(eqId, k); }
 /* the deload hint without a deload plan: last normal session's working weight, 2 reps short */
 function dlHint(prev, u) { const w = prev && workSetOf(prev.sets); if (!w) return null; return { kind: 'hold', w: !(+w.w > 0) ? w.w : w.u === u ? +w.w : r1(fromKg(setKg(w), u)), r: Math.max(1, (+w.r || 0) - 2), why: '디로딩: 평소 무게, 세트 절반, 2–3회 남기고 끝내기' }; }
+/* the deload ends by itself on the first day back at the usual amount (80%+ of the average session of the 4 weeks
+   before it): no need to remember 끝내기, and the analysis starts over from that day */
+function dlAutoEnd() {
+  const D = DB.settings.deload; if (!D || !D.from || D.to < D.from) return null;
+  const n = k => workSets((dayRO(k).sets || []).filter(s => !isCardioSet(s) && s.m !== '코어' && !(k === D.from && D.at && (s.t || 0) < D.at))).length, pre = []; // the start day counts only sets after pressing 시작 // core left out: a deload day can still carry a lot of it
+  for (let k = addDays(D.from, -28); k < D.from; k = addDays(k, 1)) if (n(k) >= 3) pre.push(n(k));
+  if (pre.length < 3) return null;
+  const avg = pre.reduce((a, b) => a + b, 0) / pre.length;
+  for (let k = D.from; k <= D.to && k <= today(); k = addDays(k, 1)) if (n(k) >= Math.max(8, avg * 0.8)) { D.to = addDays(k, -1); D.autoEnd = k; save(); bump(); return k; }
+  return null;
+}
 function deloadOn(k) { return deloadWins().some(D => k >= D.from && k <= D.to); }
 function deloadSession(srcK, mode) {
   const ss = (dayRO(srcK).sets || []).filter(s => !isCardioSet(s)), by = {};
@@ -528,10 +541,12 @@ function deloadAnalysis() {
   if (perf >= 2 && !well) okNotes.push(cur.condN + (cur.sleepN || 0) < 3 ? '컨디션·잠 기록이 거의 없어서 회복 쪽은 판단하지 못했어요. 운동 끝에 컨디션을 한 번 찍어두면 "지켜보기"와 "디로딩"을 구분할 수 있어요.' : '기록은 떨어졌지만 컨디션·잠·근육통은 괜찮아서 디로딩까진 아니에요.');
   // one part piled up: this week's direct sets for a muscle vs the 3 weeks before (40%+ and 6+ sets more)
   const surge = [];
-  { const wkSets = w => { const [a, b] = weekRange(w); return muscleVolume(setsBetween(a, b)).vol; };
+  // deload days are left out on both sides (light on purpose; a core-heavy deload day read as a core surge),
+  // and core is left out: more core work doesn't pile up the whole-body fatigue a deload is for
+  { const wkSets = w => { const [a, b] = weekRange(w); return muscleVolume(setsBetween(a, b).filter(s => !deloadOn(s.date))).vol; };
     // baseline = the 4 weeks before; 40% is the app's own rule (no study sets this number)
     const c0 = wkSets(0), prev = [1, 2, 3, 4].map(wkSets);
-    for (const m of STRENGTH_MUSCLES) { const avg = prev.reduce((t, n) => t + (n[m] || 0), 0) / 4, c = c0[m] || 0; if (avg >= 4 && c >= avg * 1.4 && c - avg >= 6) surge.push({ m, c: r1(c), avg: Math.round(avg) }); } }
+    for (const m of STRENGTH_MUSCLES.filter(m => m !== '코어')) { const avg = prev.reduce((t, n) => t + (n[m] || 0), 0) / 4, c = c0[m] || 0; if (avg >= 4 && c >= avg * 1.4 && c - avg >= 6) surge.push({ m, c: r1(c), avg: Math.round(avg) }); } }
   let level, title;
   const lowVol = peak < 15; // a few strength sets a week (e.g. mostly cardio): deload talk doesn't apply
   if (active < 3) { level = 'info'; title = '데이터 수집 중'; }

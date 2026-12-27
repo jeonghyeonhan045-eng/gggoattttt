@@ -190,7 +190,8 @@ const ACT = {
     if (!src || !src.eqs.length) return;
     if (deloadOn(T)) { deloadPlan(T, src.k, 'light'); toast('디로딩 주간이라 가볍게 넣었어요'); return; }
     const add = (el.dataset.add || '').split(',').filter(id => id && !src.eqs.includes(id)), tg = {}; for (const id of add) tg[id] = '3×12–15';
-    const yParts = new Set((dayRO(addDays(T, -1)).sets || []).filter(s => !isCardioSet(s)).map(s => (eqOrRecord(s.eq) || s).m));
+    // parts trained in the last two days come out of the copied day (its main part stays)
+    const yParts = new Set([addDays(T, -1), addDays(T, -2)].flatMap(k => (dayRO(k).sets || []).filter(s => !isCardioSet(s)).map(s => (eqOrRecord(s.eq) || s).m)));
     const mOf = id => (eqById(id) || eqOrRecord(id) || {}).m, main = (dayLabelMs(src.k) || {}).main;
     const drop = src.eqs.filter(id => yParts.has(mOf(id)) && mOf(id) !== main), keep = src.eqs.filter(id => !drop.includes(id));
     day(T).plan = { from: src.k, eqs: [...keep, ...add], tg, label: `${shortDate(src.k)} 운동${add.length ? ` + ${add.length}종목` : drop.length ? '' : ' 그대로'}` }; save(); render();
@@ -388,7 +389,7 @@ const ACT = {
   'fx-rs': el => { const id = fxList()[state.fx.i]; if (!id) return; DB.eqRest = DB.eqRest || {}; DB.eqRest[id] = +el.dataset.v; save(); fxRender(); },
   'dl-open': () => openDeloadRoutine(),
   'dl-plan': el => { deloadPlan(el.dataset.t, el.dataset.k, (deloadAnalysis().mode) || 'light'); closeSheet(); toast(`${el.dataset.t === today() ? '오늘' : '내일'} 계획: 디로딩 루틴`); },
-  'dl-start': el => { const P0 = DB.settings.deload; if (P0 && P0.from < today() && P0.to >= P0.from) { const L = DB.settings.deloads = (DB.settings.deloads || []).filter(x => x.from !== P0.from); L.push({ from: P0.from, to: P0.to < today() ? P0.to : addDays(today(), -1) }); DB.settings.deloads = L.slice(-12); } /* the earlier deload stays known to the analysis */ DB.settings.deload = { from: today(), to: addDays(today(), 6) }; save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); toast(`디로딩 주간 시작 · ${shortDate(addDays(today(), 6))}까지`); },
+  'dl-start': el => { const P0 = DB.settings.deload; if (P0 && P0.from < today() && P0.to >= P0.from) { const L = DB.settings.deloads = (DB.settings.deloads || []).filter(x => x.from !== P0.from); L.push({ from: P0.from, to: P0.to < today() ? P0.to : addDays(today(), -1) }); DB.settings.deloads = L.slice(-12); } /* the earlier deload stays known to the analysis */ DB.settings.deload = { from: today(), to: addDays(today(), 6), at: Date.now() }; save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); toast(`디로딩 주간 시작 · ${shortDate(addDays(today(), 6))}까지`); },
   'dl-stop': el => { if (DB.settings.deload) DB.settings.deload.to = addDays(today(), -1); save(); bump(); render(); if (!(el && el.dataset.q)) openDeloadRoutine(); else toast('디로딩 주간을 끝냈어요'); },
   'pre-wk': el => { DB.settings.preWeeks = +el.dataset.v; save(); bump(); render(); },
   'fx-unit': el => {

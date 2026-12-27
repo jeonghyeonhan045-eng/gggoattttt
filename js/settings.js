@@ -47,13 +47,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.33.2', items: [
+    '등을 한 다음 날 "등·어깨"를 추천하던 문제를 고쳤어요. 이번 바퀴에 이미 한 부위는 추천과 계획에서 빠져요.',
+    '디로딩 중에 평소만큼 운동하면(코어 빼고 평소 세트의 80% 이상) 알아서 디로딩을 끝내요. "끝내기"를 안 눌러도 그날부터 분석이 다시 시작돼요.',
+    '디로딩이 끝나고 얼마 안 됐는데 "코어 세트 급증 · 디로딩 시작"이 뜨던 문제를 고쳤어요. 디로딩 날 기록과 코어는 급증 계산에서 빼고, 디로딩 후 2주는 디로딩을 권하지 않아요.',
+  ] },
   { v: '7.33.1', items: [
     '루틴을 등록해 두고 다른 운동을 하면, 루틴이 같은 날(예: 하체)을 계속 추천하던 문제를 고쳤어요. 최근 운동이 루틴과 다르면 내 순서대로 추천하고, "루틴 이어하기"로 언제든 돌아갈 수 있어요.',
     '루틴을 따르다가 하루를 직접 골라 했으면(예: 하체), 루틴도 그날을 한 걸로 보고 다음 날로 넘어가요.',

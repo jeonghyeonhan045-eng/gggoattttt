@@ -376,6 +376,7 @@ function finCheckHtml(k) {
 function openFinCheck(k) { openSheet('운동 끝', '오늘 어땠나요?', finCheckHtml(k), { kind: 'fincheck', k }); }
 function openFinish(k) { state.sheet = { kind: 'finish', k }; openSheet(k === today() ? '오늘 운동 마무리' : dateLabel(k), '수고했어요', finishHtml(k), state.sheet); fillWatch(); }
 function viewWorkout() {
+  { const ae = dlAutoEnd(); if (ae) setTimeout(() => toast(`${shortDate(ae)} 운동이 평소 양으로 돌아와서 디로딩을 끝낸 걸로 봤어요`), 300); }
   const k = state.date, d = dayRO(k), S = DB.settings;
   const c = d.check || {};
   const checkVal = (c.cond || c.sleep || c.sore || c.bw) ? [c.cond ? `컨디션 ${c.cond}` : '', c.sleep ? `수면 ${trimNum(c.sleep)}h` : '', c.sore ? `근육통 ${c.sore}` : '', c.bw ? `${trimNum(c.bw)}kg` : ''].filter(Boolean).join(' · ') : '기록 안 함';
@@ -395,7 +396,8 @@ function viewWorkout() {
   if (k === today() && allSets().length) {
     const D = DB.settings.deload;
     if (deloadOn(k)) h += `<section class="card dlbar on"><div><b>디로딩 주간 · ${shortDate(D.to)}까지</b><div class="small">세트는 평소 절반, 세트마다 2–3회 남기기</div></div><button class="btn sm" data-act="dl-stop" data-q="1">끝내기</button></section>`;
-    else { const dl = deloadAnalysis(), sug = dl.level === 'bad' || (dl.surge && dl.surge.length);
+    // the big button only for a real call (deload, or one part to cut back) — not for a "지켜보는 중" note, and never in the two weeks after a deload
+    else { const dl = deloadAnalysis(), afterDl = deloadWins().some(D => D.to < k && daysBetween(D.to, k) <= 14), sug = !afterDl && (dl.level === 'bad' || (dl.surge && dl.surge.length && /만 줄이기$/.test(dl.title)));
       h += sug ? `<section class="card dlbar sug"><div><b>${esc(dl.title)}</b><div class="small">피곤하면 이번 주를 디로딩 주간으로 해보세요</div></div><button class="btn sm primary" data-act="dl-start" data-q="1">디로딩 시작</button></section>`
         : `<div class="dlchip"><button class="linkbtn" data-act="dl-start" data-q="1">디로딩 주간 시작</button></div>`; }
   }
