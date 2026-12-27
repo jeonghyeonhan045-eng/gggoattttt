@@ -384,8 +384,8 @@ function viewWorkout() {
   const sets = d.sets || [];
   const hasPlan = !!(d.plan && d.plan.eqs && d.plan.eqs.length);
   const firstTime = !allSets().length && !hasPlan;
-  const P0 = DB.prog && PROGRAMS.find(p => p.id === DB.prog.id);
-  const nextDay = P0 && P0.days[progDay(P0, DB.prog.next)];
+  const PN = progNow(k), P0 = PN && !PN.stale ? PN.P0 : null; // a routine that isn't being followed steps back (see progNow)
+  const nextDay = P0 && P0.days[progDay(P0, PN.next)];
 
   let h = installHint();
   if (k === today() && hcOn()) h += '<div id="watch-morning"></div>';
@@ -409,8 +409,9 @@ function viewWorkout() {
   ${P0 && !hasPlan && !sets.length ? `<section class="card nextcard"><div class="row between" style="gap:10px">
       <div style="min-width:0"><div class="small muted">진행 중 · ${esc(P0.name)}</div><div style="font-weight:800;font-size: 16px">오늘은 ${esc(nextDay.t)}</div>
       <div class="small muted" style="margin-top:2px">${new Set(nextDay.ex.map(x => x[0])).size}종목 · ${esc([...new Set(nextDay.ex.map(([id]) => (eqById(id) || {}).name).filter(Boolean))].slice(0, 3).join(', '))}…</div></div>
-      <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, DB.prog.next)}">시작</button></div></section>` : ''}
+      <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, PN.next)}">시작</button></div></section>` : ''}
   ${!liftedDay(k) && !hasPlan && k === today() ? recCardHtml(k) : ''}
+  ${PN && PN.stale && !hasPlan && !sets.length && k === today() ? `<div class="small muted" style="margin:6px 2px 0">최근 운동이 ${esc(PN.P0.name)} 루틴 순서와 달라서 내 순서대로 추천했어요. <button class="linkbtn" data-act="prog-start" data-p="${PN.P0.id}" data-d="${progDay(PN.P0, PN.next)}">루틴 이어하기 · ${esc(PN.P0.days[progDay(PN.P0, PN.next)].t)}</button></div>` : ''}
   <div class="cta-row two ${sets.length && d.fin ? 'hidden' : ''}">
     <button class="btn ${!sets.length && !hasPlan && k === today() ? '' : 'primary'} big" data-act="picker-open"><span style="font-size: 20px;line-height:1">+</span> ${!sets.length && !hasPlan && k === today() ? '직접 고르기' : '운동 추가'}</button>
     <button class="btn big" data-act="routines-open"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg> 루틴</button>

@@ -464,7 +464,7 @@ const ACT = {
     // position in the full sequence (programs with `rep` repeat each block of days for several weeks)
     let n = DB.prog && DB.prog.id === p.id && progDay(p, DB.prog.next) === i ? DB.prog.next : 0;
     if (progDay(p, n) !== i) for (let k = 0; k < progLen(p); k++) if (progDay(p, k) === i) { n = k; break; }
-    DB.prog = { id: p.id, next: (n + 1) % progLen(p) };
+    DB.prog = { id: p.id, next: (n + 1) % progLen(p), at: state.date }; // at: workouts after this day count as not following it
     if (p.rep && DB.prog.next === 0) setTimeout(() => toast(`${p.name} 마지막 날이에요! 끝나면 다시 처음부터 하거나 다른 루틴을 골라보세요`), 400);
     startPlan(d.ex, `${p.name} · ${d.t}`, null);
     day(state.date).plan.prog = p.id; save(); render();

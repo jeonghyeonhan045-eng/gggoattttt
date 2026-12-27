@@ -47,13 +47,17 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.1 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.33.1', items: [
+    '루틴을 등록해 두고 다른 운동을 하면, 루틴이 같은 날(예: 하체)을 계속 추천하던 문제를 고쳤어요. 최근 운동이 루틴과 다르면 내 순서대로 추천하고, "루틴 이어하기"로 언제든 돌아갈 수 있어요.',
+    '루틴을 따르다가 하루를 직접 골라 했으면(예: 하체), 루틴도 그날을 한 걸로 보고 다음 날로 넘어가요.',
+  ] },
   { v: '7.33.0', big: { t: '세부 근육 피드백이 더 정확해졌어요', d: '직접 하는 운동이 없는 부위뿐 아니라, 하긴 하는데 너무 적은 부위(예: 옆어깨 주 4세트)도 알려줘요. 디로딩 주간은 분석에서 정체·하락으로 잡지 않아요.', where: '분석 탭 · 이번 주 · 세부 근육' }, items: [
     '디로딩이 끝난 뒤 세트 표와 추천이 디로딩 때 가벼운 기록이 아니라 그 전 평소 기록을 기준으로 나와요.',
     '디로딩 주간엔 세트 표도 평소 절반, 평소 무게, 2–3회 남기기로 채워져요.',

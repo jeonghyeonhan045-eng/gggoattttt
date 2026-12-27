@@ -238,19 +238,38 @@ function restPeekHtml(T) {
   if (same) return '<div class="small muted" style="margin-top:6px">하루~사흘 쉬어도 추천은 같아요.</div>';
   return `<details class="restpeek"><summary>쉬면 뭐가 나올까</summary>${rows.join('')}</details>`;
 }
+/* the routine as the user is actually doing it. A routine only moves on when a day is started from its card, so
+   workouts picked directly left it pointing at the same day for weeks ("하체" again the day after legs).
+   stale: two or more lifting days since the last routine day were picked directly — the user's own order decides.
+   One such day of the same kind as the routine's next day (legs when legs were next) counts as that day done. */
+function dayKind(k) {
+  const ws = workSets((dayRO(k).sets || []).filter(s => !isCardioSet(s) && s.m !== '코어')); if (!ws.length) return null;
+  const leg = ws.filter(s => s.m === '다리').length;
+  return leg * 2 > ws.length ? '하체' : leg * 4 < ws.length ? '상체' : null;
+}
+function progNow(k) {
+  const P0 = DB.prog && PROGRAMS.find(p => p.id === DB.prog.id); if (!P0) return null;
+  const lifted = Object.keys(DB.days).filter(d => d < k && liftedDay(d)).sort();
+  const lastProg = lifted.filter(d => (dayRO(d).plan || {}).prog === P0.id).pop() || DB.prog.at || '';
+  const free = lifted.filter(d => d > lastProg && (dayRO(d).plan || {}).prog !== P0.id);
+  if (free.length >= 2) return { P0, stale: true, next: DB.prog.next, free: free.length };
+  let next = DB.prog.next;
+  if (free.length === 1) { const kind = dayKind(free[0]), nd = P0.days[progDay(P0, next)]; if (kind && nd && nd.t.startsWith(kind)) next = (next + 1) % progLen(P0); }
+  return { P0, stale: false, next };
+}
 function recCardHtml(k) {
   const hasSets = liftedDay(k); // cardio alone (a walk, a run) leaves today's lifting suggestion in place
   const T = hasSets ? addDays(k, 1) : k;
   if (dayRO(T).plan && dayRO(T).plan.eqs && dayRO(T).plan.eqs.length && T !== k) return `<section class="card reccard"><div class="small muted">내일</div><b>${esc(dayRO(T).plan.label || '계획')}</b> <span class="small muted">· 계획에 넣어뒀어요</span>${(g => `<button class="btn sm block ${g ? '' : 'primary'}" style="margin-top:8px" data-act="goal-open" data-t="${T}">${g ? `목표 ${Object.keys(g).length}개 잡음 · 고치기` : '지난번 보고 목표 잡기'}</button>`)(dayRO(T).plan.goal)}<button class="linkbtn small" style="margin-top:6px" data-act="plan-ics" data-t="${T}">캘린더에 넣기</button></section>`;
-  if (DB.prog && !hasSets) return ''; // the program card already says what's next
+  const PN = progNow(T); if (PN && !PN.stale && !hasSets) return ''; // the program card already says what's next
   const R = recommendNext(T); if (!R) return '';
   const when = T === k ? '오늘' : '내일';
   if (R.first) return `<section class="card reccard"><div class="small muted">${when} 추천 · 첫 운동</div><b style="font-size: 16px">전신 5종목</b>
     <div class="small muted" style="margin-top:2px">스쿼트 · 벤치프레스 · 로우 · 레터럴 레이즈 · 복근</div>
     <button class="btn sm block" style="margin-top:8px" data-act="rec-plan" data-t="${T}" data-k="full">${T === k ? '이걸로 시작' : '내일 계획에 넣기'}</button></section>`;
-  const P0 = DB.prog && PROGRAMS.find(p => p.id === DB.prog.id);
+  const P0 = PN && !PN.stale ? PN.P0 : null;
   if (P0 && T !== k) {
-    const nd = P0.days[progDay(P0, DB.prog.next)];
+    const nd = P0.days[progDay(P0, PN.next)];
     return `<section class="card reccard"><div class="small muted">${when} 추천</div><div class="row between" style="gap:8px"><b style="font-size: 16px">${esc(nd.t)}</b><span class="small muted">${esc(P0.name)} 다음 차례</span></div>
       ${R.rest ? `<div class="small" style="margin-top:4px">${R.streak >= 3 ? `${R.streak}일 연속 운동했어요.` : '컨디션이 떨어져 있어요.'} 하루 쉬고 해도 프로그램 순서는 그대로예요.</div>` : ''}</section>`;
   }
