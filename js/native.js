@@ -448,8 +448,8 @@ function watchSettingsHtml() {
   const on = hcOn(), ok = (DB.settings.hc && DB.settings.hc.ok) || [];
   const L = { heartRate: '심박', calories: '칼로리', sleep: '수면', restingHeartRate: '안정 심박', steps: '걸음', weight: '체중', workouts: '운동 기록', distance: '거리', bodyFat: '체지방', heartRateVariability: '심박 변이', vo2Max: '최대 산소' };
   if (!isNative) return `<div class="small muted">갤럭시 워치 연결은 안드로이드 앱에서만 돼요. 웹에서는 폰이 워치 데이터에 접근할 수 없어요.</div>
-    <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>
-    <div class="small muted" style="margin-top:6px">깃허브 페이지가 열리면 아래 Assets에서 <b>ounwan.apk</b>를 누르세요. 하얀 화면만 나오면 오른쪽 위 ⋮ → <b>Chrome에서 열기</b>로 열면 받아져요. 다 받으면 알림을 눌러 설치하고, "출처를 알 수 없는 앱"은 허용하면 돼요.</div>`;
+    <a class="btn primary block" style="margin-top:8px" href="https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk" target="_blank" rel="noopener">안드로이드 앱 받기 (APK)</a>
+    <div class="small muted" style="margin-top:6px">누르면 <b>ounwan.apk</b>가 바로 받아져요. 안 받아지면 오른쪽 위 ⋮ → <b>Chrome에서 열기</b>로 열면 받아져요. 다 받으면 알림을 눌러 설치하고, "출처를 알 수 없는 앱"은 허용하면 돼요.</div>`;
   const nOn = DB.settings.wearNotif !== false;
   return `<div class="row between" style="gap:8px"><div><b class="small">워치 알림으로 기록</b><div class="small muted">운동 모드를 켜면 알림이 떠요. 워치에서 알림의 <b>세트 완료</b>를 누르면 기록되고, 휴식이 끝나면 워치가 진동해요. 워치에 설치할 건 없어요.</div></div><button class="btn sm ${nOn ? 'primary' : ''}" style="flex:0 0 auto;white-space:nowrap" data-act="wear-notif">${nOn ? '켜짐' : '꺼짐'}</button></div>
     <div class="small muted" style="margin:4px 0 10px">워치에 안 뜨면: 갤럭시 웨어러블 앱 → 워치 설정 → 알림 → 오운완 켜기. 폰 화면이 켜져 있으면 워치엔 안 뜰 수 있어요.</div>

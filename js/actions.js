@@ -185,6 +185,7 @@ const ACT = {
   'fix-ok': () => { state.fix = null; render(); },
   'eq-expand': el => { state.openEq = el.classList.contains('compact') ? el.dataset.eq : '-'; render(); },
   'plan-open': () => { state.planOpen = true; render(); },
+  'invite': el => { const t = INVITE[el.dataset.k]; if (t) shareText(t, '오운완'); },
   'own-plan': el => {
     const T = el.dataset.t, src = pastSessions(addDays(T, 1), 60).find(x => x.k === el.dataset.k) || (() => { const ss = (dayRO(el.dataset.k).sets || []).filter(s => !isCardioSet(s)); const eqs = []; for (const s of ss) if (!eqs.includes(s.eq)) eqs.push(s.eq); return { k: el.dataset.k, eqs }; })();
     if (!src || !src.eqs.length) return;

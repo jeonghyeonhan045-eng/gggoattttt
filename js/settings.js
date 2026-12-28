@@ -3,11 +3,20 @@
 /* =====================================================================
    13. settings
    ===================================================================== */
+/* invite links for friends: iPhone gets the web app (home-screen install), Galaxy the APK (direct download of the latest release) */
+const APP_WEB = 'https://ounwan-log.vercel.app', APP_APK = 'https://github.com/jeonghyeonhan045-eng/gggoattttt/releases/latest/download/ounwan.apk';
+const INVITE = {
+  ios: `오운완 — 헬스 기록 앱 (아이폰용)\n${APP_WEB}\n\n설치 방법\n1. 링크를 사파리로 열기 (카톡에서 열렸으면 오른쪽 아래 ⋯ → 다른 브라우저로 열기 → Safari)\n2. 아래 가운데 공유 버튼(네모에 위 화살표) → "홈 화면에 추가"\n3. 홈 화면의 오운완 아이콘으로 열면 앱처럼 써져요\n\n기록은 폰 안에만 저장돼요. 사파리 방문 기록을 지우면 기록도 지워질 수 있으니, 가끔 설정 → 백업을 해두세요.`,
+  galaxy: `오운완 — 헬스 기록 앱 (갤럭시용)\n${APP_APK}\n\n설치 방법\n1. 링크를 누르면 ounwan.apk가 받아져요 (카톡에서 안 받아지면 오른쪽 위 ⋮ → 다른 브라우저로 열기 → Chrome)\n2. 다 받으면 알림을 누르거나 내 파일 → 다운로드에서 ounwan.apk 누르기\n3. "출처를 알 수 없는 앱" 창이 뜨면 설정 → 이 출처 허용 → 뒤로 가서 설치\n\n갤럭시 워치·삼성 헬스 연동은 이 앱에서만 돼요. 설치 없이 먼저 써보려면: ${APP_WEB}`,
+};
 function openSettings(focus) {
   const S = DB.settings, G = S.goals;
   state.sheet = { kind: 'settings' };
   openSheet('설정', '오운완', `
     <button class="btn block" style="margin-bottom:10px" data-act="tut-open">처음 사용법 다시 보기 (2분)</button>
+    <div class="sec-h"><h2 style="font-size: 15px">친구한테 오운완 보내기</h2><span class="aside">설치 방법까지 같이 가요</span></div>
+    <div class="grid2" style="margin-bottom:6px"><button class="btn sm" data-act="invite" data-k="ios">아이폰용 링크</button><button class="btn sm" data-act="invite" data-k="galaxy">갤럭시용 링크</button></div>
+    <div class="small muted" style="margin-bottom:12px">아이폰은 웹앱(홈 화면에 추가), 갤럭시는 앱(APK)이에요. 누르면 카톡 등으로 보낼 수 있어요.</div>
     <div class="setlist">
       <div class="item"><div class="main"><div class="t">기본 무게 단위</div><div class="d">새 기구의 기본값. 기구별로 마지막 단위를 따로 기억해요.</div></div>
         <div class="unitseg"><button class="${S.unit === 'kg' ? 'on' : ''}" data-act="st-unit" data-u="kg">kg</button><button class="${S.unit === 'lb' ? 'on' : ''}" data-act="st-unit" data-u="lb">lb</button></div></div>
@@ -47,13 +56,16 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.33.2 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.34.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.34.0', items: [
+    '설정 맨 위에 "친구한테 오운완 보내기"가 생겼어요. 아이폰용(웹앱·홈 화면에 추가)과 갤럭시용(앱 바로 받기) 링크를 설치 방법과 같이 카톡으로 보낼 수 있어요.',
+  ] },
   { v: '7.33.2', items: [
     '등을 한 다음 날 "등·어깨"를 추천하던 문제를 고쳤어요. 이번 바퀴에 이미 한 부위는 추천과 계획에서 빠져요.',
     '디로딩 중에 평소만큼 운동하면(코어 빼고 평소 세트의 80% 이상) 알아서 디로딩을 끝내요. "끝내기"를 안 눌러도 그날부터 분석이 다시 시작돼요.',
