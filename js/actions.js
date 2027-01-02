@@ -448,6 +448,8 @@ const ACT = {
   'tut-goal': el => { DB.settings.mode = el.dataset.v; save(); setSheetBody(tutorialHtml(state.tutI), true); },
   'tut-end': el => { DB.settings.tutV = 2; DB.settings.seenInit = 1; save(); closeSheet(); state.tab = 'workout'; render(); if (el.dataset.then === 'routines') setTimeout(openRoutines, 50); },
   'tut-open': () => { closeSheet(); setTimeout(() => openTutorial(0), 30); },
+  'rt-place': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { place: el.dataset.v }); save(); setSheetBody(routinesHtml(), true); },
+  'tut-place': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { place: el.dataset.v }); save(); setSheetBody(tutorialHtml(state.tutI), true); },
   'rt-exp': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { exp: +el.dataset.v }); save(); setSheetBody(routinesHtml(), true); },
   'rt-freq': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { freq: +el.dataset.v }); save(); setSheetBody(routinesHtml(), true); },
   'tut-exp': el => { DB.settings.profile = Object.assign({}, DB.settings.profile, { exp: +el.dataset.v }); save(); setSheetBody(tutorialHtml(state.tutI), true); },

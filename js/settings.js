@@ -56,13 +56,18 @@ function openSettings(focus) {
       <ol class="reflist" style="padding-left:18px;margin:6px 0 0">${REFS.map(r => `<li>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">링크</a><span class="use">→ ${esc(r.use)}</span></li>`).join('')}</ol>
       <div class="note">연구의 평균적인 결과를 규칙으로 옮긴 참고용이에요. 개인차가 크고, 통증·부상은 전문가와 상담하세요.</div></details>
 
-    <div class="note" style="text-align:center;margin-top:14px">오운완 7.34.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
+    <div class="note" style="text-align:center;margin-top:14px">오운완 7.35.0 · ${isNative ? 'Android 앱' : '웹'}<br>페이스메이커 녹음 목소리: ElevenLabs (elevenlabs.io)</div>`, state.sheet);
   wearStatusFill();
   if (focus === 'goals') setTimeout(() => { const g = $('#goals-h'); if (g) g.scrollIntoView({ block: 'start' }); }, 260);
 }
 
 /* shown once after an update (newest first). Add an entry when a release changes something people will notice. */
 const NOTES = [
+  { v: '7.35.0', big: { t: '맨몸 운동 루틴이 늘었어요', d: '집에서 기구 없이 하는 초급 주 3일 루틴 3개(완전 입문 · 상체·하체·전신 · 20분)를 더했어요. 루틴 추천에서 "집·맨몸"을 고르면 맨몸 루틴만 추천해요.', where: '운동 탭 → 루틴 → 추천' }, items: [
+    '초급 맨몸 루틴에서 인버티드 로우(식탁·철봉 필요)를 빼고, 바닥에서 하는 등 운동(엎드려 랫 풀다운·리버스 스노엔젤)으로 바꿨어요.',
+    '새 맨몸 동작: 벽 푸시업, 의자 스쿼트, 스텝업, 사이드 런지, 두 발 카프 레이즈, 버드독, 플랭크 숄더 탭 등. 쉬워지면 다음 단계 동작을 알려줘요.',
+    '운동 장소를 안 골라도 최근 기록이 대부분 맨몸이면 맨몸 루틴을 추천해요.',
+  ] },
   { v: '7.34.0', items: [
     '설정 맨 위에 "친구한테 오운완 보내기"가 생겼어요. 아이폰용(웹앱·홈 화면에 추가)과 갤럭시용(앱 바로 받기) 링크를 설치 방법과 같이 카톡으로 보낼 수 있어요.',
   ] },

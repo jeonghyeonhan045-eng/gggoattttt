@@ -774,8 +774,9 @@ function routinesHtml() {
     const pf = DB.settings.profile || {}, sex = pf.sex, R = recPrograms();
     const seg = (act, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${cur == v ? 'on' : ''}" data-act="${act}" data-v="${v}">${l}</button>`).join('')}</div>`;
     h += R.map(({ p, why }) => card(p, `<div class="small recwhy">${esc(why)}</div>`)).join('');
-    h += `<details class="more"><summary>${esc([pf.exp != null ? EXP_OPTS[pf.exp][1] : '경력', pf.freq ? `주 ${FREQ_L[pf.freq]}` : '주 횟수', sex ? (sex === 'f' ? '여성' : '남성') : '성별'].join(' · '))} 바꾸기</summary>
+    h += `<details class="more"><summary>${esc([trainPlace() ? PLACE_L.find(x => x[0] === trainPlace())[1] : '장소', pf.exp != null ? EXP_OPTS[pf.exp][1] : '경력', pf.freq ? `주 ${FREQ_L[pf.freq]}` : '주 횟수', sex ? (sex === 'f' ? '여성' : '남성') : '성별'].join(' · '))} 바꾸기</summary>
       <div class="rtpf" style="margin-top:8px">
+        <div><span class="small muted">장소</span>${seg('rt-place', trainPlace(), PLACE_L)}</div>
         <div><span class="small muted">경력</span>${seg('rt-exp', pf.exp, EXP_OPTS.map(([, l], i) => [i, l]))}</div>
         <div><span class="small muted">주 횟수</span>${seg('rt-freq', pf.freq, Object.entries(FREQ_L))}</div>
         <div><span class="small muted">성별</span>${seg('rt-sex', sex, [['f', '여성'], ['m', '남성']])}</div>
@@ -833,16 +834,26 @@ const FREQ_L = { 2: '2회', 3: '3회', 4: '4회', 5: '5–6회' };
 const expTier = () => { const e = (DB.settings.profile || {}).exp; return e != null ? EXP_OPTS[e][0] : 1; };
 const progDays = p => { const m = /주 (\d)/.exec(p.per); return m ? +m[1] : p.id === 'mentzer' ? 1 : p.id === 'haney' ? 5 : p.id === 'y3t' ? 4 : 3; };
 // programs that suit each goal, best first
+/* where they train: set in the profile, or read from the log (mostly bodyweight moves lately → at home).
+   Home gets only bodyweight routines, the gym none of them — a home beginner was being shown barbell plans. */
+function trainPlace() {
+  const pf = DB.settings.profile || {}; if (pf.place) return pf.place;
+  const ss = workSets(setsBetween(addDays(today(), -27), today()).filter(s => !isCardioSet(s)));
+  if (ss.length < 10) return null;
+  const bw = ss.filter(s => { const e = eqById(s.eq); return e && (e.bw || e.brand === '맨몸'); }).length;
+  return bw / ss.length >= 0.7 ? 'home' : 'gym';
+}
+const PLACE_L = [['gym', '헬스장'], ['home', '집·맨몸']];
 const GOAL_PROGS = {
-  cut: ['fatloss3', 'circuit3', 'db2', 'mach3', 'ul4', 'sc12', 'glute3', 'fb3', 'bwdiet3'], contest: ['ul4', 'phul', 'wul4', 'gg12', 'gluteadv5', 'glute3', 'fatloss3', 'ppl'],
-  recomp: ['sc12', 'gg12', 'glute3', 'ul4', 'fb3', 'phul', 'wul4'], keep: ['db2', 'mach3', 'fb3', 'ul4', 'bwfb3'], health: ['fatloss3', 'circuit3', 'db2', 'mach3', 'fb3', 'bwdiet3', 'bwfb3'],
-  strength: ['sl5', 'bbb', 'phul', 'regpark', 'ul4'], leanbulk: ['ul4', 'phul', 'sc12', 'gg12', 'glute3', 'wul4', 'gluteadv5', 'ppl', 'phat', 'fb3', 'sl5'],
-  bulk: ['ppl', 'phul', 'phat', 'ul4', 'bbb', 'arnold', 'fb3', 'sl5'],
+  cut: ['fatloss3', 'circuit3', 'db2', 'mach3', 'ul4', 'sc12', 'glute3', 'fb3', 'bwdiet3', 'bwquick3'], contest: ['ul4', 'phul', 'wul4', 'gg12', 'gluteadv5', 'glute3', 'fatloss3', 'ppl'],
+  recomp: ['sc12', 'gg12', 'glute3', 'ul4', 'fb3', 'phul', 'wul4', 'bwfb3', 'bwul3'], keep: ['db2', 'mach3', 'fb3', 'ul4', 'bwfb3', 'bwquick3'], health: ['fatloss3', 'circuit3', 'db2', 'mach3', 'fb3', 'bwdiet3', 'bwfb3'],
+  strength: ['sl5', 'bbb', 'phul', 'regpark', 'ul4', 'bwadv3'], leanbulk: ['ul4', 'phul', 'sc12', 'gg12', 'glute3', 'wul4', 'gluteadv5', 'ppl', 'phat', 'fb3', 'sl5', 'bwul3', 'bwfb3'],
+  bulk: ['ppl', 'phul', 'phat', 'ul4', 'bbb', 'arnold', 'fb3', 'sl5', 'bwul3', 'bwul4'],
 };
 function recPrograms() {
-  const pf = DB.settings.profile || {}, gk = goalKey(), T = expTier(), F = pf.freq ? +pf.freq : null, pref = GOAL_PROGS[gk] || [];
+  const pf = DB.settings.profile || {}, gk = goalKey(), T = expTier(), F = pf.freq ? +pf.freq : null, pref = GOAL_PROGS[gk] || [], place = trainPlace();
   const isPro = p => /선수 루틴|Heavy Duty|트레이너 루틴/.test(p.who);
-  const scored = PROGRAMS.map(p => {
+  const scored = PROGRAMS.filter(p => place === 'home' ? p.bw : place === 'gym' ? !p.bw : true).map(p => {
     const t = p.tier || 2, d = progDays(p), gi = pref.indexOf(p.id);
     let sc = 0;
     sc -= t > T ? (t - T) * 4 : (T - t) * 1.5;           // too hard is worse than too easy
@@ -851,6 +862,7 @@ function recPrograms() {
     if (pf.sex === 'f' && p.fem) sc += 1.5;
     if (pf.sex === 'm' && p.fem && !p.uni) sc -= 4; // glute-centred plans
     if (isPro(p) && T < 3) sc -= 2;
+    if (p.id === 'bwstart3') sc += pf.exp === 0 ? 3 : -1.5; // the very first steps: for someone who's never trained
     const why = [t > T ? '한 단계 위 수준' : '', F ? `주 ${d}일${Math.abs((F === 5 ? 5.5 : F) - d) < 1 ? ' — 가능한 횟수와 맞음' : ''}` : `주 ${d}일`, gi >= 0 ? `${goal().l}에 맞음` : ''].filter(Boolean).join(' · ');
     return { p, sc, why };
   }).sort((a, b) => b.sc - a.sc);
@@ -1360,6 +1372,8 @@ function plateText(w, u) {
 /* double progression: same weight until every working set hits the same reps, then add a step */
 /* bodyweight progression: when every set reaches the top reps, move to the harder variant (or add load) */
 const BW_NEXT = {
+  'bw-wallpush': ['bw-inclinepush', 15], 'bw-chairsquat': ['bw-squat', 15], 'bw-stepup': ['bw-bss', 15], 'bw-sidelunge': ['bw-bss', 12], 'bw-calf2': ['bw-calf', 25],
+  'bw-pronepull': [null, 15], 'bw-snowangel': [null, 15], 'bw-birddog': [null, 12], 'bw-shouldertap': [null, 24],
   'bw-inclinepush': ['fw-pushup', 15], 'bw-kneepush': ['fw-pushup', 15], 'fw-pushup': ['bw-declinepush', 20], 'bw-declinepush': [null, 20], 'bw-diamond': [null, 20],
   'bw-squat': ['bw-bss', 20], 'bw-jumpsquat': ['bw-bss', 15], 'bw-revlunge': ['bw-bss', 15], 'bw-bss': ['bw-pistol', 15], 'bw-pistol': [null, 10],
   'fw-glutebridge': ['fw-slbridge', 20], 'fw-slbridge': ['fw-slhipthrust', 15], 'fw-slhipthrust': [null, 20],
@@ -1549,6 +1563,7 @@ function tutSteps() {
   return [
     { t: '오운완 시작 — 나에 맞추기', b: `<p style="margin-top:0">운동을 기록하면 부위, 무게 변화, 쉴 때까지 알아서 봐주는 앱이에요. <b>기록 1개면 시작돼요.</b> 나머지는 쓰다 보면 알려드릴게요.</p><p class="small muted">아래는 루틴 추천과 칼로리 계산에 쓰여요. 나중에 바디 탭에서 바꿀 수 있어요.</p>
       <div class="field"><label>성별</label><div class="seg">${[['f', '여성'], ['m', '남성']].map(([v, l]) => `<button class="${pf.sex === v ? 'on' : ''}" data-act="tut-sex" data-v="${v}">${l}</button>`).join('')}</div></div>
+      <div class="field"><label>어디서 운동해요?</label><div class="seg">${PLACE_L.map(([v, l]) => `<button class="${pf.place === v ? 'on' : ''}" data-act="tut-place" data-v="${v}">${l}</button>`).join('')}</div>${pf.place === 'home' ? '<div class="note">기구 없이 하는 맨몸 루틴을 추천해요.</div>' : ''}</div>
       <div class="field"><label>운동 경력 — 스스로 판단해서 골라주세요</label><div class="seg">${EXP_OPTS.map(([, l], i) => `<button class="${pf.exp === i ? 'on' : ''}" data-act="tut-exp" data-v="${i}">${l}</button>`).join('')}</div>
         <div class="note">${pf.exp == null ? '꾸준히 운동한 기간 기준이에요. 쉬었다가 다시 시작하면 한 단계 낮게 고르세요.' : ['초급 루틴부터 추천해요. 동작을 익히면서 매번 조금씩 무게를 올리는 시기예요.', '초급 루틴부터 추천해요. 매번 조금씩 무게가 오른다면 아직 초급 루틴이 가장 효율적이에요.', '중급 루틴 위주로 추천해요. 주 단위로 증량·볼륨을 관리하는 시기예요.', '상급 루틴까지 추천해요. 고볼륨·강도 기법은 회복 관리가 같이 돼야 효과가 있어요.'][pf.exp]}</div></div>
       <div class="field"><label>일주일에 운동할 수 있는 횟수 (평균 또는 계획)</label><div class="seg">${Object.entries(FREQ_L).map(([v, l]) => `<button class="${pf.freq == v ? 'on' : ''}" data-act="tut-freq" data-v="${v}">${l}</button>`).join('')}</div></div>
