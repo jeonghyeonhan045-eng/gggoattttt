@@ -1720,3 +1720,7 @@ details.fin-more[open] .fm-c::before { content: '접기'; }
 .dlbar.sug { border-left: 4px solid var(--warn); }
 .dlbar .btn { flex: none; }
 .dlchip { text-align: right; margin: -2px 2px 4px; } .dlchip .linkbtn { font-size: 13px; color: var(--ink3); }
+/* next-routine hint on the routine card and detail */
+.lvup { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--acc) 10%, transparent); }
+.lvup b { color: var(--acc); }
+.lvnext { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg2, rgba(0,0,0,.04)); }

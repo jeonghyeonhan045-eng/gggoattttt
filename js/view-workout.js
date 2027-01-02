@@ -411,7 +411,7 @@ function viewWorkout() {
   ${P0 && !hasPlan && !sets.length ? `<section class="card nextcard"><div class="row between" style="gap:10px">
       <div style="min-width:0"><div class="small muted">진행 중 · ${esc(P0.name)}</div><div style="font-weight:800;font-size: 16px">오늘은 ${esc(nextDay.t)}</div>
       <div class="small muted" style="margin-top:2px">${new Set(nextDay.ex.map(x => x[0])).size}종목 · ${esc([...new Set(nextDay.ex.map(([id]) => (eqById(id) || {}).name).filter(Boolean))].slice(0, 3).join(', '))}…</div></div>
-      <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, PN.next)}">시작</button></div></section>` : ''}
+      <button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${progDay(P0, PN.next)}">시작</button></div>${levelHtml(P0)}</section>` : ''}
   ${!liftedDay(k) && !hasPlan && k === today() ? recCardHtml(k) : ''}
   ${PN && PN.stale && !hasPlan && !sets.length && k === today() ? `<div class="small muted" style="margin:6px 2px 0">최근 운동이 ${esc(PN.P0.name)} 루틴 순서와 달라서 내 순서대로 추천했어요. <button class="linkbtn" data-act="prog-start" data-p="${PN.P0.id}" data-d="${progDay(PN.P0, PN.next)}">루틴 이어하기 · ${esc(PN.P0.days[progDay(PN.P0, PN.next)].t)}</button></div>` : ''}
   <div class="cta-row two ${sets.length && d.fin ? 'hidden' : ''}">
@@ -752,6 +752,48 @@ function startPlan(list, label, from) {
   save(); closeSheet(); render(); window.scrollTo(0, 0);
   toast(`${label} · ${eqs.length}종목 · 종목을 눌러 기록하세요`);
 }
+/* ---------- moving on to the next routine ----------
+   Time alone isn't enough (weeks get missed), so each step needs weeks on the routine, enough sessions, and for
+   bodyweight something the body can now do. Bases: the first 3–5 weeks of training are mostly learning the movement
+   (Moritani & deVries 1979); about 6 months of consistent training is where ACSM (2009) starts "intermediate". */
+const PUSH_UP = ['bw-inclinepush', 'bw-kneepush', 'fw-pushup', 'bw-declinepush', 'bw-archer', 'bw-diamond'];
+const LU_BW1 = { wk: 12, n: 30, perf: [[['fw-pullup', 'fw-chinup'], 5, '풀업'], [['fw-dips'], 6, '딥스']], next: ['bwul4'], bar: 1 };
+const LEVEL_UP = {
+  bwstart3: { wk: 4, n: 9, perf: [[PUSH_UP.filter(x => x !== 'bw-kneepush'), 12, '푸시업(인클라인 이상)'], [['bw-squat', 'bw-jumpsquat', 'bw-bss', 'bw-pistol'], 15, '맨몸 스쿼트']], next: ['bwfb3', 'bwul3'] },
+  bwfb3: LU_BW1, bwul3: LU_BW1, bwquick3: LU_BW1, bwdiet3: LU_BW1, bwfunc3: LU_BW1,
+  bwul4: { wk: 12, n: 36, perf: [[['fw-pullup'], 12, '풀업'], [['fw-dips'], 15, '딥스']], next: ['bwadv3'] },
+};
+function levelUp(P0) {
+  if (!P0 || (P0.tier || 2) >= 3) return null;
+  const L = LEVEL_UP[P0.id] || (P0.bw ? null : { wk: 24, n: 48, gym: 1 }); if (!L) return null;
+  const mine = Object.keys(DB.days).filter(k => (dayRO(k).plan || {}).prog === P0.id && liftedDay(k)).sort();
+  const from = [mine[0], DB.prog && DB.prog.id === P0.id ? DB.prog.at : null].filter(Boolean).sort()[0];
+  if (!from) return null;
+  const wk = Math.floor(daysBetween(from, today()) / 7), n = mine.length;
+  const best = ids => Math.max(0, ...allSets().filter(s => ids.includes(s.eq) && !(setKg(s) > 0 && !eqById(s.eq).bw)).map(s => +s.r || 0));
+  const perf = (L.perf || []).map(([ids, goal, l]) => { const b = best(ids); return { l, b, goal, ok: b >= goal }; });
+  let ready = wk >= L.wk && n >= L.n && perf.every(x => x.ok), why = '';
+  if (L.gym && !ready && wk >= 12 && n >= 24) { // the gym: 6 months, or 3 months and the lifts have stopped going up
+    const pr = progression().filter(x => x.n >= 3), stuck = pr.filter(x => x.status === 'flat' || x.status === 'down').length;
+    if (pr.length >= 3 && stuck * 2 >= pr.length) { ready = true; why = '무게가 잘 안 오르기 시작했어요'; }
+  }
+  const tier = (P0.tier || 2) + 1;
+  const next = (L.next ? L.next.map(id => PROGRAMS.find(p => p.id === id)).filter(Boolean) : recPrograms(tier).map(x => x.p)).slice(0, 2);
+  // bodyweight without a bar: six months in, the pull-up gate can't be met at home — say what to do instead
+  const noBar = L.bar && !ready && wk >= 24 && n >= 48 && !perf[0].ok;
+  return { wk, n, L, perf, ready, why, next, noBar };
+}
+function levelHtml(P0, big) {
+  const U = levelUp(P0); if (!U) return '';
+  if (U.ready) return `<div class="lvup"><b>다음 단계로 갈 때예요</b><div class="small">${esc(P0.name)} ${U.wk}주 · ${U.n}번 했어요${U.why ? ` · ${U.why}` : ''}${U.perf.length ? ' · ' + U.perf.map(x => `${x.l} ${x.b}회`).join(' · ') : ''}</div>
+    <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${U.next.map(p => `<button class="btn sm primary" data-act="prog-open" data-p="${p.id}">${esc(p.name)} 보기</button>`).join('')}</div></div>`;
+  if (U.noBar) return `<div class="small muted" style="margin-top:6px">6개월 꾸준히 했어요. 다음 단계(${esc(U.next[0] ? U.next[0].name : '중급')})는 풀업 5개가 기준이라 철봉이 있으면 풀업부터 늘려보세요. 철봉이 없으면 지금 루틴에서 한 다리 동작·천천히 내리기로 강도를 올리거나, 헬스장 초급 루틴도 좋아요.</div>`;
+  if (!big) return `<div class="small muted" style="margin-top:6px">다음 단계까지 · ${Math.min(U.wk, U.L.wk)}/${U.L.wk}주 · 운동 ${Math.min(U.n, U.L.n)}/${U.L.n}번${U.perf.map(x => ` · ${x.l} ${Math.min(x.b, x.goal)}/${x.goal}회`).join('')}</div>`;
+  return `<div class="lvnext"><div class="small muted">다음 단계로 가는 기준</div>
+    <div class="small" style="margin-top:4px">${U.L.wk}주 이상 · 운동 ${U.L.n}번 이상${U.perf.map(x => ` · ${x.l} ${x.goal}회`).join('')}${U.L.gym ? ' (3개월이 지나고 무게가 정체되면 더 일찍)' : ''}</div>
+    <div class="small muted" style="margin-top:4px">지금: ${U.wk}주 · ${U.n}번${U.perf.map(x => ` · ${x.l} ${x.b}회`).join('')} → 다음: ${esc(U.next.map(p => p.name).join(', ') || '중급 루틴')}</div>
+    <div class="small muted" style="margin-top:4px">처음 3–5주는 근육보다 동작에 익숙해지는 시기예요(Moritani & deVries 1979). 꾸준히 6개월이면 중급으로 봐요(ACSM 2009).</div></div>`;
+}
 function routinesHtml() {
   const P0 = DB.prog && PROGRAMS.find(p => p.id === DB.prog.id);
   const d = dayRO(state.date), todays = d.sets || [];
@@ -761,7 +803,7 @@ function routinesHtml() {
     const nx = progDay(P0, DB.prog.next), nd = P0.days[nx];
     h += `<section class="card nextcard" style="margin-bottom:10px"><div class="small muted">진행 중</div>
       <div class="row between" style="gap:8px;margin-top:2px"><b style="font-size: 16px">${esc(P0.name)}</b><button class="btn sm ghost" data-act="prog-open" data-p="${P0.id}">보기</button></div>
-      <div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${nx}">다음: ${esc(nd.t)}${P0.rep ? ` · ${progWeek(P0, DB.prog.next)}주차` : ''}</button><button class="btn" data-act="prog-stop">그만하기</button></div></section>`;
+      <div class="grid2" style="margin-top:10px"><button class="btn primary" data-act="prog-start" data-p="${P0.id}" data-d="${nx}">다음: ${esc(nd.t)}${P0.rep ? ` · ${progWeek(P0, DB.prog.next)}주차` : ''}</button><button class="btn" data-act="prog-stop">그만하기</button></div>${levelHtml(P0)}</section>`;
   }
   // four tabs instead of one long page
   h += `<div class="seg rttabs">${[['rec', '추천'], ['bw', '집에서'], ['all', '전체'], ['mine', '내 루틴']].map(([v, l]) => `<button class="${TAB === v ? 'on' : ''}" data-act="rt-tab" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -846,14 +888,14 @@ function trainPlace() {
 const PLACE_L = [['gym', '헬스장'], ['home', '집·맨몸']];
 const GOAL_PROGS = {
   cut: ['fatloss3', 'circuit3', 'db2', 'mach3', 'ul4', 'sc12', 'glute3', 'fb3', 'bwdiet3', 'bwquick3'], contest: ['ul4', 'phul', 'wul4', 'gg12', 'gluteadv5', 'glute3', 'fatloss3', 'ppl'],
-  recomp: ['sc12', 'gg12', 'glute3', 'ul4', 'fb3', 'phul', 'wul4', 'bwfb3', 'bwul3'], keep: ['db2', 'mach3', 'fb3', 'ul4', 'bwfb3', 'bwquick3'], health: ['fatloss3', 'circuit3', 'db2', 'mach3', 'fb3', 'bwdiet3', 'bwfb3'],
+  recomp: ['sc12', 'gg12', 'glute3', 'ul4', 'fb3', 'phul', 'wul4', 'bwfb3', 'bwul3'], keep: ['db2', 'mach3', 'fb3', 'ul4', 'bwfb3', 'bwquick3'], health: ['fatloss3', 'circuit3', 'db2', 'mach3', 'fb3', 'bwdiet3', 'bwfb3', 'bwfunc3'],
   strength: ['sl5', 'bbb', 'phul', 'regpark', 'ul4', 'bwadv3'], leanbulk: ['ul4', 'phul', 'sc12', 'gg12', 'glute3', 'wul4', 'gluteadv5', 'ppl', 'phat', 'fb3', 'sl5', 'bwul3', 'bwfb3'],
   bulk: ['ppl', 'phul', 'phat', 'ul4', 'bbb', 'arnold', 'fb3', 'sl5', 'bwul3', 'bwul4'],
 };
-function recPrograms() {
-  const pf = DB.settings.profile || {}, gk = goalKey(), T = expTier(), F = pf.freq ? +pf.freq : null, pref = GOAL_PROGS[gk] || [], place = trainPlace();
+function recPrograms(tierAt) {
+  const pf = DB.settings.profile || {}, gk = goalKey(), T = tierAt || expTier(), F = pf.freq ? +pf.freq : null, pref = GOAL_PROGS[gk] || [], place = trainPlace();
   const isPro = p => /선수 루틴|Heavy Duty|트레이너 루틴/.test(p.who);
-  const scored = PROGRAMS.filter(p => place === 'home' ? p.bw : place === 'gym' ? !p.bw : true).map(p => {
+  const scored = PROGRAMS.filter(p => (place === 'home' ? p.bw : place === 'gym' ? !p.bw : true) && (!tierAt || (p.tier || 2) === tierAt)).map(p => {
     const t = p.tier || 2, d = progDays(p), gi = pref.indexOf(p.id);
     let sc = 0;
     sc -= t > T ? (t - T) * 4 : (T - t) * 1.5;           // too hard is worse than too easy
@@ -910,6 +952,7 @@ function openProgram(id) {
       ${d.ex.map(([eid0, t]) => { const eid = backSwap(eid0, new Set(d.ex.map(([x]) => gymSwap(x)))), e = eqById(eid) || { name: eid, m: '' }, was = eid !== eid0 ? (eqById(eid0) || {}).name : null; return `<div class="pex"><a href="${ytLink(`${e.name} 자세`)}" target="_blank" rel="noopener">${esc(e.name)}${was ? ` <span class="small muted">← ${esc(was)} 대신</span>` : ''} <span class="yt">▶</span></a><span class="num">${esc(t)}</span></div>`; }).join('')}
       <button class="btn ${i === nx ? 'primary' : ''} sm block" style="margin-top:8px" data-act="prog-start" data-p="${p.id}" data-d="${i}">오늘 이걸로 시작</button></div>`).join('')}
     <div class="infobox" style="margin-top:12px"><div class="k">진행 방법</div>${esc(p.note)}</div>
+    ${DB.prog && DB.prog.id === id ? levelHtml(p, true) : (LEVEL_UP[p.id] || (!p.bw && (p.tier || 2) === 1)) ? `<div class="lvnext"><div class="small muted">다음 단계로 가는 기준</div><div class="small" style="margin-top:4px">${(L => `${L.wk}주 이상 · 운동 ${L.n}번 이상${(L.perf || []).map(x => ` · ${x[2]} ${x[1]}회`).join('')}${L.gym ? ' (3개월이 지나고 무게가 정체되면 더 일찍)' : ''}`)(LEVEL_UP[p.id] || { wk: 24, n: 48, gym: 1 })}</div></div>` : ''}
     <div class="note">▶ 영상은 그 날 부위의 유튜브 검색으로, 종목 이름을 누르면 그 종목 자세 영상 검색으로 열려요. 종목은 같은 동작이면 다른 기구로 바꿔도 돼요. 계획에서 다른 기구로 기록해도 같은 패턴으로 묶어 분석해요.</div>`;
   openSheet(p.who, p.name, h, { kind: 'program', id });
 }
@@ -1373,6 +1416,7 @@ function plateText(w, u) {
 /* bodyweight progression: when every set reaches the top reps, move to the harder variant (or add load) */
 const BW_NEXT = {
   'bw-wallpush': ['bw-inclinepush', 15], 'bw-chairsquat': ['bw-squat', 15], 'bw-stepup': ['bw-bss', 15], 'bw-sidelunge': ['bw-bss', 12], 'bw-calf2': ['bw-calf', 25],
+  'bw-squatreach': ['bw-squat', 15], 'bw-slrdl': [null, 12], 'bw-skater': [null, 12], 'bw-inchworm': [null, 10], 'bw-getup': [null, 4], 'bw-wgs': [null, 6],
   'bw-pronepull': [null, 15], 'bw-snowangel': [null, 15], 'bw-birddog': [null, 12], 'bw-shouldertap': [null, 24],
   'bw-inclinepush': ['fw-pushup', 15], 'bw-kneepush': ['fw-pushup', 15], 'fw-pushup': ['bw-declinepush', 20], 'bw-declinepush': [null, 20], 'bw-diamond': [null, 20],
   'bw-squat': ['bw-bss', 20], 'bw-jumpsquat': ['bw-bss', 15], 'bw-revlunge': ['bw-bss', 15], 'bw-bss': ['bw-pistol', 15], 'bw-pistol': [null, 10],
